@@ -3,23 +3,63 @@
 # one in a clean container and load the UI once (tests/smoke_gui.py).
 #
 #   packaging/build-packages.sh [git-ref] [arch|debian|fedora ...]
+#   packaging/build-packages.sh --local [git-ref]
 #
-# Needs podman or docker.  Output: dist/
+# Default: container builds, needs podman or docker.
+# --local: build natively for the running system (Fedora-like only), no
+#          container and no install/smoke test.
+# Output: dist/
 set -eu
 cd "$(dirname "$0")/.."
+LOCAL=0
+if [ "${1:-}" = --local ]; then LOCAL=1; shift; fi
 REF=${1:-HEAD}
 [ $# -gt 0 ] && shift
 DISTROS=${*:-arch debian fedora}
 VER=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 SHA=$(git rev-parse "$REF^{commit}")
-RT=$(command -v podman || command -v docker)
 OUT=$PWD/dist
 mkdir -p "$OUT"
 git archive --format=tar.gz --prefix="neorgb-$VER/" -o "$OUT/neorgb-$VER.tar.gz" "$SHA"
 echo "== Quelle: $REF ($SHA) -> dist/neorgb-$VER.tar.gz"
 
+if [ $LOCAL = 1 ]; then
+    . /etc/os-release
+    case " $ID ${ID_LIKE:-} " in
+    *" fedora "*) ;;
+    *) echo "--local: nicht unterstuetzt: $ID (${ID_LIKE:-})" >&2; exit 2 ;;
+    esac
+    echo "== $PRETTY_NAME (lokal)"
+    SPEC=packaging/fedora/neorgb.spec
+    missing=$(rpmspec -q --buildrequires "$SPEC" | while read -r req; do
+        rpm -q --whatprovides "$req" >/dev/null 2>&1 || echo "$req"
+    done)
+    if [ -n "$missing" ]; then
+        echo "Fehlende Build-Abhaengigkeiten:" $missing >&2
+        echo "Installieren mit:  sudo dnf builddep $SPEC" >&2
+        exit 1
+    fi
+    TOP=$(mktemp -d)
+    trap 'rm -rf "$TOP"' EXIT
+    rpmbuild -bb -D "_topdir $TOP" -D "_sourcedir $OUT" -D "_rpmdir $OUT" \
+        -D '_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm' "$SPEC"
+    echo "== fertig:"
+    ls -1 "$OUT"/neorgb-$VER-*.rpm
+    exit 0
+fi
+
+RT=$(command -v podman || command -v docker) || { echo "podman oder docker fehlt (oder --local nutzen)" >&2; exit 2; }
+# Docker laeuft als root: Ergebnisse danach dem aufrufenden Benutzer geben.
+# Rootless Podman bildet root im Container schon auf den Benutzer ab.
+OWNER=
+case $RT in *docker) OWNER="$(id -u):$(id -g)" ;; esac
+
 run() {  # image script
-    $RT run --rm -e VER="$VER" -e SHA="$SHA" -v "$OUT:/out" -v "$PWD:/src:ro" "$1" sh -euc "$2"
+    # label=disable: SELinux-Hosts (Fedora, RHEL) blockieren sonst die Bind-Mounts;
+    # auf Systemen ohne SELinux wirkungslos.
+    $RT run --rm --security-opt label=disable -e VER="$VER" -e SHA="$SHA" -e OWNER="$OWNER" \
+        -v "$OUT:/out" -v "$PWD:/src:ro" "$1" sh -euc "$2"'
+        [ -z "$OWNER" ] || chown -R "$OWNER" /out'
 }
 
 for d in $DISTROS; do
@@ -54,7 +94,7 @@ debian)
     ;;
 fedora)
     echo "== Fedora"
-    run registry.fedoraproject.org/fedora:44 '
+    run registry.fedoraproject.org/fedora:45 '
         dnf -y -q install rpm-build pyproject-rpm-macros python3-devel python3-setuptools \
             python3-wheel python3-pip systemd-rpm-macros >/dev/null
         mkdir -p ~/rpmbuild/SOURCES
