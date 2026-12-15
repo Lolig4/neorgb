@@ -3,7 +3,7 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::{Shared, lighting, wled};
+use crate::{Shared, lighting, sensors, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -275,7 +275,8 @@ fn state(s: &Shared) -> Value {
     let effects = &BUILTIN["effects"];
     let screen = s.screen.status();
     json!({
-        "devices": devices, "fans": cooling.fans, "zones": zones, "sensors": s.sensors.listing(),
+        "devices": devices, "fans": cooling.fans,
+        "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error},
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],

@@ -58,7 +58,7 @@ Flickable {
 
         Column {
             Text { text: qsTr("Kühlung"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt. Doppelklick auf einen Lüfternamen ändert ihn."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
+            Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Doppelklick auf einen Lüfternamen ändert ihn."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
         // ------------------------------------------------------- temperature map
@@ -89,6 +89,7 @@ Flickable {
             visible: chips > 0
             title: qsTr("Wärmebild")
             subtitle: hasGpu ? qsTr("CPU-Kerne und Grafikkarte") : qsTr("Temperatur jedes Kerns")
+            component ModelName: Text { visible: !!text; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
             Column {
                 width: parent.width
                 spacing: 20
@@ -100,6 +101,7 @@ Flickable {
                     Column {
                         visible: heat.cores.length > 0
                         spacing: 14
+                        ModelName { width: map.chipW; text: (st.models || {}).cpu || "" }
                         CpuChip {
                             width: map.chipW; height: width
                             cores: heat.cores
@@ -111,6 +113,7 @@ Flickable {
                     Column {
                         visible: heat.hasGpu
                         spacing: 14
+                        ModelName { width: map.chipW; text: (st.models || {}).gpu || "" }
                         GpuChip {
                             width: map.chipW; height: width
                             core: heat.gpuCore; hotspot: heat.gpuHotspot; memory: heat.gpuMemory
@@ -323,6 +326,8 @@ Flickable {
                     minDuty: page.selCurve.indexOf("pump") === 0 ? 50 : 0
                     onEdited: function (p) { page.saveCurve({ points: p }) }
                 }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
+                    text: qsTr("Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen") }
             }
         }
 

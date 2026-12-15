@@ -257,8 +257,9 @@
  "Kein Desktop-Portal erreichbar": "No desktop portal reachable",
  "PipeWire nicht erreichbar": "PipeWire not reachable",
  "Wärmster Punkt": "Hottest point",
- "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt. Doppelklick auf einen Lüfternamen ändert ihn.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Drag points, double-click adds one, right-click removes it. Double-click a fan's name to change it.",
  "CPU-Lüfter": "CPU fan",
  "AIO-Pumpe": "AIO pump",
- "Wasserpumpe": "Water pump"
+ "Wasserpumpe": "Water pump",
+ "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Doppelklick auf einen Lüfternamen ändert ihn.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Double-click a fan's name to change it.",
+ "Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen": "Double-click: add a point  ·  Drag: move a point  ·  Right-click: remove a point"
 }

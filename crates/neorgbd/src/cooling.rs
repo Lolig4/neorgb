@@ -23,6 +23,8 @@ const PUMP_MIN: f64 = 50.0;
 pub struct View {
     pub devices: Vec<Value>,
     pub fans: Vec<Value>,
+    /// Model of the graphics card whose temperatures are shown.
+    pub gpu: String,
 }
 
 /// A fan header, pump or GPU fan.
@@ -415,6 +417,11 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         view.devices.push(json!({"key": key, "kind": kind, "name": name, "label": "", "firmware": "", "status": "ok",
             "error": "", "path": d.info.driver_info.locations.first(), "zones": [], "fans": ids}));
     }
+    // the card `gpu_sources` reads, or else the first one
+    let card = |d: &&Device| d.device_type == DeviceType::Gpu;
+    let read = |d: &&Device| l.sources.get("gpu").is_some_and(|s| s.device_uid == d.uid);
+    let gpu = l.devices.iter().find(read).or_else(|| l.devices.iter().find(card));
+    view.gpu = gpu.map(|d| d.name.clone()).unwrap_or_default();
     *shared.cooling.lock().unwrap() = view;
 }
 

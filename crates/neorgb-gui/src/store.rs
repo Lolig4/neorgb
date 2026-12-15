@@ -9,13 +9,14 @@
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
-pub const KEYS: [&str; 14] = [
+pub const KEYS: [&str; 15] = [
     "devices",
     "fans",
     "fan_live",
     "zones",
     "sensors",
     "sensor_list",
+    "models",
     "config",
     "active_profile",
     "screen",

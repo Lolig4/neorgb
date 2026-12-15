@@ -24,6 +24,7 @@ class Store : public QObject {
     Q_PROPERTY(QVariant zones READ get_zones NOTIFY zonesChanged)
     Q_PROPERTY(QVariant sensors READ get_sensors NOTIFY sensorsChanged)
     Q_PROPERTY(QVariant sensor_list READ get_sensor_list NOTIFY sensor_listChanged)
+    Q_PROPERTY(QVariant models READ get_models NOTIFY modelsChanged)
     Q_PROPERTY(QVariant config READ get_config NOTIFY configChanged)
     Q_PROPERTY(QVariant active_profile READ get_active_profile NOTIFY active_profileChanged)
     Q_PROPERTY(QVariant screen READ get_screen NOTIFY screenChanged)
@@ -41,6 +42,7 @@ public:
     QVariant get_zones() const { return d.value("zones"); }
     QVariant get_sensors() const { return d.value("sensors"); }
     QVariant get_sensor_list() const { return d.value("sensor_list"); }
+    QVariant get_models() const { return d.value("models"); }
     QVariant get_config() const { return d.value("config"); }
     QVariant get_active_profile() const { return d.value("active_profile"); }
     QVariant get_screen() const { return d.value("screen"); }
@@ -56,6 +58,7 @@ signals:
     void zonesChanged();
     void sensorsChanged();
     void sensor_listChanged();
+    void modelsChanged();
     void configChanged();
     void active_profileChanged();
     void screenChanged();

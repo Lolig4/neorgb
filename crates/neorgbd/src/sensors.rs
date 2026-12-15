@@ -204,9 +204,34 @@ impl Sensors {
     }
 }
 
+/// "Intel Core i5-13600KF" from what /proc/cpuinfo says.
+pub fn cpu_model() -> &'static str {
+    static NAME: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let info = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        let line = info.lines().find(|l| l.starts_with("model name"));
+        line.and_then(|l| l.split_once(':')).map(|(_, n)| short_model(n)).unwrap_or_default()
+    });
+    &NAME
+}
+
+fn short_model(name: &str) -> String {
+    let name = name.replace("(R)", "").replace("(TM)", "");
+    let name = name.split(" @ ").next().unwrap_or_default();
+    let name = name.split_once(" Gen ").filter(|(n, _)| n.trim().len() <= 4).map_or(name, |(_, rest)| rest);
+    let words = name.split_whitespace().filter(|w| !["CPU", "Processor"].contains(w) && !w.ends_with("-Core"));
+    words.collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cpu_models_are_short() {
+        assert_eq!(short_model(" 13th Gen Intel(R) Core(TM) i5-13600KF"), "Intel Core i5-13600KF");
+        assert_eq!(short_model(" Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz"), "Intel Core i7-8700K");
+        assert_eq!(short_model(" AMD Ryzen 7 7800X3D 8-Core Processor"), "AMD Ryzen 7 7800X3D");
+    }
 
     #[test]
     fn finds_and_orders_sensors() {
