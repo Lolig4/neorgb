@@ -135,7 +135,9 @@ fn fans(devices: &[Device]) -> Vec<Fan> {
             let Some(speed) = &info.speed_options else { continue };
             let pump = channel.to_lowercase().contains("pump");
             let n = port(channel);
-            let name = match (&info.label, source) {
+            // a label that only repeats the channel says nothing
+            let label = info.label.as_ref().filter(|l| *l != channel);
+            let name = match (label, source) {
                 (Some(l), _) => l.clone(),
                 (_, "board") => format!("Mainboard {n}"),
                 (_, "nvidia" | "gpu") => format!("GPU-Lüfter {}", n.max(1)),
@@ -421,7 +423,7 @@ mod tests {
         let t = |l: &str| json!({"label": l, "number": 1});
         device(
             json!({"uid": "G", "name": "NVIDIA GeForce RTX 4070 Ti", "system_name": "", "type": "GPU", "type_index": 1,
-            "info": {"channels": {"fan1": {"label": null, "speed_options": {"min_duty": 30, "max_duty": 100, "fixed_enabled": true}},
+            "info": {"channels": {"fan1": {"label": "fan1", "speed_options": {"min_duty": 30, "max_duty": 100, "fixed_enabled": true}},
                                   "GPU Load": {"label": null, "speed_options": null}},
                      "temps": {"GPU Temp": t("GPU Temp"), "GPU Temp Hotspot": t("Hotspot")}, "model": null,
                      "driver_info": {"drv_type": "NVML", "name": null, "version": null, "locations": ["00000000:01:00.0"]},
@@ -434,6 +436,7 @@ mod tests {
         let d = [nvidia()];
         let f = fans(&d);
         assert_eq!((f.len(), f[0].id.as_str(), f[0].source), (1, "gpu:00000000:01:00.0/fan1", "nvidia"));
+        assert_eq!(f[0].name, "GPU-Lüfter 1");
         let s = gpu_sources(&d);
         assert_eq!(s["gpu"].temp_name, "GPU Temp Hotspot");
         assert_eq!(s["gpu:core"].temp_name, "GPU Temp");
