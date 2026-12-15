@@ -58,7 +58,7 @@ Flickable {
 
         Column {
             Text { text: qsTr("Kühlung"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
+            Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt. Doppelklick auf einen Lüfternamen ändert ihn."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
         // ------------------------------------------------------- temperature map
@@ -160,7 +160,21 @@ Flickable {
                         x: 16; y: 14; width: parent.width - 32; spacing: 8
                         Row {
                             width: parent.width
-                            Text { text: modelData.cfg.label || qsTr(modelData.name); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; width: parent.width - fsb.width; elide: Text.ElideRight }
+                            Item {
+                                width: parent.width - fsb.width; height: nameText.implicitHeight
+                                Text { id: nameText; visible: !nameEdit.visible; text: modelData.cfg.label || qsTr(modelData.name); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold
+                                    width: Math.min(implicitWidth, parent.width); elide: Text.ElideRight }
+                                Text { visible: nameText.visible && !!modelData.header; x: nameText.width + 8; width: parent.width - x; text: modelData.header || ""; color: Theme.faint; font.pixelSize: 11
+                                    anchors.baseline: nameText.baseline; elide: Text.ElideRight }
+                                MouseArea { anchors.fill: parent; enabled: !nameEdit.visible
+                                    onClicked: { page.selFan = modelData.id; if (modelData.cfg.mode === "curve") page.selCurve = modelData.cfg.curve }
+                                    onDoubleClicked: { nameEdit.text = nameText.text; nameEdit.visible = true; nameEdit.forceActiveFocus(); nameEdit.selectAll() } }
+                                // an empty name brings the detected one back
+                                TextInput { id: nameEdit; visible: false; width: parent.width; color: Theme.accent; selectionColor: Theme.accent; font: nameText.font; clip: true
+                                    Keys.onEscapePressed: visible = false
+                                    onEditingFinished: if (visible) { visible = false; var n = text.trim()
+                                        backend.call("set_fan", { fan: modelData.id, label: n === qsTr(modelData.name) ? "" : n }) } }
+                            }
                             Text { id: fsb; text: fc.lv.failsafe ? "FAILSAFE" + (fc.lv.why ? ": " + qsTr(fc.lv.why) : "") : ""
                                 color: Theme.bad; font.pixelSize: 11; font.weight: Font.Bold; width: Math.min(implicitWidth, parent.width * 0.7)
                                 elide: Text.ElideRight; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter }

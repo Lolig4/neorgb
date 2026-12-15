@@ -25,7 +25,6 @@
  "Aktueller Effekt: %1": "Current effect: %1",
  "Bearbeiten": "Edit",
  "Helligkeit": "Brightness",
- "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Drag points, double-click adds one, right-click removes it.",
  "rpm": "rpm",
  "Regelt sich selbst (Lüftersteuerung für dieses Gerät aus, siehe Geräte)": "Runs on its own (fan control is off for this device, see Devices)",
  "Nur Anzeige: keine Schreibrechte (siehe Geräte)": "Read-only: no write access (see Devices)",
@@ -257,5 +256,9 @@
  "Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter.": "Without it, lighting stays off. The fans keep running.",
  "Kein Desktop-Portal erreichbar": "No desktop portal reachable",
  "PipeWire nicht erreichbar": "PipeWire not reachable",
- "Wärmster Punkt": "Hottest point"
+ "Wärmster Punkt": "Hottest point",
+ "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt. Doppelklick auf einen Lüfternamen ändert ihn.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Drag points, double-click adds one, right-click removes it. Double-click a fan's name to change it.",
+ "CPU-Lüfter": "CPU fan",
+ "AIO-Pumpe": "AIO pump",
+ "Wasserpumpe": "Water pump"
 }

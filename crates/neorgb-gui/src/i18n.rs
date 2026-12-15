@@ -27,6 +27,7 @@ static PATTERNS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     [
         (r"Lüfter (\d+)", "Fan {0}"),
         (r"GPU-Lüfter (\d+)", "GPU fan {0}"),
+        (r"Gehäuselüfter (\d+)", "Case fan {0}"),
         (r"RGB-Port (\d+)", "RGB port {0}"),
         (r"Kanal (\d+)", "Channel {0}"),
         (r"Kanal (\d+) gibt es nicht", "There is no channel {0}"),

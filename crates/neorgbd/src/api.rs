@@ -125,7 +125,8 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         "save" => s.save(true),
         "quit" => s.stop.store(true, Ordering::Relaxed),
         "set_fan" | "set_curve" | "delete_curve" | "set_cooling" => {
-            s.change(|c| cooling(c, method, p))?;
+            let pump = s.cooling.lock().unwrap().fans.iter().any(|f| f["id"] == p["fan"] && f["pump"] == json!(true));
+            s.change(|c| cooling(c, method, p, pump))?;
             s.cooling_changed.store(true, Ordering::Relaxed);
         }
         "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
@@ -137,13 +138,13 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
     Ok(json!(true))
 }
 
-fn cooling(c: &mut Value, method: &str, p: &Value) -> Result<()> {
+fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
     let c = &mut c["cooling"];
     match method {
         "set_fan" => {
             let fan = text(p, "fan")?;
             let source = if fan.starts_with("gpu:") { "gpu" } else { "" };
-            let ch = entry(&mut c["channels"], fan, default_cfg(source, fan.contains("pump")));
+            let ch = entry(&mut c["channels"], fan, default_cfg(source, pump));
             for k in ["mode", "curve", "fixed", "label"] {
                 if !p[k].is_null() {
                     ch[k] = p[k].clone();

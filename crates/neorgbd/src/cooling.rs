@@ -34,6 +34,8 @@ struct Fan {
     uid: String,
     channel: String,
     name: String,
+    /// What is printed next to it on the mainboard, "" if unknown.
+    header: &'static str,
     pump: bool,
     source: &'static str,
     writable: bool,
@@ -99,7 +101,8 @@ fn connect() -> Result<Link, Error> {
     let token = std::fs::read_to_string(&file).map_err(|e| Error::Transport(format!("{file}: {e}")))?;
     let client = Client::new(&url).with_token(token.trim());
     let devices = client.devices()?;
-    let (fans, sources) = (fans(&devices), gpu_sources(&devices));
+    let vendor = std::fs::read_to_string("/sys/class/dmi/id/board_vendor").unwrap_or_default();
+    let (fans, sources) = (fans(&devices, vendor.trim()), gpu_sources(&devices));
     let mut applied = HashMap::new();
     for f in &fans {
         // a channel we drove last time has to be told again, also to let go of it
@@ -118,7 +121,25 @@ fn port(channel: &str) -> u32 {
     channel.trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(0)
 }
 
-fn fans(devices: &[Device]) -> Vec<Fan> {
+/// Mainboards do not tell which header a channel is.  ASUS wires its Nuvoton chips the
+/// same way on many boards: name and header for channel `n`.
+fn asus_header(vendor: &str, chip: &str, n: u32) -> Option<(&'static str, &'static str)> {
+    if !vendor.starts_with("ASUS") || !["nct6796", "nct6797", "nct6798", "nct6799"].contains(&chip) {
+        return None;
+    }
+    Some(match n {
+        1 => ("Gehäuselüfter 1", "CHA_FAN1"),
+        2 => ("CPU-Lüfter", "CPU_FAN"),
+        3 => ("Gehäuselüfter 2", "CHA_FAN2"),
+        4 => ("Gehäuselüfter 3", "CHA_FAN3"),
+        5 => ("Gehäuselüfter 4", "CHA_FAN4"),
+        6 => ("Wasserpumpe", "W_PUMP+"),
+        7 => ("AIO-Pumpe", "AIO_PUMP"),
+        _ => return None,
+    })
+}
+
+fn fans(devices: &[Device], vendor: &str) -> Vec<Fan> {
     let mut out = vec![];
     for d in devices {
         let nvidia = d.device_type == DeviceType::Gpu && d.name.to_lowercase().contains("nvidia");
@@ -133,13 +154,15 @@ fn fans(devices: &[Device]) -> Vec<Fan> {
         };
         for (channel, info) in &d.info.channels {
             let Some(speed) = &info.speed_options else { continue };
-            let pump = channel.to_lowercase().contains("pump");
             let n = port(channel);
+            let known = asus_header(vendor, &d.name, n).filter(|_| source == "board");
+            let header = known.map_or("", |(_, h)| h);
+            let pump = channel.to_lowercase().contains("pump") || header.contains("PUMP");
             // a label that only repeats the channel says nothing
             let label = info.label.as_ref().filter(|l| *l != channel);
             let name = match (label, source) {
                 (Some(l), _) => l.clone(),
-                (_, "board") => format!("Mainboard {n}"),
+                (_, "board") => known.map_or_else(|| format!("Mainboard {n}"), |(name, _)| name.into()),
                 (_, "nvidia" | "gpu") => format!("GPU-Lüfter {}", n.max(1)),
                 _ if pump => "Pumpe".into(),
                 _ => format!("Lüfter {n}"),
@@ -150,6 +173,7 @@ fn fans(devices: &[Device]) -> Vec<Fan> {
                 uid: d.uid.clone(),
                 channel: channel.clone(),
                 name,
+                header,
                 pump,
                 source,
                 writable: speed.fixed_enabled,
@@ -370,7 +394,7 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let why = curve["sensor"].as_str().filter(|_| failsafe).map(|s| format!("{} fehlt", shared.sensors.label(s)));
         let stored = &cfg.data["cooling"]["channels"][&f.id];
         view.fans.push(json!({
-            "id": f.id, "port": port(&f.channel), "pump": f.pump, "name": f.name, "rpm": rpm,
+            "id": f.id, "port": port(&f.channel), "pump": f.pump, "name": f.name, "header": f.header, "rpm": rpm,
             "duty": now.and_then(|c| c.duty).map(f64::round), "source": f.source,
             "hw_name": match f.source { "board" => "BIOS", "aio" => "AIO", _ => "GPU" },
             "writable": f.writable, "target": null, "temp": temp, "failsafe": failsafe, "why": why.unwrap_or_default(),
@@ -434,13 +458,24 @@ mod tests {
     #[test]
     fn gpu_fans_and_sensors() {
         let d = [nvidia()];
-        let f = fans(&d);
+        let f = fans(&d, "");
         assert_eq!((f.len(), f[0].id.as_str(), f[0].source), (1, "gpu:00000000:01:00.0/fan1", "nvidia"));
         assert_eq!(f[0].name, "GPU-Lüfter 1");
         let s = gpu_sources(&d);
         assert_eq!(s["gpu"].temp_name, "GPU Temp Hotspot");
         assert_eq!(s["gpu:core"].temp_name, "GPU Temp");
         assert!(!s.contains_key("gpu:memory"));
+    }
+
+    #[test]
+    fn asus_headers_have_names() {
+        let speed = json!({"label": null, "speed_options": {"min_duty": 0, "max_duty": 100, "fixed_enabled": true}});
+        let d = [device(json!({"uid": "N", "name": "nct6798", "system_name": "", "type": "Hwmon", "type_index": 1,
+            "info": {"channels": {"fan2": speed, "fan7": speed}, "temps": {}, "model": null, "temp_min": 0, "temp_max": 100,
+                     "driver_info": {"drv_type": "Kernel", "name": null, "version": null, "locations": []}}}))];
+        let names = |v| fans(&d, v).iter().map(|f| (f.name.clone(), f.pump)).collect::<Vec<_>>();
+        assert_eq!(names("ASUSTeK COMPUTER INC."), [("AIO-Pumpe".into(), true), ("CPU-Lüfter".into(), false)]);
+        assert_eq!(names("Micro-Star"), [("Mainboard 2".into(), false), ("Mainboard 7".into(), false)]);
     }
 
     #[test]
