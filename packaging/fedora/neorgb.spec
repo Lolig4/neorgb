@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        0.3.0
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -80,6 +80,10 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Tue Dec 15 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.0.0-1
+- Curves with several sensors and their own colours, fans with proper names
+- GPU memory temperature, settings apply at once
+
 * Tue Dec 15 2026 Lolig4 <Lolig4@users.noreply.github.com> - 0.3.0-1
 - Rewritten in Rust on top of the OpenRGB drivers and CoolerControl
 - NVIDIA temperatures and fans, heat map for CPU and graphics card

@@ -310,7 +310,7 @@ checksum = "9885fa71e26b8ab7855e2ec7cae6e9b380edff76cd052e07c683a0319d51b3a2"
 
 [[package]]
 name = "cooling-client"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -625,7 +625,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "neorgb-gui"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "cc",
  "regex",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "neorgbd"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "cooling-client",
  "fastrand",
@@ -685,7 +685,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openrgb-sys"
-version = "0.3.0"
+version = "1.0.0"
 
 [[package]]
 name = "ordered-stream"
@@ -1285,7 +1285,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "1.0.0"
 
 [[package]]
 name = "zbus"
