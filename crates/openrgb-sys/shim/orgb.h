@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Plain C interface to the OpenRGB device drivers (vendor/openrgb), used by the Rust wrapper.
+ *
+ * Rules:
+ *  - No C++ exception ever crosses this boundary. Every function returns an ORGB_* status
+ *    (or NULL for string results) and stores a message retrievable with orgb_last_error()
+ *    (per thread).
+ *  - OpenRGB is a process-wide singleton: orgb_init() may succeed once per process.
+ *  - Functions that address a device take an orgb_dev from orgb_devices(). They check, under
+ *    the device-list lock, that the handle still names a live device and return
+ *    ORGB_ERR_STALE otherwise; they never touch freed memory.
+ *  - Strings returned as char* are malloc'd and must be released with orgb_free().
+ */
+#ifndef ORGB_H
+#define ORGB_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum
+{
+    ORGB_OK                 = 0,
+    ORGB_ERR_NOT_INIT       = 1,    /* orgb_init() not called, or already shut down */
+    ORGB_ERR_ALREADY_INIT   = 2,    /* orgb_init() called twice                     */
+    ORGB_ERR_INVALID_ARG    = 3,    /* NULL pointer, bad UTF-8/JSON, ...            */
+    ORGB_ERR_STALE          = 4,    /* device handle no longer valid                */
+    ORGB_ERR_RANGE          = 5,    /* zone/led/mode/size out of range              */
+    ORGB_ERR_UNSUPPORTED    = 6,    /* e.g. zone not resizable, no direct mode      */
+    ORGB_ERR_INTERNAL       = 7     /* exception inside OpenRGB (message set)       */
+};
+
+typedef struct
+{
+    uint32_t index;     /* position in the device list when the handle was made */
+    uint64_t serial;    /* never reused within a process; identifies the device */
+} orgb_dev;
+
+const char* orgb_last_error(void);
+void        orgb_free(char* s);
+
+/* Lifetime. config_dir is created if missing and must not be OpenRGB's own directory unless
+ * that is wanted: settings, profiles and logs go there. log_level: -1 = default (3, info),
+ * otherwise 0 (fatal) .. 6 (trace). Does not detect anything. */
+int         orgb_init(const char* config_dir, int log_level, int log_to_console);
+/* Waits for detection, deletes all controllers and I2C buses. orgb_init() fails afterwards. */
+int         orgb_shutdown(void);
+
+/* Settings (the OpenRGB.json sections). set: replace the section with the JSON object text.
+ * Not written to disk unless orgb_save_settings() is called (OpenRGB itself writes the
+ * "Detectors" section when it starts detection). get returns "{}" if the section is empty. */
+int         orgb_set_settings(const char* key, const char* json);
+char*       orgb_get_settings(const char* key);
+int         orgb_save_settings(void);
+
+/* Detectors compiled in, one line per name: "<kind>\t<default 0|1>\t<enabled 0|1>\t<name>\n".
+ * kind is hid, hid_wrapped, i2c, i2c_dram, i2c_pci, usb_serial, other or dynamic. */
+char*       orgb_detectors(void);   /* usable before orgb_init(); enabled == default then */
+/* Sets "Detectors"."detectors"[name] (in memory). Unknown names are rejected (ORGB_ERR_RANGE). */
+int         orgb_set_detector_enabled(const char* name, int enabled);
+/* Sets every compiled-in detector to disabled (in memory). */
+int         orgb_disable_all_detectors(void);
+
+/* Runs detection on OpenRGB's background thread and waits for it (bounded by OpenRGB at
+ * 60 s). Deletes devices found earlier: invalidates all handles. */
+int         orgb_detect(void);
+
+/* Snapshot of all devices as text, one block per device:
+ *   device\t<index>\t<serial>
+ *   name|vendor|description|version|serial|location|display_name\t<text>
+ *   type\t<int>\t<name>      flags\t<u32>      active_mode\t<int>
+ *   zone\t<idx>\t<name>\t<type>\t<leds>\t<min>\t<max>\t<start>\t<flags>\t<mat_h>\t<mat_w>
+ *   led\t<idx>\t<name>\t<color 0x00BBGGRR>
+ *   mode\t<idx>\t<name>\t<flags>\t<color_mode>\t<speed_min>\t<speed_max>\t<speed>
+ *        \t<bright_min>\t<bright_max>\t<bright>\t<direction>\t<colors_min>\t<colors_max>
+ *        \t<comma separated colors>
+ *   end
+ * Tabs and newlines inside names are replaced by spaces. */
+char*       orgb_devices(void);
+
+/* Modes. */
+int         orgb_set_active_mode(orgb_dev d, uint32_t mode);       /* does not send */
+/* A value of -1 leaves a parameter alone. colors may be NULL (n == 0). Does not send. */
+int         orgb_set_mode_params(orgb_dev d, uint32_t mode, int64_t speed, int64_t brightness,
+                                 int64_t direction, int64_t color_mode,
+                                 const uint32_t* colors, size_t n);
+int         orgb_update_mode(orgb_dev d);                          /* queue send, returns */
+int         orgb_set_custom_mode(orgb_dev d);                      /* Direct/Custom/Static + send */
+
+/* Colours are 0x00BBGGRR. None of these send; call orgb_update_leds(). */
+int         orgb_set_all_colors(orgb_dev d, uint32_t color);
+int         orgb_set_zone_color(orgb_dev d, uint32_t zone, uint32_t color);
+int         orgb_set_led_color(orgb_dev d, uint32_t led, uint32_t color);
+int         orgb_set_colors(orgb_dev d, const uint32_t* colors, size_t n);               /* device order */
+int         orgb_set_zone_colors(orgb_dev d, uint32_t zone, const uint32_t* colors, size_t n);
+
+/* Queues the colour update on the device thread and returns. */
+int         orgb_update_leds(orgb_dev d);
+/* Blocks until the device thread has nothing queued (OpenRGB bounds this at 60 s). Holds the
+ * device-list lock meanwhile, so detection/hotplug registration waits too. */
+int         orgb_wait_update(orgb_dev d);
+
+int         orgb_resize_zone(orgb_dev d, uint32_t zone, uint32_t new_size);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

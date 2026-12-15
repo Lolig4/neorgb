@@ -5,5 +5,15 @@ version.workspace = true
 edition.workspace = true
 license = "GPL-2.0-or-later"
 repository.workspace = true
+build = "build.rs"
+# The package is the Rust wrapper, the C shim and the build script. vendor/openrgb is built from
+# the workspace checkout and is not part of the package.
+
+[features]
+default = []
+# Also compile the drivers whose OpenRGB sources are GPL-2.0-only (Mountain Everest 60, Lian Li
+# Uni Hub SL, HID LampArray, Gigabyte RGB Fusion 2 USB). A binary that contains them can only be
+# distributed under GPL-2.0-only. Off by default.
+gpl2-only-drivers = []
 
 [dependencies]
