@@ -1,0 +1,19 @@
+[package]
+name = "neorgb-gui"
+description = "NeoRGB desktop app: the QML pages in a Qt shell, talking to neorgbd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "neorgb"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+regex = "1"
+
+[build-dependencies]
+cc = "1"

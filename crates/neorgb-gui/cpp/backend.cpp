@@ -1,0 +1,397 @@
+#include "backend.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
+#include <QStandardPaths>
+#include <QWindow>
+#include <stdio.h>
+
+static const char *UNIT = "neorgbd.service";
+
+static QString take(char *p)
+{
+    QString s = QString::fromUtf8(p);
+    neorgb_free(p);
+    return s;
+}
+
+// Scalars are no JSON documents for Qt, so wrap the text in an array.
+static QVariant fromJson(const char *json)
+{
+    return QJsonDocument::fromJson("[" + QByteArray(json) + "]").array().at(0).toVariant();
+}
+
+static QByteArray toJson(const QVariant &v)
+{
+    QJsonValue j = QJsonValue::fromVariant(v);
+    return j.isObject() ? QJsonDocument(j.toObject()).toJson(QJsonDocument::Compact) : QByteArray("{}");
+}
+
+void Store::set(const QString &key, const QVariant &value)
+{
+    d.insert(key, value);
+    static const bool trace = qEnvironmentVariableIsSet("NEORGB_TRACE_STORE");   // dev helper
+    if (trace)
+        fprintf(stderr, "store: %s changed\n", qPrintable(key));
+    QMetaObject::invokeMethod(this, (key + "Changed").toLatin1().constData());
+}
+
+QString Translator::translate(const char *, const char *source, const char *, int) const
+{
+    return take(neorgb_translate(core, source));
+}
+
+void onEvent(void *ctx, int kind, const char *a, const char *b)
+{
+    static_cast<Backend *>(ctx)->handleEvent(kind, QString::fromUtf8(a), QString::fromUtf8(b));
+}
+
+Backend::Backend(QObject *parent) : QObject(parent), m_settings("neorgb", "NeoRGB")
+{
+    // language: NEORGB_LANG (screenshots, tests) > saved choice > ask on first start
+    QByteArray forced = qgetenv("NEORGB_LANG"), saved = m_settings.value("language").toString().toUtf8();
+    bool german = QLocale::system().language() == QLocale::German;
+    m_core = neorgb_core_new(forced.constData(), saved.constData(), german);
+    m_translator = new Translator(m_core, this);
+    QApplication::instance()->installTranslator(m_translator);
+    m_store = new Store(this);   // a parent keeps QML's GC from claiming it
+
+    m_sock = new QLocalSocket(this);
+    connect(m_sock, &QLocalSocket::readyRead, this, &Backend::read);
+    connect(m_sock, &QLocalSocket::connected, this, &Backend::onConnected);
+    connect(m_sock, &QLocalSocket::disconnected, this, &Backend::onDisconnected);
+    connect(m_sock, &QLocalSocket::errorOccurred, this, [this] { onDisconnected(); });
+
+    auto timer = [this](int ms, void (Backend::*fn)()) {
+        auto *t = new QTimer(this);
+        t->setInterval(ms);
+        connect(t, &QTimer::timeout, this, fn);
+        return t;
+    };
+    m_tState = timer(1000, &Backend::pollState);
+    m_tFrame = timer(66, &Backend::pollFrame);
+    m_tHist = timer(5000, &Backend::pollHistory);
+    m_tRetry = timer(2000, &Backend::connectToService);
+    m_tRetry->start();
+    connectToService();
+}
+
+Backend::~Backend()
+{
+    delete m_translator;   // while the core it asks is still there
+    neorgb_core_free(m_core);
+}
+
+// ---------------------------------------------------------- connection
+void Backend::connectToService()
+{
+    if (m_sock->state() == QLocalSocket::UnconnectedState)
+        m_sock->connectToServer(take(neorgb_socket_path()));
+}
+
+void Backend::onConnected()
+{
+    m_connected = true;
+    setMode("");
+    emit connectedChanged();
+    m_tState->start();
+    m_tHist->start();
+    if (m_preview)
+        m_tFrame->start();
+    pollState();
+    pollHistory();
+}
+
+void Backend::onDisconnected()
+{
+    if (m_connected) {
+        m_connected = false;
+        emit connectedChanged();
+    }
+    neorgb_reset(m_core);
+    m_tState->stop();
+    m_tFrame->stop();
+    m_tHist->stop();
+    if (m_quitThenStart) {
+        m_quitThenStart = false;
+        QTimer::singleShot(500, this, &Backend::startDaemon);
+    }
+}
+
+void Backend::setMode(const QString &mode)
+{
+    if (mode != m_mode) {
+        m_mode = mode;
+        emit serviceModeChanged();
+    }
+}
+
+void Backend::send(const char *method, const QVariant &params, const char *tag)
+{
+    if (!m_connected)
+        return;
+    char *line = neorgb_request(m_core, method, toJson(params).constData(), tag);
+    m_sock->write(line);
+    neorgb_free(line);
+}
+
+void Backend::read()
+{
+    QByteArray data = m_sock->readAll();
+    neorgb_feed(m_core, data.constData(), data.size(), onEvent, this);
+}
+
+void Backend::handleEvent(int kind, const QString &a, const QString &b)
+{
+    switch (kind) {
+    case NEO_EV_STORE:
+        m_store->set(a, fromJson(b.toUtf8().constData()));
+        break;
+    case NEO_EV_STATE:
+        m_state = fromJson(a.toUtf8().constData());
+        emit stateChanged();
+        break;
+    case NEO_EV_FRAME:
+        m_frame = fromJson(a.toUtf8().constData());
+        emit frameChanged();
+        break;
+    case NEO_EV_HISTORY:
+        m_history.insert(a, fromJson(b.toUtf8().constData()));
+        emit historyChanged();
+        break;
+    case NEO_EV_MUTATED:
+        QTimer::singleShot(60, this, &Backend::pollState);
+        break;
+    case NEO_EV_TOAST:
+        emit toast(a);
+        break;
+    }
+}
+
+void Backend::pollState()
+{
+    if (!neorgb_pending(m_core, "state"))
+        send("state");
+}
+
+void Backend::pollFrame()
+{
+    if (!neorgb_pending(m_core, "frame"))
+        send("frame");
+}
+
+void Backend::pollHistory()
+{
+    for (const char *sid : {"liquid", "cpu", "gpu"})
+        send("history", QVariantMap{{"sensor", sid}, {"seconds", 600}}, ("history:" + QByteArray(sid)).constData());
+}
+
+// ------------------------------------------------------------- for QML
+void Backend::call(const QString &method, const QVariant &params)
+{
+    send(method.toUtf8().constData(), params, "mutate");
+}
+
+void Backend::setPreview(bool on)
+{
+    m_preview = on;
+    if (on && m_connected)
+        m_tFrame->start();
+    else
+        m_tFrame->stop();
+}
+
+void Backend::copyText(const QString &text)
+{
+    QApplication::clipboard()->setText(text);
+    emit toast(t("Kopiert"));
+}
+
+// ------------------------------------------------------------- language
+QString Backend::t(const QString &text) const
+{
+    return take(neorgb_translate(m_core, text.toUtf8().constData()));
+}
+
+QString Backend::language() const
+{
+    return take(neorgb_language(m_core));
+}
+
+bool Backend::languageChosen() const
+{
+    return neorgb_language_chosen(m_core);
+}
+
+QVariant Backend::languages() const
+{
+    return fromJson(take(neorgb_languages_json()).toUtf8().constData());
+}
+
+QString Backend::version() const
+{
+    return take(neorgb_version());
+}
+
+void Backend::setLanguage(const QString &lang)
+{
+    int r = neorgb_set_language(m_core, lang.toUtf8().constData());
+    if (!(r & 1))
+        return;
+    if (r & 2) {
+        m_settings.setValue("language", lang);
+        m_settings.sync();
+    }
+    if (r & 4)
+        emit languageChanged();
+}
+
+// ------------------------------------------------------ service control
+bool Backend::unitActive()
+{
+    if (QStandardPaths::findExecutable("systemctl").isEmpty())
+        return false;
+    return QProcess::execute("systemctl", {"--user", "is-active", "--quiet", UNIT}) == 0;
+}
+
+// Run `systemctl --user <verb> neorgbd` without blocking the UI.
+void Backend::systemctl(const QString &verb, const QString &fail)
+{
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [=](int code) {
+        if (code != 0) {
+            QString err = QString::fromUtf8(p->readAllStandardError()).trimmed();
+            setMode("");
+            emit toast(fail + (err.isEmpty() ? "" : ": " + err.split('\n').last()));
+        }
+        p->deleteLater();
+    });
+    p->start("systemctl", {"--user", verb, UNIT});
+}
+
+void Backend::startDaemon()
+{
+    setMode("restarting");
+    if (!QStandardPaths::findExecutable("systemctl").isEmpty()
+        && QProcess::execute("systemctl", {"--user", "start", UNIT}) == 0)
+        return;
+    // not installed as a service: run it detached, from next to this executable if it is there
+    QString exe = take(neorgb_daemon_path());
+    QProcess::startDetached(exe.isEmpty() ? "neorgbd" : exe, {});
+}
+
+// Restart neorgbd, and with it the OpenRGB server it spawns.
+void Backend::restartDaemon()
+{
+    setMode("restarting");
+    if (unitActive()) {
+        systemctl("restart", t("Neustart fehlgeschlagen"));
+    } else if (m_connected) {
+        m_quitThenStart = true;
+        send("quit");
+    } else {
+        startDaemon();
+    }
+}
+
+// Restart neorgbd if it was started before the files installed at that time.
+void Backend::restartOutdatedService()
+{
+    if (unitActive())
+        QProcess::execute("systemctl", {"--user", "--no-block", "restart", UNIT});
+}
+
+// Switch neorgbd off.  It stays enabled, so it comes back on the next login.
+void Backend::stopDaemon()
+{
+    setMode("off");
+    m_quitThenStart = false;
+    if (unitActive())
+        systemctl("stop", t("Ausschalten fehlgeschlagen"));
+    else if (m_connected)
+        send("quit");
+}
+
+// ----------------------------------------------------------------- tray
+Tray::Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &ico)
+    : QObject(parent), b(backend), win(win), updater(neorgb_updater_new())
+{
+    aStatus = menu.addAction("");
+    aStatus->setEnabled(false);
+    menu.addSeparator();
+    aShow = menu.addAction("", this, &Tray::showWindow);
+    aRestart = menu.addAction("", b, &Backend::restartDaemon);
+    aPower = menu.addAction("", this, &Tray::togglePower);
+    menu.addSeparator();
+    aQuit = menu.addAction("");
+    connect(aQuit, &QAction::triggered, qApp, &QCoreApplication::quit);
+    icon = new QSystemTrayIcon(ico, this);
+    icon->setToolTip("NeoRGB");
+    icon->setContextMenu(&menu);
+    connect(icon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
+        if (r != QSystemTrayIcon::Trigger)
+            return;
+        if (this->win->isVisible() && this->win->isActive())
+            this->win->hide();
+        else
+            showWindow();
+    });
+    connect(b, &Backend::connectedChanged, this, &Tray::refresh);
+    connect(b, &Backend::serviceModeChanged, this, &Tray::refresh);
+    connect(b, &Backend::languageChanged, this, &Tray::refresh);
+    refresh();
+    icon->show();
+}
+
+Tray::~Tray()
+{
+    neorgb_updater_free(updater);
+}
+
+void Tray::refresh()
+{
+    QByteArray mode = b->serviceMode().toUtf8();
+    QString status = b->t(take(neorgb_tray_status(b->connected(), mode.constData())));
+    QString power = b->t(take(neorgb_tray_power(b->connected(), mode.constData())));
+    aShow->setText(b->t("Fenster öffnen"));
+    aRestart->setText(b->t("Dienst neu starten"));
+    aQuit->setText(b->t("Beenden (Dienst läuft weiter)"));
+    aStatus->setText(status);
+    aPower->setText(power);
+    icon->setToolTip("NeoRGB · " + status);
+}
+
+void Tray::togglePower()
+{
+    if (neorgb_tray_power_stops(b->connected(), b->serviceMode().toUtf8().constData()))
+        b->stopDaemon();
+    else
+        b->startDaemon();
+}
+
+// After an update, replace this process with the new version.
+void Tray::restartIfUpdated()
+{
+    int v = neorgb_updater_check(updater, b->core(), b->connected());
+    if (!(v & 1))
+        return;
+    if (v & 2)
+        b->restartOutdatedService();
+    icon->hide();
+    neorgb_exec_self();   // only returns when that failed: keep running the old version
+    neorgb_updater_accept(updater);
+    icon->show();
+}
+
+void Tray::showWindow()
+{
+    if (!win->isVisible())   // opened again after it was closed to the tray
+        restartIfUpdated();
+    win->show();
+    win->raise();
+    win->requestActivate();
+}
