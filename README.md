@@ -48,16 +48,6 @@ systemctl --user enable --now neorgbd                  # Dienst starten, auch na
 Für ASUS Aura, RAM, Tastatur, Maus und andere Nicht-Corsair-Geräte braucht es
 zusätzlich `openrgb` samt seinen udev-Regeln. Die Pakete empfehlen es nur.
 
-**Ohne Paket**, direkt aus dem Git-Checkout, ohne root:
-
-```sh
-./install.sh
-systemctl --user enable --now neorgbd
-```
-
-Voraussetzungen dafür: Python ≥ 3.11, PySide6 und die OpenRGB-udev-Regeln. Die
-geben Zugriff auf `/dev/hidraw*` und I²C.
-
 **Pakete selbst bauen** (braucht `cargo` und podman oder docker):
 
 ```sh
