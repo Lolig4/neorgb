@@ -634,12 +634,20 @@ fn read_depfile(dep: &Path) -> Vec<PathBuf> {
 
 // --- pkg-config -----------------------------------------------------------------------------
 
-fn pkg_config() -> String {
-    tool("PKG_CONFIG", "pkg-config")
+/// Arch keeps mbedtls 3 next to version 4, where pkg-config does not look by itself.
+const MBEDTLS3_ARCH: &str = "/usr/lib/mbedtls3/pkgconfig";
+
+fn pkg_config() -> Command {
+    let mut c = Command::new(tool("PKG_CONFIG", "pkg-config"));
+    if Path::new(MBEDTLS3_ARCH).is_dir() {
+        let own = std::env::var("PKG_CONFIG_PATH").unwrap_or_default();
+        c.env("PKG_CONFIG_PATH", format!("{MBEDTLS3_ARCH}:{own}"));
+    }
+    c
 }
 
 fn pkg_output(args: &[&str]) -> String {
-    let out = Command::new(pkg_config())
+    let out = pkg_config()
         .args(args)
         .output()
         .unwrap_or_else(|e| panic!("cannot run pkg-config: {e} (install pkgconf-pkg-config)"));
@@ -661,7 +669,7 @@ fn pkg_output_with(pkgs: &[&str], mode: &str) -> String {
 
 fn pick_pkg(candidates: &[&str]) -> String {
     for c in candidates {
-        let ok = Command::new(pkg_config())
+        let ok = pkg_config()
             .args(["--exists", c])
             .status()
             .map(|s| s.success())

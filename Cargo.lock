@@ -150,6 +150,7 @@ dependencies = [
  "openrgb-sys",
  "serde_json",
  "signal-hook",
+ "ureq",
 ]
 
 [[package]]
