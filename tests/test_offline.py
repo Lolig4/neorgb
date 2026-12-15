@@ -98,6 +98,34 @@ class LightingNodeTest(unittest.TestCase):
         self.assertTrue(any(p[:3] == b"\x38\x00\x01" for p in node.dev.sent))
 
 
+class KoneXpAirTest(unittest.TestCase):
+    class Dev:
+        def __init__(self): self.sent = []
+        def send_feature(self, data, size): self.sent.append((bytes(data), size))
+
+    def make(self, cls):
+        k = cls.__new__(cls)
+        k.dev = self.Dev()
+        return k
+
+    def test_packets_fit_their_reports(self):
+        from neorgb.devices import kone_xp_air as kone
+        for cls in kone.MODELS.values():
+            k = self.make(cls)
+            k.open()
+            k.write_colors(bytes(range(1, cls.leds * 3 + 1)))
+            self.assertTrue(all(len(d) <= size for d, size in k.dev.sent))
+
+    def test_colour_layout(self):
+        from neorgb.devices import kone_xp_air as kone
+        dock = self.make(kone.KoneDock)
+        dock.write_colors(bytes(range(1, 13)))
+        self.assertEqual(dock.dev.sent, [(bytes([3, 1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]), 17)])
+        mouse = self.make(kone.KoneMouse)
+        mouse.write_colors(bytes(range(1, 16)))
+        self.assertEqual(mouse.dev.sent, [(bytes([6, 1, 0x4D, 6, 0x15, 0, 0, 0, *range(1, 16)]), 30)])
+
+
 class CommanderCoreTest(unittest.TestCase):
     def test_chunks_fit_report(self):
         c = cc.CommanderCore.__new__(cc.CommanderCore)

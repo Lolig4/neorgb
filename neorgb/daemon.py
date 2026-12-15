@@ -29,6 +29,7 @@ from .fancontrol import CRITICAL_LIQUID, DEFAULT_CURVES, FAILSAFE_DUTY, FanContr
 from .hidraw import HidError, HidInfo, enumerate_hidraw
 from .sensors import Sensors
 from .devices import commander_core as ccmod
+from .devices import kone_xp_air as konemod
 from .devices import lighting_node as lnmod
 
 log = logging.getLogger("neorgb")
@@ -353,11 +354,45 @@ class LightingNodeWorker(Worker):
             dev.close()
 
 
+class KoneWorker(Worker):
+    """Roccat Kone XP Air mouse and dock."""
+    kind = "kone_xp_air"
+
+    def setup(self) -> None:
+        model = konemod.MODELS[self.info.pid]
+        self.name = model.name
+        self.dev = model(self.info)
+        self.dev.open()
+        self.zones = [Zone(f"{self.key}/z0", self.key, model.name, model.leds, [model.leds], model.zone_kind)]
+        self.last_rgb = b""
+        self.last_write = 0.0
+
+    def tick(self) -> None:
+        since = time.monotonic() - self.last_write
+        if since < self.dev.min_interval:
+            return            # the newest frame stays queued for the next tick
+        frame = self.take_frame()
+        rgb = frame.get(self.zones[0].id) if frame else None
+        if rgb is None or (rgb == self.last_rgb and since < 1.0):
+            return
+        self.dev.write_colors(rgb)
+        self.last_rgb, self.last_write = rgb, time.monotonic()
+
+    def shutdown(self) -> None:
+        dev = getattr(self, "dev", None)
+        if dev is not None:
+            dev.close()
+
+
 DRIVERS: dict[tuple[int, int], type[Worker]] = {}
+INTERFACES: dict[tuple[int, int], int] = {}     # USB interface to use where it is not 0
 for _pid in ccmod.MODELS:
     DRIVERS[(ccmod.VID, _pid)] = CommanderCoreWorker
 for _pid in lnmod.MODELS:
     DRIVERS[(lnmod.VID, _pid)] = LightingNodeWorker
+for _pid, _model in konemod.MODELS.items():
+    DRIVERS[(konemod.VID, _pid)] = KoneWorker
+    INTERFACES[(konemod.VID, _pid)] = _model.interface
 
 
 # ----------------------------------------------------------------- profiles
@@ -477,7 +512,7 @@ class Daemon:
         found = {}
         for info in enumerate_hidraw():
             drv = DRIVERS.get((info.vid, info.pid))
-            if drv is None or info.interface not in (0, -1):
+            if drv is None or info.interface not in (INTERFACES.get((info.vid, info.pid), 0), -1):
                 continue
             if self.device_cfg(info.key).get("disabled"):
                 continue

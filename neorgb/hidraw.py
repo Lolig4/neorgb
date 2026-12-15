@@ -7,6 +7,7 @@ number and serial before opening anything.
 from __future__ import annotations
 
 import errno
+import fcntl
 import os
 import re
 import select
@@ -124,6 +125,14 @@ class HidDevice:
             if e.errno in (errno.ENODEV, errno.EIO, errno.ENOENT):
                 raise HidError(f"{self.info.path}: device gone") from e
             raise HidError(f"{self.info.path}: write failed: {e.strerror}") from e
+
+    def send_feature(self, data: bytes, size: int) -> None:
+        """SET_FEATURE; data starts with the report id, zero-padded to size."""
+        buf = bytes(data[:size]).ljust(size, b"\0")
+        try:
+            fcntl.ioctl(self.fd, 0xC0004806 | size << 16, buf)   # HIDIOCSFEATURE(size)
+        except OSError as e:
+            raise HidError(f"{self.info.path}: feature report failed: {e.strerror}") from e
 
     def read(self, timeout: float = 0.5) -> bytes:
         r, _, _ = select.select([self.fd], [], [], timeout)

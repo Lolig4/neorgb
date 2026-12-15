@@ -1,6 +1,9 @@
 # NeoRGB: give the logged-in user access to Corsair iCUE devices
 # (Commander CORE / XT / ST, Lighting Node PRO / CORE) over hidraw.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", TAG+="uaccess"
+# Roccat Kone XP Air: mouse dongle and charging dock
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e7d", ATTRS{idProduct}=="2cb6", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e7d", ATTRS{idProduct}=="2cb8", TAG+="uaccess"
 
 # Fan control: members of group "neorgb" may set mainboard fan headers
 # (pwmN, pwmN_enable) and the fan curve of AMD GPUs (needs overdrive,
