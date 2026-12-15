@@ -1,9 +1,8 @@
 //! Build coolercontrold from vendor/coolercontrol without its web UI.
 
-use crate::{Result, root, sh};
+use crate::{Result, cargo, root, sh};
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// The daemon embeds `resources/app` and refuses a release build without an
 /// index.html in it.  That directory is git-ignored in the submodule, so a
@@ -37,7 +36,7 @@ pub fn build() -> Result {
     }
     let target = root.join("target/cooling-build");
     let _ui = Placeholder::new(src.join("resources/app/index.html"))?;
-    sh(Command::new("cargo")
+    sh(cargo()
         .args(["build", "--locked", "--release", "-p", "coolercontrold"])
         .current_dir(&src)
         .env("CARGO_TARGET_DIR", &target))?;

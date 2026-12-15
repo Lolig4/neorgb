@@ -31,7 +31,20 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: cargo xtask check-version "$TAG"
+      - uses: actions/cache/restore@v6
+        with:
+          path: cache
+          key: build-${{ matrix.distro }}-${{ github.run_id }}
+          restore-keys: build-${{ matrix.distro }}-
       - run: cargo xtask package ${{ matrix.distro }}
+        env:
+          NEORGB_CACHE: cache
+      # also after a failure: the next attempt continues where this one stopped
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: cache
+          key: build-${{ matrix.distro }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         with:
           name: neorgb-${{ matrix.distro }}

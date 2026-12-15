@@ -20,12 +20,12 @@ const DISTROS: [Distro; 3] = [
         name: "arch",
         image: "docker.io/library/archlinux:latest",
         script: r#"
-            pacman -Syu --noconfirm --needed base-devel >/dev/null
+            pacman -Syu --noconfirm --needed base-devel sccache >/dev/null
             useradd -m b
             echo "b ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/b
             mkdir /home/b/pkg
             cp /src/packaging/arch/PKGBUILD /out/neorgb-$VER.tar.gz /home/b/pkg/
-            chown -R b /home/b/pkg
+            chown -R b /home/b/pkg /cache
             su b -c "cd ~/pkg && makepkg -s --noconfirm"
             cp /home/b/pkg/neorgb-$VER-*.pkg.tar.zst /out/
             pacman -U --noconfirm /home/b/pkg/neorgb-$VER-*.pkg.tar.zst >/dev/null"#,
@@ -36,7 +36,7 @@ const DISTROS: [Distro; 3] = [
         script: r#"
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq build-essential rustup >/dev/null
+            apt-get install -y -qq build-essential rustup sccache >/dev/null
             rustup default stable >/dev/null 2>&1
             mkdir /b && cd /b && tar xf /out/neorgb-$VER.tar.gz && cd neorgb-$VER
             cp -r packaging/debian debian
@@ -49,7 +49,7 @@ const DISTROS: [Distro; 3] = [
         name: "fedora",
         image: "registry.fedoraproject.org/fedora:45",
         script: r#"
-            dnf -y -q install rpm-build 'dnf-command(builddep)' >/dev/null
+            dnf -y -q install rpm-build sccache 'dnf-command(builddep)' >/dev/null
             dnf -y -q builddep /src/packaging/fedora/neorgb.spec >/dev/null
             rpmbuild -bb -D "_sourcedir /out" -D "_rpmdir /rpms" /src/packaging/fedora/neorgb.spec
             cp /rpms/*/neorgb-$VER-*.rpm /out/
@@ -147,17 +147,29 @@ fn source_archive(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
 fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Result {
     // Docker runs as root, so hand the results back to the calling user.
     // Rootless podman already maps root in the container to that user.
-    let chown = if rt == "docker" {
-        format!("chown -R {}:{} /out", output(Command::new("id").arg("-u"))?, output(Command::new("id").arg("-g"))?)
+    let owner = if rt == "docker" {
+        format!("{}:{}", output(Command::new("id").arg("-u"))?, output(Command::new("id").arg("-g"))?)
     } else {
-        String::new()
+        "0:0".into()
+    };
+    // Compiler results and downloaded crates survive in a volume per distribution, or in
+    // the directory NEORGB_CACHE names (the GitHub workflow saves that one).
+    let cache = match std::env::var("NEORGB_CACHE") {
+        Ok(dir) => {
+            let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
+            fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            dir.display().to_string()
+        }
+        Err(_) => format!("neorgb-cache-{}", d.name),
     };
     sh(Command::new(rt)
         // label=disable: SELinux hosts would block the mounts; no effect elsewhere
         .args(["run", "--rm", "--security-opt", "label=disable"])
-        .args(["-e", &format!("VER={ver}")])
+        .args(["-e", &format!("VER={ver}"), "-v", &format!("{cache}:/cache")])
+        .args(["-e", "SCCACHE_DIR=/cache/sccache", "-e", "SCCACHE_CACHE_SIZE=2G"])
+        .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/cache/rustup"])
         .args(["-v", &format!("{}:/out", dist.display()), "-v", &format!("{}:/src:ro", root.display())])
-        .args([d.image, "sh", "-euc", &format!("{}{SMOKE}\n{chown}", d.script)]))
+        .args([d.image, "sh", "-euc", &format!("{}{SMOKE}\nchown -R {owner} /out /cache", d.script)]))
     .map_err(|e| format!("{}: {e}", d.name))
 }
 

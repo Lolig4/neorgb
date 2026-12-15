@@ -78,6 +78,9 @@ cargo xtask help
 Fedora braucht dafür: `sudo dnf install cargo gcc-c++ clang-devel cmake libusb1-devel
 hidapi-devel mbedtls-devel libdrm-devel protobuf-devel pipewire-devel qt6-qtdeclarative-devel`
 
+Die Paketbauten merken sich Übersetztes mit sccache (Volumes `neorgb-cache-*`), auch
+`--local`, wenn `sccache` installiert ist.
+
 Bei jedem GitHub-Release baut `.github/workflows/packages.yml` die Pakete und hängt
 sie an. Eigene Treiber und Änderungen kommen in den
 Branch `neorgb` der Forks von [OpenRGB](https://github.com/Lolig4/OpenRGB/tree/neorgb)

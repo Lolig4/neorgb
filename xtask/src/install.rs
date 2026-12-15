@@ -1,7 +1,7 @@
 //! Build everything and lay it out as a package wants it.  The spec, debian/rules
 //! and the PKGBUILD all call this, so the file list exists once.
 
-use crate::{Result, cooling, output, read, root, sh};
+use crate::{Result, cargo, cooling, output, read, root, sh};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ pub fn run(args: &[String]) -> Result {
     let root = root();
 
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
-    sh(Command::new("cargo")
+    sh(cargo()
         .args(["build", "--locked", "--release", "-p", "neorgbd", "-p", "neorgb-gui", "-p", "cooling-client"])
         .env("NEORGB_REQUIRE_QT", "1") // no app without a window in a package
         .current_dir(&root))?;
@@ -56,7 +56,13 @@ pub fn run(args: &[String]) -> Result {
     };
     let unit = read(&pkg.join("neorgb-cooling.service"))?.replace("@LIBEXEC@", &libexec);
     text("/usr/lib/systemd/system/neorgb-cooling.service", unit)?;
-    text("/usr/lib/udev/rules.d/60-neorgb.rules", udev_rules(&release.join("neorgbd"))?)
+    text("/usr/lib/udev/rules.d/60-neorgb.rules", udev_rules(&release.join("neorgbd"))?)?;
+    if let Ok(stats) = Command::new("sccache").arg("--show-stats").output() {
+        for l in String::from_utf8_lossy(&stats.stdout).lines().filter(|l| l.starts_with("Cache hits")) {
+            println!("sccache: {l}");
+        }
+    }
+    Ok(())
 }
 
 /// The rules OpenRGB's drivers need, without the one for /dev/port: raw port access lets

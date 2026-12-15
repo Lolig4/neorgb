@@ -98,6 +98,17 @@ pub fn container_runtime() -> Result<&'static str> {
         .ok_or_else(|| "podman or docker is needed".into())
 }
 
+/// `cargo`, with sccache in front of the compilers if it is installed.  It recognises
+/// unchanged code by its content, so a fresh source tree does not start from zero.
+pub fn cargo() -> Command {
+    let mut c = Command::new("cargo");
+    let installed = || Command::new("sccache").arg("--version").output().is_ok_and(|o| o.status.success());
+    if std::env::var_os("RUSTC_WRAPPER").is_none() && installed() {
+        c.env("RUSTC_WRAPPER", "sccache");
+    }
+    c
+}
+
 pub fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }

@@ -346,6 +346,8 @@ fn main() {
     let cxx = tool("CXX", "c++");
     let cc = tool("CC", "cc");
     let ar = tool("AR", "ar");
+    // sccache works for C++ too; the cc crate uses it from this variable the same way
+    let wrapper = std::env::var("RUSTC_WRAPPER").ok().filter(|w| w.ends_with("sccache"));
 
     let mut cxx_flags = vec!["-std=gnu++17".to_string()];
     cxx_flags.extend(common.iter().cloned());
@@ -397,7 +399,15 @@ fn main() {
                     let deps = if up_to_date(&u.source, &obj, &dep) {
                         read_depfile(&dep)
                     } else {
-                        let mut cmd = Command::new(if u.is_c { &cc } else { &cxx });
+                        let compiler = if u.is_c { &cc } else { &cxx };
+                        let mut cmd = match &wrapper {
+                            Some(w) => {
+                                let mut c = Command::new(w);
+                                c.arg(compiler);
+                                c
+                            }
+                            None => Command::new(compiler),
+                        };
                         cmd.args(if u.is_c { &c_flags } else { &cxx_flags });
                         cmd.arg("-MMD").arg("-MF").arg(&dep).arg("-MT").arg(&obj);
                         cmd.arg("-c").arg(&u.source).arg("-o").arg(&obj);
