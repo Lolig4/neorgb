@@ -288,7 +288,7 @@ Flickable {
                         NCombo {
                             width: 300
                             // without the values: a new model every second would reset the open list
-                            readonly property var list: st.sensor_list || []
+                            readonly property var list: win.sensorChoices(page.curCurve.sensor)
                             model: list.map(function (s) { return { name: qsTr(s.label) } })
                             textRole: "name"
                             section: function (i) { return list[i] ? win.sensorGroup(list[i].group) : "" }

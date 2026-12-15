@@ -196,8 +196,19 @@ impl Sensors {
     pub fn listing(&self) -> Value {
         let g = self.0.lock().unwrap();
         let fresh = |s: &Sensor| s.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v);
+        let has = |id: &str| g.sensors.iter().any(|x| x.id == id);
+        // "cpu" and "gpu" are one of the single sensors under a short name; the app offers only one of the two
+        let alias = |s: &Sensor| match s.id.as_str() {
+            "cpu" | "gpu" => "",
+            "gpu:hotspot" if has("gpu") => "gpu",
+            "gpu:core" if has("gpu") && !has("gpu:hotspot") => "gpu",
+            _ => ["cpu", "gpu"]
+                .into_iter()
+                .find(|id| s.path.is_some() && g.sensors.iter().any(|x| x.id == *id && x.path == s.path))
+                .unwrap_or(""),
+        };
         let one = |s: &Sensor| {
-            json!({"id": s.id, "label": s.label, "value": fresh(s),
+            json!({"id": s.id, "label": s.label, "value": fresh(s), "alias": alias(s),
                    "group": if s.combined { "combined" } else { "single" }, "core": s.core})
         };
         g.sensors.iter().map(one).collect()
@@ -262,6 +273,21 @@ mod tests {
                 ("CPU Core 24", "E")
             ]
         );
+        let s = Sensors(Arc::new(Mutex::new(Inner { sensors: found, history: HashMap::new() })));
+        let aliases = |s: &Sensors| -> Vec<(String, String)> {
+            let l = s.listing();
+            let text = |v: &Value| v.as_str().unwrap().to_string();
+            let all = l.as_array().unwrap().iter().map(|x| (text(&x["label"]), text(&x["alias"])));
+            all.filter(|(_, a)| !a.is_empty()).collect()
+        };
+        assert_eq!(aliases(&s), [("CPU Package id 0".into(), "cpu".into())]);
+        // an NVIDIA card without a hotspot: "gpu" is the chip
+        s.push("gpu", "GPU", true, Some(40.0));
+        s.push("gpu:core", "GPU Chip", false, Some(40.0));
+        assert!(aliases(&s).contains(&("GPU Chip".into(), "gpu".into())));
+        s.push("gpu:hotspot", "GPU Hotspot", false, Some(50.0));
+        assert!(aliases(&s).contains(&("GPU Hotspot".into(), "gpu".into())));
+        assert!(!aliases(&s).contains(&("GPU Chip".into(), "gpu".into())));
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -273,7 +273,7 @@ Flickable {
                         MouseArea { anchors.fill: parent; onClicked: { picker.field = "background"; picker.openWith(parent.color) } } }
                     Text { visible: page.has("sensor"); text: qsTr("Sensor"); color: Theme.muted; font.pixelSize: 13 }
                     NCombo { visible: page.has("sensor"); Layout.preferredWidth: 260
-                        readonly property var list: st.sensor_list || []
+                        readonly property var list: win.sensorChoices(page.spec.sensor || "cpu")
                         model: list.map(function (s) { return { name: qsTr(s.label) } }); textRole: "name"
                         section: function (i) { return list[i] ? win.sensorGroup(list[i].group) : "" }
                         detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }

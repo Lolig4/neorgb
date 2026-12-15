@@ -219,6 +219,7 @@ fn tick(shared: &Shared, l: &mut Link) -> Result<(), Error> {
     for (id, src) in &l.sources {
         let label = match id.as_str() {
             "gpu" if src.temp_name.ends_with("Hotspot") => "GPU (Hotspot)",
+            "gpu:core" => "GPU Chip",
             "gpu:hotspot" => "GPU Hotspot",
             "gpu:memory" => "GPU Speicher",
             _ => "GPU",
