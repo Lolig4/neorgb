@@ -53,7 +53,7 @@ zusätzlich `openrgb` samt seinen udev-Regeln. Die Pakete empfehlen es nur.
 ```sh
 cargo xtask package            # Arch, Debian und Fedora
 cargo xtask package fedora     # nur eins davon
-cargo xtask package --local    # rpm direkt auf diesem Fedora, ohne Container
+cargo xtask package --local    # Paket für dieses System ohne Container (Fedora, Debian, Arch)
 cargo xtask help               # alle Befehle
 ```
 

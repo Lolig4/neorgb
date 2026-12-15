@@ -3,7 +3,7 @@
 //! Each one is built in a container of its distribution, installed there and the
 //! UI loaded once (tests/smoke_gui.py).  The GitHub workflow runs the same code.
 
-use crate::{Result, container_runtime, output, root, sh, version};
+use crate::{Result, container_runtime, output, read, root, sh, version};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -104,7 +104,7 @@ pub fn run(args: &[String]) -> Result {
     println!("== {} ({sha})", o.git_ref);
 
     if o.local {
-        local(&root, &dist)?;
+        local(&root, &dist, &ver, &sha)?;
     } else {
         let rt = container_runtime()?;
         for d in &o.distros {
@@ -138,17 +138,71 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str, sha: &st
     .map_err(|e| format!("{}: {e}", d.name))
 }
 
-/// rpmbuild on the host; no container and no test installation.
-fn local(root: &Path, dist: &Path) -> Result {
+/// Build the running system's own package format; no container and no test installation.
+fn local(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
+    let os = read(Path::new("/etc/os-release"))?;
+    let family = family(&os).ok_or(
+        "--local works on Fedora, Debian, Arch and systems based on them; \
+         without --local the packages are built in containers",
+    )?;
+    println!("== {family} (local)");
+    let work = root.join("target/package").join(family);
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    match family {
+        "fedora" => local_rpm(root, dist, &work),
+        "debian" => local_deb(dist, &work, ver),
+        _ => local_arch(root, dist, &work, sha),
+    }
+}
+
+/// Package family from os-release: the distribution itself, else what it is based on.
+fn family(os_release: &str) -> Option<&'static str> {
+    let value = |key: &str| {
+        let line = os_release.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('='));
+        line.unwrap_or("").trim_matches(['"', '\'']).to_string()
+    };
+    let ids = format!("{} {}", value("ID"), value("ID_LIKE"));
+    ids.split_whitespace().find_map(|id| DISTROS.iter().map(|d| d.name).find(|name| *name == id))
+}
+
+fn local_rpm(root: &Path, dist: &Path, work: &Path) -> Result {
     let spec = root.join("packaging/fedora/neorgb.spec");
-    let top = root.join("target/rpmbuild");
     let define = |k: &str, v: &Path| format!("{k} {}", v.display());
     sh(Command::new("rpmbuild")
         .arg("-bb")
-        .args(["-D", &define("_topdir", &top), "-D", &define("_sourcedir", dist), "-D", &define("_rpmdir", dist)])
+        .args(["-D", &define("_topdir", work), "-D", &define("_sourcedir", dist), "-D", &define("_rpmdir", dist)])
         .args(["-D", "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm"])
         .arg(&spec))
     .map_err(|e| format!("{e}\nmissing build dependencies?  sudo dnf builddep {}", spec.display()))
+}
+
+fn local_deb(dist: &Path, work: &Path, ver: &str) -> Result {
+    sh(Command::new("tar").arg("xf").arg(dist.join(format!("neorgb-{ver}.tar.gz"))).arg("-C").arg(work))?;
+    let src = work.join(format!("neorgb-{ver}"));
+    sh(Command::new("cp").arg("-r").arg(src.join("packaging/debian")).arg(src.join("debian")))?;
+    sh(Command::new("dpkg-buildpackage").args(["-us", "-uc", "-b"]).current_dir(&src)).map_err(|e| {
+        format!("{e}\nmissing build dependencies?  sudo apt install dpkg-dev && sudo apt build-dep {}", src.display())
+    })?;
+    for f in fs::read_dir(work).map_err(|e| e.to_string())?.flatten().map(|e| e.path()) {
+        if f.extension().is_some_and(|x| x == "deb") {
+            fs::copy(&f, dist.join(f.file_name().unwrap())).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn local_arch(root: &Path, dist: &Path, work: &Path, sha: &str) -> Result {
+    // build this checkout instead of the released tag
+    let source = format!("source=(\"neorgb::git+file://{}#commit={sha}\")", root.display());
+    let pkgbuild: Vec<String> = read(&root.join("packaging/arch/PKGBUILD"))?
+        .lines()
+        .map(|l| if l.starts_with("source=") { source.clone() } else { l.to_string() })
+        .collect();
+    fs::write(work.join("PKGBUILD"), pkgbuild.join("\n") + "\n").map_err(|e| e.to_string())?;
+    sh(Command::new("makepkg").args(["-f", "--noconfirm"]).env("PKGDEST", dist).current_dir(work)).map_err(|e| {
+        format!("{e}\nmissing dependencies?  install the ones listed above with sudo pacman -S --needed base-devel ...")
+    })
 }
 
 #[cfg(test)]
@@ -157,6 +211,15 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn families() {
+        assert_eq!(family("NAME=Fedora\nID=fedora\n"), Some("fedora"));
+        assert_eq!(family("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n"), Some("fedora"));
+        assert_eq!(family("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"), Some("debian"));
+        assert_eq!(family("ID=cachyos\nID_LIKE=arch\n"), Some("arch"));
+        assert_eq!(family("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n"), None);
     }
 
     #[test]

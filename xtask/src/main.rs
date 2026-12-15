@@ -17,7 +17,8 @@ cargo xtask <command>
 
   package [--ref REF] [DISTRO ...]   build packages in containers and test-install them
                                      DISTRO: arch, debian, fedora (default: all)
-  package --local [--ref REF]        build the rpm directly on this Fedora system
+  package --local [--ref REF]        build this system's own package without a container
+                                     (Fedora, Debian, Arch and distributions based on them)
   check-version [VERSION]            all package files carry the same version
   cooling                            build coolercontrold into target/cooling/
   dev COMMAND ...                    run a command in the build container,
