@@ -1,0 +1,29 @@
+{
+  "devices": [
+    {
+      "type": "GPU", "type_index": 1,
+      "uid": "2f6d8e0c1a9b4d34a1b6a3c9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0",
+      "status_history": [
+        {
+          "timestamp": "2026-12-15T12:00:00.000+00:00",
+          "temps": [
+            {"name": "GPU Temp", "temp": 47.0},
+            {"name": "GPU Temp Memory", "temp": 52.0},
+            {"name": "GPU Temp Hotspot", "temp": 58.3}
+          ],
+          "channels": [
+            {"name": "fan1", "duty": 35.0, "rpm": 1120, "watts": null, "freq": null, "pwm_mode": null},
+            {"name": "GPU Load", "duty": 12.0}
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Hwmon", "type_index": 1, "uid": "aa11bb22",
+      "status_history": [
+        {"timestamp": "2026-12-15T12:00:00.000+00:00", "temps": [{"name": "temp1", "temp": 33.5}],
+         "channels": [{"name": "fan1", "duty": 40.0, "rpm": 800}]}
+      ]
+    }
+  ]
+}

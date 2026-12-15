@@ -1,0 +1,5 @@
+{"settings": [
+  {"channel_name": "fan1", "speed_fixed": 60},
+  {"channel_name": "fan2", "profile_uid": "p-graph"},
+  {"channel_name": "fan3", "reset_to_default": true}
+]}

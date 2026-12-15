@@ -1,0 +1,14 @@
+{
+  "profiles": [
+    {"uid": "0", "p_type": "Default", "name": "Default Profile", "function_uid": "0"},
+    {"uid": "p-fixed", "p_type": "Fixed", "name": "Half", "function_uid": "0", "speed_fixed": 50},
+    {"uid": "p-graph", "p_type": "Graph", "name": "GPU curve", "function_uid": "f1",
+     "speed_profile": [[30.0, 30], [60.0, 50], [80.5, 100]],
+     "temp_source": {"device_uid": "2f6d8e0c", "temp_name": "GPU Temp Hotspot"},
+     "temp_min": 20.0, "temp_max": 100.0},
+    {"uid": "p-mix", "p_type": "Mix", "name": "Max of two", "function_uid": "0",
+     "member_profile_uids": ["p-fixed", "p-graph"], "mix_function_type": "Max"},
+    {"uid": "p-overlay", "p_type": "Overlay", "name": "Offset", "function_uid": "0",
+     "member_profile_uids": ["p-graph"], "offset_profile": [[0, 5], [50, -3]]}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "functions": [
+    {"uid": "0", "f_type": "Identity", "name": "Default Function", "duty_minimum": 2, "duty_maximum": 100,
+     "step_size_min_decreasing": 0, "step_size_max_decreasing": 0, "threshold_hopping": true, "bypass_min_at_extremes": false},
+    {"uid": "f1", "f_type": "Standard", "name": "Smooth", "duty_minimum": 2, "duty_maximum": 10,
+     "step_size_min_decreasing": 1, "step_size_max_decreasing": 4, "threshold_hopping": false,
+     "deviance": 2.0, "only_downward": true, "response_delay": 2}
+  ]
+}

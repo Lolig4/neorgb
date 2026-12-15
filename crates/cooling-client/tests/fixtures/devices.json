@@ -1,0 +1,65 @@
+{
+  "devices": [
+    {
+      "name": "NVIDIA GeForce RTX 4070",
+      "system_name": "NVIDIA GeForce RTX 4070",
+      "type": "GPU",
+      "type_index": 1,
+      "uid": "2f6d8e0c1a9b4d34a1b6a3c9d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0",
+      "lc_info": null,
+      "info": {
+        "channels": {
+          "fan1": {
+            "label": "fan1",
+            "speed_options": {"min_duty": 30, "max_duty": 100, "fixed_enabled": true, "extension": null},
+            "lighting_modes": [], "lcd_modes": [], "lcd_info": null
+          },
+          "GPU Load": {
+            "label": "GPU Load",
+            "speed_options": null,
+            "lighting_modes": [], "lcd_modes": [], "lcd_info": null
+          }
+        },
+        "temps": {
+          "GPU Temp": {"label": "GPU Temp", "number": 1},
+          "GPU Temp Memory": {"label": "GPU Temp Memory", "number": 2},
+          "GPU Temp Hotspot": {"label": "GPU Temp Hotspot", "number": 3}
+        },
+        "lighting_speeds": [],
+        "temp_min": 0, "temp_max": 100,
+        "profile_max_length": 17, "profile_min_length": 2,
+        "model": "AD104 [GeForce RTX 4070]",
+        "thinkpad_fan_control": null, "amd_gpu_overdrive": null, "per_thread_freq": null,
+        "driver_info": {"drv_type": "NVML", "name": "NVML", "version": "570.0", "locations": ["0000:01:00.0"]},
+        "details": [],
+        "some_future_field": 7
+      }
+    },
+    {
+      "name": "nct6798",
+      "system_name": "nct6798",
+      "type": "Hwmon",
+      "type_index": 1,
+      "uid": "aa11bb22",
+      "lc_info": null,
+      "info": {
+        "channels": {
+          "fan1": {"label": "fan1", "speed_options": {"min_duty": 0, "max_duty": 100, "fixed_enabled": true, "extension": null}, "lighting_modes": [], "lcd_modes": [], "lcd_info": null},
+          "fan2": {"label": null, "speed_options": {"min_duty": 0, "max_duty": 100, "fixed_enabled": false, "extension": null}, "lighting_modes": [], "lcd_modes": [], "lcd_info": null}
+        },
+        "temps": {"temp1": {"label": "temp1", "number": 1}},
+        "lighting_speeds": [], "temp_min": 0, "temp_max": 100, "profile_max_length": 17, "profile_min_length": 2,
+        "model": null, "thinkpad_fan_control": null, "amd_gpu_overdrive": null, "per_thread_freq": null,
+        "driver_info": {"drv_type": "Kernel", "name": "nct6798", "version": "7.3.8", "locations": []}
+      }
+    },
+    {
+      "name": "Mystery", "system_name": "Mystery", "type": "SomethingNew", "type_index": 1, "uid": "zz",
+      "lc_info": null,
+      "info": {"channels": {}, "temps": {}, "lighting_speeds": [], "temp_min": 0, "temp_max": 100,
+               "profile_max_length": 17, "profile_min_length": 2, "model": null,
+               "thinkpad_fan_control": null, "amd_gpu_overdrive": null, "per_thread_freq": null,
+               "driver_info": {"drv_type": "External"}}
+    }
+  ]
+}

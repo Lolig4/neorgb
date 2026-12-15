@@ -1,0 +1,21 @@
+{
+  "status": "ok",
+  "description": "Daemon is running",
+  "current_timestamp": "2026-12-15T12:00:00.000+00:00",
+  "details": {
+    "uptime": "0 days, 1 hours, 2 minutes, 3 seconds",
+    "version": "5.2.0",
+    "pid": 1234,
+    "memory_mb": 41.5,
+    "warnings": 1,
+    "errors": 0,
+    "liquidctl_connected": false,
+    "log_level": "INFO",
+    "log_level_source": "Default",
+    "log_to_journal": true,
+    "safe_mode": false,
+    "config_problems": []
+  },
+  "system": {"name": "testbox"},
+  "links": {"self": "/health"}
+}
