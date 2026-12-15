@@ -65,6 +65,13 @@ pub fn service_outdated(now: f64, uptime: Option<f64>, installed: f64) -> bool {
     uptime.is_some_and(|u| now - u < installed)
 }
 
+/// For an app that was started after the update: is the service still the old one?
+/// Only for installed programs, a development build does not belong to the service.
+pub fn installed_service_outdated(now: f64, uptime: Option<f64>) -> bool {
+    own_exe().is_some_and(|e| e.starts_with("/usr"))
+        && service_outdated(now, uptime, Snapshot::of(&program_files()).installed())
+}
+
 impl Updater {
     pub fn new() -> Self {
         Self { seen: Snapshot::of(&program_files()) }

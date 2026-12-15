@@ -169,11 +169,20 @@ pub extern "C" fn neorgb_updater_free(u: *mut Updater) {
     }
 }
 
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// Whether the installed service is older than its files.
+#[unsafe(no_mangle)]
+pub extern "C" fn neorgb_service_outdated(c: *mut Core) -> c_int {
+    update::installed_service_outdated(now(), core(c).uptime()) as c_int
+}
+
 /// 0: nothing new.  1: our files were replaced.  3: also the service is older than them.
 #[unsafe(no_mangle)]
 pub extern "C" fn neorgb_updater_check(u: *mut Updater, c: *mut Core, connected: c_int) -> c_int {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-    let v = unsafe { &*u }.check(now, core(c).uptime(), connected != 0);
+    let v = unsafe { &*u }.check(now(), core(c).uptime(), connected != 0);
     v.restart as c_int | (v.restart_service as c_int) << 1
 }
 

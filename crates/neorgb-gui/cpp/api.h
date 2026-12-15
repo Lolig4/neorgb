@@ -34,6 +34,7 @@ int neorgb_tray_power_stops(int connected, const char *mode);
 NeoUpdater *neorgb_updater_new(void);
 void neorgb_updater_free(NeoUpdater *);
 int neorgb_updater_check(NeoUpdater *, NeoCore *, int connected);  // bit 0 restart, bit 1 service outdated
+int neorgb_service_outdated(NeoCore *);
 void neorgb_updater_accept(NeoUpdater *);
 void neorgb_exec_self(void);
 char *neorgb_daemon_path(void);

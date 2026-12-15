@@ -5,6 +5,7 @@ use crate::lang::Language;
 use crate::proto::{Client, Reply};
 use crate::{i18n, store::Store};
 use serde_json::Value;
+use std::time::Instant;
 
 pub enum Event {
     /// One store key changed (key, new value as JSON).
@@ -20,7 +21,8 @@ pub struct Core {
     pub client: Client,
     pub lang: Language,
     store: Store,
-    uptime: Option<f64>,
+    /// The service's uptime as last reported, and when that was.
+    uptime: Option<(f64, Instant)>,
 }
 
 impl Core {
@@ -29,7 +31,7 @@ impl Core {
     }
 
     pub fn uptime(&self) -> Option<f64> {
-        self.uptime
+        self.uptime.map(|(u, at)| u + at.elapsed().as_secs_f64())
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Event> {
@@ -37,7 +39,7 @@ impl Core {
         for reply in self.client.feed(bytes) {
             match reply {
                 Reply::State(s) => {
-                    self.uptime = s["uptime"].as_f64();
+                    self.uptime = s["uptime"].as_f64().map(|u| (u, Instant::now()));
                     out.extend(self.store.update(&s).into_iter().map(|(k, v)| Event::Store(k, v.to_string())));
                     out.push(Event::State(s.to_string()));
                 }
@@ -76,7 +78,9 @@ mod tests {
         let ev = c.feed(b"{\"id\":1,\"result\":{\"uptime\":42.5,\"fans\":[]}}\n");
         assert!(matches!(ev.last(), Some(Event::State(_))));
         assert_eq!(ev.iter().filter(|e| matches!(e, Event::Store(..))).count(), 14);
-        assert_eq!(c.uptime(), Some(42.5));
+        assert!(c.uptime().is_some_and(|u| (42.5..43.5).contains(&u)));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(c.uptime().unwrap() > 42.515); // goes on between two states
         // the same state again: the state signal still goes, the store stays quiet
         c.client.request("state", Value::Null, "");
         let ev = c.feed(b"{\"id\":2,\"result\":{\"uptime\":42.5,\"fans\":[]}}\n");

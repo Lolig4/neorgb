@@ -97,6 +97,11 @@ extern "C" int neorgb_run(int argc, char **argv)
     if (shot.isEmpty()) {
         tray = std::make_unique<Tray>(&app, &backend, win, icon);
         if (!smoke) {
+            // started after an update: the service may still be the old version
+            QObject::connect(&backend, &Backend::stateChanged, &backend, [&backend] {
+                if (neorgb_service_outdated(backend.core()))
+                    backend.restartOutdatedService();
+            }, Qt::SingleShotConnection);
             // closing the window keeps NeoRGB in the tray; "Beenden" in the tray menu quits
             app.setQuitOnLastWindowClosed(!QSystemTrayIcon::isSystemTrayAvailable());
             QLocalServer::removeServer(guiSocket);
