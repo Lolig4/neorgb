@@ -13,6 +13,7 @@ Flickable {
     WheelScroll { flick: page }
     ScrollBar.vertical: ScrollBar {}
 
+    function isFans(kind) { return /_fans?$/.test(kind || "") }     // devices that are only fans
     readonly property var hwNames: ({
         "auto": qsTr("Wie der globale Effekt"), "rainbow_wave": qsTr("Regenbogen-Welle"), "rainbow": qsTr("Regenbogen"),
         "color_shift": qsTr("Farbwechsel"), "color_pulse": qsTr("Pulsieren"), "color_wave": qsTr("Farbwelle"), "static": qsTr("Statisch"),
@@ -95,7 +96,7 @@ Flickable {
                 title: qsTr(dev.name)
                 subtitle: off ? qsTr("Ausgeschlossen: NeoRGB fasst dieses Gerät nicht an")
                               : [dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
-                                 (dev.status !== "ok" && dev.kind !== "hwmon_fans" && dev.kind !== "amdgpu_fan") ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
+                                 (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [
                     NButton { visible: dc.dev.key !== "openrgb"; text: dc.off ? qsTr("Wieder einbinden") : qsTr("Ausschließen"); primary: dc.off; danger: !dc.off
@@ -114,7 +115,7 @@ Flickable {
                         visible: !dc.off; active: !dc.off
                         width: parent.width
                         property var dev: dc.dev
-                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : ((dc.dev.kind === "hwmon_fans" || dc.dev.kind === "amdgpu_fan") ? fanC : otherC)))
+                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : (page.isFans(dc.dev.kind) ? fanC : otherC)))
                     }
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0
@@ -124,7 +125,7 @@ Flickable {
                         Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
                             text: dc.dev.kind === "commander_core"
                                   ? qsTr("Aus: Die AIO fährt ihre gespeicherte Kurve. Drehzahlen bleiben unter „Kühlung“ sichtbar.")
-                                  : dc.dev.kind === "amdgpu_fan" ? qsTr("Aus: Die Grafikkarte regelt selbst. Drehzahlen bleiben unter „Kühlung“ sichtbar.")
+                                  : dc.dev.kind === "amdgpu_fan" || dc.dev.kind === "nvidia_fan" ? qsTr("Aus: Die Grafikkarte regelt selbst. Drehzahlen bleiben unter „Kühlung“ sichtbar.")
                                   : qsTr("Aus: Das BIOS regelt selbst. Drehzahlen bleiben unter „Kühlung“ sichtbar.") }
                     }
                     RowLayout {
@@ -293,7 +294,7 @@ Flickable {
             Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
                 text: qsTr("%1 Lüfter · eingestellt wird unter „Kühlung“.").arg((dev.fans || []).length) + " " + (dev.kind === "hwmon_fans"
                       ? qsTr("Anschlüsse erscheinen, sobald dort einmal ein Lüfter gedreht hat. Stoppt NeoRGB, regelt wieder das BIOS.")
-                      : qsTr("Die Kurve läuft in der Grafikkarte selbst, gegen die Hotspot-Temperatur.")) }
+                      : dev.kind === "amdgpu_fan" ? qsTr("Die Kurve läuft in der Grafikkarte selbst, gegen die Hotspot-Temperatur.") : "") }
             Text { visible: !!dev.error; width: parent.width; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 13; text: qsTr(dev.error || "") }
             Row {
                 visible: !!dev.fix_cmd

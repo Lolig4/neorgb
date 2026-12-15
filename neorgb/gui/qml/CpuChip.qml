@@ -2,7 +2,7 @@ import QtQuick
 import "."
 
 // A processor seen from above: one tile per core sensor, green (cool) to red (hot).
-Rectangle {
+ChipFrame {
     id: chip
     property var cores: []           // [{ id, core, name }], performance cores first
     property var value               // function(id) -> °C or null
@@ -21,27 +21,6 @@ Rectangle {
         for (var c = Math.max(1, Math.ceil(Math.sqrt(n))); c <= 8; c++) if (n % c === 0) return c
         return Math.ceil(Math.sqrt(n * 1.5))
     }
-
-    implicitWidth: 400; implicitHeight: 400
-    radius: 12
-    color: Theme.panel
-    border.color: Theme.line
-
-    component Pins: Repeater {
-        property bool vertical: false
-        property real at: 0
-        model: 22
-        Rectangle {
-            readonly property real along: 34 + index * (chip.width - 68 - 6) / 21
-            x: vertical ? at : along; y: vertical ? along : at
-            width: vertical ? 12 : 6; height: vertical ? 6 : 12
-            radius: 2; color: Theme.faint
-        }
-    }
-    Pins { at: 9 }
-    Pins { at: chip.height - 21 }
-    Pins { vertical: true; at: 9 }
-    Pins { vertical: true; at: chip.width - 21 }
 
     component Tiles: Grid {
         id: grid

@@ -69,7 +69,10 @@ EN: dict[str, str] = {
     "Eigene %1": "Custom %1",
     "Löschen": "Delete",
     "Sensor": "Sensor",
-    "CPU-Wärmebild": "CPU heat map",
+    "Wärmebild": "Heat map",
+    "CPU-Kerne und Grafikkarte": "CPU cores and graphics card",
+    "Die AIO regelt selbst": "The AIO controls itself",
+    "GPU Speicher": "GPU memory",
     "Temperatur jedes Kerns": "Temperature of every core",
     "Wärmster Kern": "Hottest core",
     "Durchschnitt": "Average",
@@ -346,6 +349,7 @@ EN: dict[str, str] = {
 # "Wasser (AIO) fehlt" becomes "Liquid (AIO) missing".
 PATTERNS: list[tuple[re.Pattern, str]] = [(re.compile(p), t) for p, t in (
     (r"Lüfter (\d+)", "Fan {0}"),
+    (r"GPU-Lüfter (\d+)", "GPU fan {0}"),
     (r"RGB-Port (\d+)", "RGB port {0}"),
     (r"Kanal (\d+)", "Channel {0}"),
     (r"Kanal (\d+) gibt es nicht", "There is no channel {0}"),

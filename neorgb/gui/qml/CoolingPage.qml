@@ -74,29 +74,52 @@ Flickable {
             }
             readonly property var temps: cores.map(function (c) { return { name: c.name, t: win.sensor(c.id) } }).filter(function (c) { return c.t !== null })
             readonly property var hottest: temps.reduce(function (a, b) { return a === null || b.t > a.t ? b : a }, null)
-            visible: cores.length > 0
-            title: qsTr("CPU-Wärmebild")
-            subtitle: qsTr("Temperatur jedes Kerns")
-            Row {
+            // the first sensor there is: NVIDIA through the service, AMD through hwmon
+            function gpu(ids, label) {
+                var l = st.sensors || []
+                for (var i = 0; i < l.length; i++)
+                    if (ids.indexOf(l[i].id) >= 0 || (label && l[i].label === label && l[i].id.indexOf("hwmon:amdgpu") === 0)) return l[i].value
+                return null
+            }
+            readonly property var gpuCore: gpu(["gpu:core"], "GPU edge")
+            readonly property var gpuHotspot: gpu(["gpu:hotspot"], "GPU junction")
+            readonly property var gpuMemory: gpu(["gpu:memory"], "GPU mem")
+            readonly property bool hasGpu: gpuCore !== null || gpuHotspot !== null
+            readonly property int chips: (cores.length ? 1 : 0) + (hasGpu ? 1 : 0)
+            visible: chips > 0
+            title: qsTr("Wärmebild")
+            subtitle: hasGpu ? qsTr("CPU-Kerne und Grafikkarte") : qsTr("Temperatur jedes Kerns")
+            Flow {
+                id: map
                 width: parent.width
                 spacing: 32
+                readonly property real chipW: Math.min(420, Math.max(300, (width - 220 - spacing * heat.chips) / Math.max(1, heat.chips)))
                 CpuChip {
                     id: chip
-                    width: Math.min(420, parent.width - 252); height: width
+                    visible: heat.cores.length > 0
+                    width: map.chipW; height: width
                     cores: heat.cores
                     value: win.sensor
                     total: win.sensor("cpu")
                 }
+                GpuChip {
+                    visible: heat.hasGpu
+                    width: map.chipW; height: width
+                    core: heat.gpuCore; hotspot: heat.gpuHotspot; memory: heat.gpuMemory
+                }
                 Column {
+                    id: legend
                     width: 220; spacing: 18
-                    anchors.verticalCenter: parent.verticalCenter
+                    topPadding: y > 0 ? 0 : Math.max(0, (map.chipW - 230) / 2)    // centred beside the chips, not below them
                     Column {
+                        visible: heat.cores.length > 0
                         spacing: 4
                         SectionLabel { text: qsTr("Wärmster Kern") }
                         Text { text: heat.hottest ? heat.hottest.name + "  ·  " + Theme.fmt(heat.hottest.t) + " °C" : "–"
                             color: Theme.heatColor(heat.hottest ? heat.hottest.t : null); font.pixelSize: 20; font.weight: Font.DemiBold }
                     }
                     Column {
+                        visible: heat.cores.length > 0
                         spacing: 4
                         SectionLabel { text: qsTr("Durchschnitt") }
                         Text { text: heat.temps.length ? Theme.fmt(heat.temps.reduce(function (a, b) { return a + b.t }, 0) / heat.temps.length) + " °C" : "–"
@@ -186,7 +209,7 @@ Flickable {
             }
             Component {
                 id: hwC
-                Text { text: fan.source === "gpu" ? qsTr("Die Grafikkarte regelt selbst") : qsTr("Das Mainboard regelt nach BIOS-Einstellung")
+                Text { text: fan.hw_name === "GPU" ? qsTr("Die Grafikkarte regelt selbst") : fan.hw_name === "AIO" ? qsTr("Die AIO regelt selbst") : qsTr("Das Mainboard regelt nach BIOS-Einstellung")
                     color: Theme.muted; font.pixelSize: 12; wrapMode: Text.WordWrap; height: 34; verticalAlignment: Text.AlignVCenter }
             }
             Component {
