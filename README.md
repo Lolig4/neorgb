@@ -34,7 +34,7 @@ Fertige Pakete gibt es unter
 |---|---|
 | Arch, CachyOS | `sudo pacman -U neorgb-0.2.0-1-any.pkg.tar.zst` |
 | Debian 13 | `sudo apt install ./neorgb_0.2.0-1_all.deb` |
-| Fedora 44 | `sudo dnf install ./neorgb-0.2.0-1.fc44.noarch.rpm` |
+| Fedora 45 | `sudo dnf install ./neorgb-0.2.0-1.fc45.noarch.rpm` |
 
 Danach einmal:
 
@@ -61,6 +61,9 @@ geben Zugriff auf `/dev/hidraw*` und I²C.
 **Pakete selbst bauen**: `packaging/build-packages.sh` baut alle drei in
 Containern (podman oder docker), installiert jedes Paket probeweise und lädt
 die Oberfläche einmal. Das Ergebnis liegt in `dist/`.
+Einzelne gehen mit `packaging/build-packages.sh HEAD fedora`. Bei jedem
+GitHub-Release baut `.github/workflows/packages.yml` die drei Pakete mit demselben
+Skript und hängt sie an das Release an.
 
 ## Bilder
 

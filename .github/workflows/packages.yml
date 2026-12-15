@@ -1,0 +1,57 @@
+# Builds the .deb, .rpm and Arch package with the same script as on a developer's
+# machine (packaging/build-packages.sh).  Publishing a release attaches them to it;
+# a manual run only leaves them as artifacts.
+name: Packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: debian, file: "*.deb" }
+          - { distro: fedora, file: "*.rpm" }
+          - { distro: arch, file: "*.pkg.tar.zst" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag and all package files agree on the version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: packaging/check-version.sh "${TAG#v}"
+      - run: packaging/build-packages.sh HEAD ${{ matrix.distro }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: neorgb-${{ matrix.distro }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  attach:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Attach the packages and their checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd packages
+          sha256sum * > SHA256SUMS
+          gh release upload "$TAG" * --clobber --repo "$GITHUB_REPOSITORY"
