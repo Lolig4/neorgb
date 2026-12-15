@@ -1,27 +1,29 @@
 Source: neorgb
 Section: utils
 Priority: optional
-Maintainer: Noronus <74186111+Noronus@users.noreply.github.com>
+Maintainer: Lolig4 <Lolig4@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
-               dh-python,
-               pybuild-plugin-pyproject,
-               python3-all,
-               python3-setuptools
+               clang,
+               cmake,
+               g++,
+               libclang-dev,
+               libdrm-dev,
+               libhidapi-dev,
+               libmbedtls-dev,
+               libprotobuf-dev,
+               libusb-1.0-0-dev,
+               pkgconf,
+               protobuf-compiler,
+               qt6-base-dev,
+               qt6-declarative-dev
 Standards-Version: 4.7.0
-Homepage: https://github.com/Noronus/neorgb
+Homepage: https://github.com/Lolig4/neorgb
 Rules-Requires-Root: no
 
 Package: neorgb
-Architecture: all
+Architecture: amd64 arm64
 Depends: ${misc:Depends},
-         ${python3:Depends},
-         python3-pyside6.qtcore,
-         python3-pyside6.qtgui,
-         python3-pyside6.qtnetwork,
-         python3-pyside6.qtqml,
-         python3-pyside6.qtquick,
-         python3-pyside6.qtquickcontrols2,
-         python3-pyside6.qtwidgets,
+         ${shlibs:Depends},
          qml6-module-qtquick,
          qml6-module-qtquick-controls,
          qml6-module-qtquick-layouts,
@@ -29,9 +31,8 @@ Depends: ${misc:Depends},
          qml6-module-qtquick-window,
          qml6-module-qtqml-workerscript,
          qt6-svg-plugins
-Recommends: openrgb, python3-gi, gir1.2-gstreamer-1.0, gstreamer1.0-pipewire, gstreamer1.0-plugins-base
-Description: RGB lighting and Corsair AIO / fan control
- NeoRGB controls Corsair iCUE Commander CORE (pump, fans, liquid temperature,
- RGB) and Lighting Node PRO / CORE directly, with fan curves that are also
- stored in the AIO as a fallback. All other RGB devices are driven through a
- private OpenRGB server.
+Recommends: liquidctl, qt6-wayland
+Description: RGB lighting and fan control
+ NeoRGB controls RGB lighting, fans and pumps. The lighting service uses the
+ OpenRGB device drivers, fan curves run in a separate system service built from
+ CoolerControl, so fans keep their curve while the app is closed.

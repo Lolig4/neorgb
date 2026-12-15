@@ -480,6 +480,15 @@ char* orgb_detectors(void)
     ORGB_GUARD_END_PTR
 }
 
+int orgb_print_udev_rules(void)
+{
+    ORGB_GUARD_BEGIN
+    /* Like orgb_detectors(), this only reads tables filled by static initialisers. */
+    DetectionManager::get()->PrintUdevRules();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
 int orgb_set_detector_enabled(const char* name, int enabled)
 {
     ORGB_GUARD_BEGIN

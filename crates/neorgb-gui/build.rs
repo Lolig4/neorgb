@@ -1,5 +1,5 @@
 //! Compiles the Qt shell (cpp/), runs moc and rcc, and embeds the QML pages and
-//! icons from neorgb/gui.  Without the Qt development files the crate still
+//! icons.  Without the Qt development files the crate still
 //! builds (the Rust logic and its tests), it just cannot start a window.
 
 use std::path::{Path, PathBuf};
@@ -35,10 +35,10 @@ fn run(cmd: &mut Command) {
     assert!(st.success(), "{cmd:?} failed");
 }
 
-/// The resource file: the QML and icons keep their place under neorgb/gui, so
+/// The resource file: the QML and icons keep their place next to each other, so
 /// `../icons/x.svg` in the pages resolves inside the resources too.
 fn qrc(gui: &Path, out: &Path) -> PathBuf {
-    let mut xml = String::from("<RCC>\n <qresource prefix=\"/neorgb/gui\">\n");
+    let mut xml = String::from("<RCC>\n <qresource prefix=\"/\">\n");
     for (dir, ext) in [("qml", Some("qml")), ("qml", None), ("icons", Some("svg"))] {
         let mut files: Vec<_> = std::fs::read_dir(gui.join(dir)).unwrap().flatten().map(|e| e.path()).collect();
         files.sort();
@@ -64,15 +64,17 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=cpp");
     println!("cargo::rerun-if-env-changed=MOC");
+    println!("cargo::rerun-if-env-changed=NEORGB_REQUIRE_QT");
     println!("cargo::rerun-if-env-changed=RCC");
     let (Some(cflags), Some(libs)) = (pkg_config(&["--cflags"]), pkg_config(&["--libs"])) else {
+        assert!(std::env::var_os("NEORGB_REQUIRE_QT").is_none(), "Qt 6 development files not found");
         println!("cargo::warning=Qt 6 development files not found: neorgb-gui builds without a window");
         println!("cargo::rustc-cfg=no_qt");
         return;
     };
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let gui = root.join("../../neorgb/gui").canonicalize().unwrap();
+    let gui = root.clone();
     println!("cargo::rerun-if-changed={}", gui.join("qml").display());
     println!("cargo::rerun-if-changed={}", gui.join("icons").display());
 

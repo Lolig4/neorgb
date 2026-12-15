@@ -8,6 +8,7 @@ use std::time::Duration;
 const HELP: &str = "\
 neorgbd [--only DETECTOR]...
 
+  --udev-rules      print the udev rules for all supported devices and exit
   --only DETECTOR   look only for devices of this OpenRGB detector, may be repeated
                     (list them: cargo run -p openrgb-sys --example list -- --names --no-detect)
 
@@ -20,6 +21,12 @@ fn main() -> ExitCode {
     while let Some(a) = args.next() {
         match (a.as_str(), args.next()) {
             ("--only", Some(name)) => only.push(name),
+            ("--udev-rules", _) => {
+                return match openrgb_sys::print_udev_rules() {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(_) => ExitCode::FAILURE,
+                };
+            }
             ("-h" | "--help", _) => {
                 println!("{HELP}");
                 return ExitCode::SUCCESS;

@@ -102,6 +102,7 @@ pub mod ffi {
         pub fn orgb_get_settings(key: *const c_char) -> *mut c_char;
         pub fn orgb_save_settings() -> c_int;
         pub fn orgb_detectors() -> *mut c_char;
+        pub fn orgb_print_udev_rules() -> c_int;
         pub fn orgb_set_detector_enabled(name: *const c_char, enabled: c_int) -> c_int;
         pub fn orgb_disable_all_detectors() -> c_int;
         pub fn orgb_detect() -> c_int;
@@ -666,6 +667,13 @@ fn parse_devices(text: &str) -> Result<Vec<(ffi::orgb_dev, DeviceInfo)>> {
 pub fn compiled_detectors() -> Result<Vec<Detector>> {
     // SAFETY: orgb_detectors may be called at any time.
     parse_detectors(&take_string(unsafe { ffi::orgb_detectors() })?)
+}
+
+/// Prints udev rules that give the logged-in user access to every device this build knows.
+/// Needs no session.
+pub fn print_udev_rules() -> Result<()> {
+    // SAFETY: only reads tables filled by static initialisers.
+    check(unsafe { ffi::orgb_print_udev_rules() })
 }
 
 // ---------------------------------------------------------------------------------------------

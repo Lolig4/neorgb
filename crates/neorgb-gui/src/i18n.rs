@@ -72,7 +72,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn qml_files() -> Vec<(String, String)> {
-        let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../neorgb/gui/qml");
+        let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
         let mut files: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
@@ -151,18 +151,6 @@ mod tests {
         assert!(names.len() > 10);
         let missing: Vec<_> = names.iter().filter(|n| !EN.contains_key(n.as_str())).collect();
         assert!(missing.is_empty(), "{missing:?}");
-    }
-
-    /// While neorgb/i18n.py still exists, its patterns must match ours (the table is synced by script).
-    #[test]
-    fn patterns_match_the_python_table() {
-        let py = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../neorgb/i18n.py");
-        let Ok(src) = std::fs::read_to_string(py) else { return };
-        let rx = Regex::new(r#"(?m)^    \(r"(.+)", "(.+)"\),$"#).unwrap();
-        let theirs: Vec<_> = rx.captures_iter(&src).map(|c| (c[1].to_string(), c[2].to_string())).collect();
-        let ours: Vec<_> = PATTERNS.iter().map(|(r, t)| (r.as_str().to_string(), t.to_string())).collect();
-        let ours: Vec<_> = ours.into_iter().map(|(r, t)| (r[5..r.len() - 3].to_string(), t)).collect();
-        assert_eq!(ours, theirs);
     }
 
     #[test]

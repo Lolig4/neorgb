@@ -1,66 +1,83 @@
-Name:           neorgb
-Version:        0.2.0
-Release:        1%{?dist}
-Summary:        RGB lighting and Corsair AIO / fan control for Linux
-License:        GPL-3.0-or-later
-URL:            https://github.com/Noronus/neorgb
-Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
-BuildArch:      noarch
+# cargo builds its own debug info; the binaries are only stripped
+%global debug_package %{nil}
 
-BuildRequires:  python3-devel
-BuildRequires:  pyproject-rpm-macros
-BuildRequires:  python3-setuptools
-BuildRequires:  python3-wheel
-BuildRequires:  python3-pip
+Name:           neorgb
+Version:        0.3.0
+Release:        1%{?dist}
+Summary:        RGB lighting and fan control for Linux
+License:        GPL-3.0-or-later
+URL:            https://github.com/Lolig4/neorgb
+Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  cargo >= 1.95
+BuildRequires:  rust >= 1.95
+BuildRequires:  gcc-c++
+BuildRequires:  clang-devel
+BuildRequires:  cmake
+BuildRequires:  protobuf-compiler
+BuildRequires:  protobuf-devel
+BuildRequires:  pkgconfig(libdrm)
+BuildRequires:  pkgconfig(libusb-1.0)
+BuildRequires:  pkgconfig(hidapi-hidraw)
+BuildRequires:  pkgconfig(Qt6Widgets)
+BuildRequires:  pkgconfig(Qt6QuickControls2)
+BuildRequires:  mbedtls-devel
 BuildRequires:  systemd-rpm-macros
-Requires:       python3-pyside6
+Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
-Recommends:     openrgb
-Recommends:     python3-gobject
-Recommends:     pipewire-gstreamer
-Recommends:     gstreamer1-plugins-base
+Recommends:     qt6-qtwayland
+# coolercontrold drives AIOs through it
+Recommends:     liquidctl
 
 %description
-NeoRGB controls Corsair iCUE Commander CORE (pump, fans, liquid temperature,
-RGB) and Lighting Node PRO / CORE directly, with fan curves that are also
-stored in the AIO as a fallback. All other RGB devices are driven through a
-private OpenRGB server.
+NeoRGB controls RGB lighting, fans and pumps. The lighting service uses the
+OpenRGB device drivers, fan curves run in a separate system service built from
+CoolerControl, so fans keep their curve while the app is closed.
 
 %prep
-%autosetup -n %{name}-%{version}
+%autosetup
 
 %build
-%pyproject_wheel
+# everything is built by the install step
 
 %install
-%pyproject_install
-%pyproject_save_files neorgb
-install -Dm644 neorgb/gui/icons/neorgb.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/neorgb.svg
-sed 's|@BIN@/||' packaging/neorgb.desktop > neorgb.desktop
-install -Dm644 neorgb.desktop %{buildroot}%{_datadir}/applications/neorgb.desktop
-sed 's|@BIN@|%{_bindir}|' packaging/neorgbd.service > neorgbd.service
-install -Dm644 neorgbd.service %{buildroot}%{_userunitdir}/neorgbd.service
-install -Dm644 packaging/60-neorgb.rules %{buildroot}%{_udevrulesdir}/60-neorgb.rules
-install -Dm644 packaging/neorgb.sysusers %{buildroot}%{_sysusersdir}/neorgb.conf
-install -Dm644 packaging/neorgb-modules.conf %{buildroot}%{_modulesloaddir}/neorgb.conf
+cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 
 %check
-%{python3} -m unittest tests.test_offline
+%{buildroot}%{_bindir}/neorgb --smoke-test
 
-%files -f %{pyproject_files}
+%post
+%systemd_post neorgb-cooling.service
+%systemd_user_post neorgbd.service
+
+%preun
+%systemd_preun neorgb-cooling.service
+%systemd_user_preun neorgbd.service
+
+%postun
+%systemd_postun_with_restart neorgb-cooling.service
+
+%files
 %license LICENSE
 %doc README.md
 %{_bindir}/neorgb
 %{_bindir}/neorgbd
 %{_bindir}/neorgbctl
+%{_libexecdir}/%{name}/
 %{_datadir}/applications/neorgb.desktop
 %{_datadir}/icons/hicolor/scalable/apps/neorgb.svg
+%{_unitdir}/neorgb-cooling.service
 %{_userunitdir}/neorgbd.service
 %{_udevrulesdir}/60-neorgb.rules
 %{_sysusersdir}/neorgb.conf
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Tue Dec 15 2026 Lolig4 <Lolig4@users.noreply.github.com> - 0.3.0-1
+- Rewritten in Rust on top of the OpenRGB drivers and CoolerControl
+- NVIDIA temperatures and fans, heat map for CPU and graphics card
+
 * Wed Nov 11 2026 Noronus <74186111+Noronus@users.noreply.github.com> - 0.2.0-1
 - Mainboard and AMD GPU fans, screen lighting effect, tray icon, WLED
 - English user interface; the language is asked on first start

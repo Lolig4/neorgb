@@ -75,7 +75,7 @@ mod tests {
         c.client.request("state", Value::Null, "");
         let ev = c.feed(b"{\"id\":1,\"result\":{\"uptime\":42.5,\"fans\":[]}}\n");
         assert!(matches!(ev.last(), Some(Event::State(_))));
-        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Store(..))).count(), 12);
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Store(..))).count(), 14);
         assert_eq!(c.uptime(), Some(42.5));
         // the same state again: the state signal still goes, the store stays quiet
         c.client.request("state", Value::Null, "");

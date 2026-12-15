@@ -75,14 +75,14 @@ extern "C" int neorgb_run(int argc, char **argv)
     QString guiSocket = takeString(neorgb_gui_socket_path());
     if (!smoke && shot.isEmpty() && alreadyRunning(guiSocket))
         return 0;
-    QIcon icon(":/neorgb/gui/icons/neorgb.svg");
+    QIcon icon(":/icons/neorgb.svg");
     app.setWindowIcon(icon);
 
     Backend backend;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     QObject::connect(&backend, &Backend::languageChanged, &engine, [&engine] { engine.retranslate(); });
-    engine.load(QUrl("qrc:/neorgb/gui/qml/Main.qml"));
+    engine.load(QUrl("qrc:/qml/Main.qml"));
     if (engine.rootObjects().isEmpty()) {
         if (smoke) {
             for (const QString &p : problems)

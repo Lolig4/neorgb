@@ -1,7 +1,7 @@
 //! The Arch, Debian and Fedora packages.
 //!
 //! Each one is built in a container of its distribution, installed there and the
-//! UI loaded once (tests/smoke_gui.py).  The GitHub workflow runs the same code.
+//! UI loaded once (neorgb --smoke-test).  The GitHub workflow runs the same code.
 
 use crate::{Result, container_runtime, output, read, root, sh, version};
 use std::fs;
@@ -11,7 +11,7 @@ use std::process::Command;
 struct Distro {
     name: &'static str,
     image: &'static str,
-    /// Runs in the container with $VER and $SHA; /src is the checkout, /out is dist/.
+    /// Runs in the container with $VER; /src is the checkout, /out is dist/ with the source archive.
     script: &'static str,
 }
 
@@ -20,13 +20,13 @@ const DISTROS: [Distro; 3] = [
         name: "arch",
         image: "docker.io/library/archlinux:latest",
         script: r#"
-            pacman -Syu --noconfirm --needed base-devel git python-build python-installer \
-                python-setuptools python-wheel pyside6 qt6-svg >/dev/null
+            pacman -Syu --noconfirm --needed base-devel >/dev/null
             useradd -m b
+            echo "b ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/b
             mkdir /home/b/pkg
-            sed "s|^source=.*|source=(\"neorgb::git+file:///src#commit=$SHA\")|" /src/packaging/arch/PKGBUILD > /home/b/pkg/PKGBUILD
+            cp /src/packaging/arch/PKGBUILD /out/neorgb-$VER.tar.gz /home/b/pkg/
             chown -R b /home/b/pkg
-            su b -c "git config --global --add safe.directory \"*\" && cd ~/pkg && makepkg -f --noconfirm"
+            su b -c "cd ~/pkg && makepkg -s --noconfirm"
             cp /home/b/pkg/neorgb-$VER-*.pkg.tar.zst /out/
             pacman -U --noconfirm /home/b/pkg/neorgb-$VER-*.pkg.tar.zst >/dev/null"#,
     },
@@ -36,10 +36,11 @@ const DISTROS: [Distro; 3] = [
         script: r#"
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq build-essential debhelper dh-python pybuild-plugin-pyproject \
-                python3-all python3-setuptools >/dev/null
+            apt-get install -y -qq build-essential rustup >/dev/null
+            rustup default stable >/dev/null 2>&1
             mkdir /b && cd /b && tar xf /out/neorgb-$VER.tar.gz && cd neorgb-$VER
             cp -r packaging/debian debian
+            apt-get build-dep -y -qq . >/dev/null
             dpkg-buildpackage -us -uc -b
             cp ../neorgb_$VER-*.deb /out/
             apt-get install -y -qq ../neorgb_$VER-*.deb >/dev/null"#,
@@ -56,12 +57,14 @@ const DISTROS: [Distro; 3] = [
     },
 ];
 
-/// After installing: the commands start, the group exists, every page loads.
+/// After installing: the programs start, the group exists, every page loads.
 const SMOKE: &str = "
             cd /
             neorgbctl --help >/dev/null
+            neorgbd --help >/dev/null
+            $(ls -d /usr/lib*/neorgb | head -1)/coolercontrold --version
             getent group neorgb >/dev/null
-            python3 /src/tests/smoke_gui.py";
+            neorgb --smoke-test";
 
 struct Options {
     local: bool,
@@ -99,17 +102,16 @@ pub fn run(args: &[String]) -> Result {
     let sha = git(&["rev-parse", "--verify", &format!("{}^{{commit}}", o.git_ref)])?;
     let dist = root.join("dist");
     fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
-    let tarball = dist.join(format!("neorgb-{ver}.tar.gz"));
-    git(&["archive", "--format=tar.gz", &format!("--prefix=neorgb-{ver}/"), "-o", &tarball.to_string_lossy(), &sha])?;
     println!("== {} ({sha})", o.git_ref);
+    source_archive(&root, &dist, &ver, &sha)?;
 
     if o.local {
-        local(&root, &dist, &ver, &sha)?;
+        local(&root, &dist, &ver)?;
     } else {
         let rt = container_runtime()?;
         for d in &o.distros {
             println!("== {}", d.name);
-            container(rt, d, &root, &dist, &ver, &sha)?;
+            container(rt, d, &root, &dist, &ver)?;
         }
     }
     println!("== done:");
@@ -121,7 +123,28 @@ pub fn run(args: &[String]) -> Result {
     Ok(())
 }
 
-fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
+/// neorgb-VER.tar.gz with the submodules, which `git archive` and GitHub leave out.
+fn source_archive(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
+    let work = root.join("target/package/source");
+    let _ = fs::remove_dir_all(&work);
+    let top = work.join(format!("neorgb-{ver}"));
+    fs::create_dir_all(&top).map_err(|e| e.to_string())?;
+    let tar = work.join("part.tar");
+    let add = |repo: &Path, commit: &str, to: &Path| -> Result {
+        sh(Command::new("git").arg("-C").arg(repo).args(["archive", "-o"]).arg(&tar).arg(commit))?;
+        sh(Command::new("tar").arg("xf").arg(&tar).arg("-C").arg(to))
+    };
+    add(root, sha, &top)?;
+    for sub in ["vendor/openrgb", "vendor/coolercontrol"] {
+        let commit = output(Command::new("git").args(["rev-parse", &format!("{sha}:{sub}")]).current_dir(root))?;
+        add(&root.join(sub), &commit, &top.join(sub))
+            .map_err(|e| format!("{sub}: {e}\nnot checked out?  git submodule update --init"))?;
+    }
+    let out = dist.join(format!("neorgb-{ver}.tar.gz"));
+    sh(Command::new("tar").arg("czf").arg(out).arg("-C").arg(&work).arg(format!("neorgb-{ver}")))
+}
+
+fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Result {
     // Docker runs as root, so hand the results back to the calling user.
     // Rootless podman already maps root in the container to that user.
     let chown = if rt == "docker" {
@@ -132,14 +155,14 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str, sha: &st
     sh(Command::new(rt)
         // label=disable: SELinux hosts would block the mounts; no effect elsewhere
         .args(["run", "--rm", "--security-opt", "label=disable"])
-        .args(["-e", &format!("VER={ver}"), "-e", &format!("SHA={sha}")])
+        .args(["-e", &format!("VER={ver}")])
         .args(["-v", &format!("{}:/out", dist.display()), "-v", &format!("{}:/src:ro", root.display())])
         .args([d.image, "sh", "-euc", &format!("{}{SMOKE}\n{chown}", d.script)]))
     .map_err(|e| format!("{}: {e}", d.name))
 }
 
 /// Build the running system's own package format; no container and no test installation.
-fn local(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
+fn local(root: &Path, dist: &Path, ver: &str) -> Result {
     let os = read(Path::new("/etc/os-release"))?;
     let family = family(&os).ok_or(
         "--local works on Fedora, Debian, Arch and systems based on them; \
@@ -152,7 +175,7 @@ fn local(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
     match family {
         "fedora" => local_rpm(root, dist, &work),
         "debian" => local_deb(dist, &work, ver),
-        _ => local_arch(root, dist, &work, sha),
+        _ => local_arch(root, dist, &work, ver),
     }
 }
 
@@ -192,17 +215,12 @@ fn local_deb(dist: &Path, work: &Path, ver: &str) -> Result {
     Ok(())
 }
 
-fn local_arch(root: &Path, dist: &Path, work: &Path, sha: &str) -> Result {
-    // build this checkout instead of the released tag
-    let source = format!("source=(\"neorgb::git+file://{}#commit={sha}\")", root.display());
-    let pkgbuild: Vec<String> = read(&root.join("packaging/arch/PKGBUILD"))?
-        .lines()
-        .map(|l| if l.starts_with("source=") { source.clone() } else { l.to_string() })
-        .collect();
-    fs::write(work.join("PKGBUILD"), pkgbuild.join("\n") + "\n").map_err(|e| e.to_string())?;
-    sh(Command::new("makepkg").args(["-f", "--noconfirm"]).env("PKGDEST", dist).current_dir(work)).map_err(|e| {
-        format!("{e}\nmissing dependencies?  install the ones listed above with sudo pacman -S --needed base-devel ...")
-    })
+fn local_arch(root: &Path, dist: &Path, work: &Path, ver: &str) -> Result {
+    let tarball = format!("neorgb-{ver}.tar.gz");
+    for (from, to) in [(root.join("packaging/arch/PKGBUILD"), "PKGBUILD"), (dist.join(&tarball), &tarball)] {
+        fs::copy(&from, work.join(to)).map_err(|e| format!("{}: {e}", from.display()))?;
+    }
+    sh(Command::new("makepkg").args(["-sf"]).env("PKGDEST", dist).current_dir(work))
 }
 
 #[cfg(test)]

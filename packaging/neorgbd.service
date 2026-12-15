@@ -1,15 +1,13 @@
 [Unit]
-Description=NeoRGB lighting, fan and pump control
-Documentation=https://github.com/Noronus/neorgb
+Description=NeoRGB lighting
+Documentation=https://github.com/Lolig4/neorgb
 After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=@BIN@/neorgbd
-Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/neorgbd
 Restart=on-failure
 RestartSec=3
-# On stop the daemon hands the AIO back to its stored hardware curves.
 TimeoutStopSec=15
 
 [Install]

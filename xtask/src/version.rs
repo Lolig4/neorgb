@@ -15,10 +15,10 @@ fn debian(changelog: &str) -> Option<String> {
 }
 
 pub fn current() -> Result<String> {
-    field(&read(&root().join("pyproject.toml"))?, "version = ").ok_or_else(|| "no version in pyproject.toml".into())
+    field(&read(&root().join("Cargo.toml"))?, "version = ").ok_or_else(|| "no version in Cargo.toml".into())
 }
 
-/// Check all files against `want`, or against pyproject.toml.
+/// Check all files against `want`, or against Cargo.toml.
 pub fn check(want: Option<&str>) -> Result<String> {
     let want = match want {
         Some(v) => v.trim_start_matches('v').to_string(),
@@ -26,7 +26,7 @@ pub fn check(want: Option<&str>) -> Result<String> {
     };
     let text = |p: &str| read(&root().join(p));
     let found = [
-        ("pyproject.toml", Some(current()?)),
+        ("Cargo.toml", Some(current()?)),
         ("packaging/fedora/neorgb.spec", field(&text("packaging/fedora/neorgb.spec")?, "Version:")),
         ("packaging/arch/PKGBUILD", field(&text("packaging/arch/PKGBUILD")?, "pkgver=")),
         ("packaging/debian/changelog", debian(&text("packaging/debian/changelog")?)),

@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +24,8 @@ jobs:
           - { distro: arch, file: "*.pkg.tar.zst" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: The tag and all package files agree on the version
         if: github.event_name == 'release'
         env:
@@ -33,7 +35,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: neorgb-${{ matrix.distro }}
-          path: dist/${{ matrix.file }}
+          path: |
+            dist/${{ matrix.file }}
+            dist/*.tar.gz
           if-no-files-found: error
 
   attach:

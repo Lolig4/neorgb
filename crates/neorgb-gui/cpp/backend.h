@@ -25,6 +25,8 @@ class Store : public QObject {
     Q_PROPERTY(QVariant sensors READ get_sensors NOTIFY sensorsChanged)
     Q_PROPERTY(QVariant sensor_list READ get_sensor_list NOTIFY sensor_listChanged)
     Q_PROPERTY(QVariant config READ get_config NOTIFY configChanged)
+    Q_PROPERTY(QVariant active_profile READ get_active_profile NOTIFY active_profileChanged)
+    Q_PROPERTY(QVariant screen READ get_screen NOTIFY screenChanged)
     Q_PROPERTY(QVariant effects READ get_effects NOTIFY effectsChanged)
     Q_PROPERTY(QVariant effect_order READ get_effect_order NOTIFY effect_orderChanged)
     Q_PROPERTY(QVariant presets READ get_presets NOTIFY presetsChanged)
@@ -40,6 +42,8 @@ public:
     QVariant get_sensors() const { return d.value("sensors"); }
     QVariant get_sensor_list() const { return d.value("sensor_list"); }
     QVariant get_config() const { return d.value("config"); }
+    QVariant get_active_profile() const { return d.value("active_profile"); }
+    QVariant get_screen() const { return d.value("screen"); }
     QVariant get_effects() const { return d.value("effects"); }
     QVariant get_effect_order() const { return d.value("effect_order"); }
     QVariant get_presets() const { return d.value("presets"); }
@@ -53,6 +57,8 @@ signals:
     void sensorsChanged();
     void sensor_listChanged();
     void configChanged();
+    void active_profileChanged();
+    void screenChanged();
     void effectsChanged();
     void effect_orderChanged();
     void presetsChanged();
