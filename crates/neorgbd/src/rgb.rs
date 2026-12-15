@@ -93,6 +93,13 @@ fn identity(serial: &str, location: &str) -> String {
 /// Run until the service stops.
 pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
     let mut session = Session::init(&Options { config_dir: &setup.dir, log_level: Some(2), log_to_console: false })?;
+    // While we hold this hub in software mode, it may ignore the pump and fan speeds
+    // CoolerControl stores in it. Nobody has checked that on a real one yet, and a pump
+    // matters more than light: off unless the user asks for it.
+    let hub = shared.cfg.lock().unwrap().data["openrgb"]["commander_core"] == json!(true);
+    for name in ["Corsair Commander Core", "Corsair Commander Core XT"] {
+        session.set_detector_enabled(name, hub)?;
+    }
     if !setup.only.is_empty() {
         session.enable_only(&setup.only)?;
     }

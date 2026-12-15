@@ -2,6 +2,7 @@
 	path = vendor/coolercontrol
 	url = https://github.com/Lolig4/coolercontrol.git
 	shallow = true
+	branch = neorgb
 [submodule "vendor/openrgb"]
 	path = vendor/openrgb
 	url = https://github.com/Lolig4/OpenRGB.git

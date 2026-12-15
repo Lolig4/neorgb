@@ -40,12 +40,16 @@ Kommandozeile: `neorgbctl --help`.
 **AMD-Grafikkarten ab RX 7000** lassen ihren Lüfter nur steuern, wenn Overdrive an
 ist: Kernel-Parameter `amdgpu.ppfeaturemask=0xfff7ffff` setzen und neu starten.
 
-## Noch nicht wieder da
+## Corsair Commander CORE
 
-Version 0.3 ist in Rust neu geschrieben. Corsair
-Commander CORE und Lighting Node laufen über die Treiber von OpenRGB, unsere eigenen
-Verbesserungen dafür sind noch nicht übertragen. Die Python-Version liegt im Branch
-`python`.
+Pumpe und Lüfter regelt die Lüftersteuerung (braucht `liquidctl`). Die **Beleuchtung**
+an diesem Hub ist vorerst aus: Es ist noch nicht an einem echten Gerät geprüft, ob die
+Pumpe ihre Einstellung behält, während NeoRGB das Licht steuert. Wer das testen und dabei
+die Wassertemperatur beobachten will, setzt in `~/.config/neorgb/config.json` unter
+`"openrgb"` den Eintrag `"commander_core": true`. Lighting Node PRO / CORE, LS100 und
+LT100 sind nicht betroffen.
+
+Die frühere Python-Version liegt im Branch `python`.
 
 ## Aufbau
 
@@ -75,8 +79,9 @@ Fedora braucht dafür: `sudo dnf install cargo gcc-c++ clang-devel cmake libusb1
 hidapi-devel mbedtls-devel libdrm-devel protobuf-devel pipewire-devel qt6-qtdeclarative-devel`
 
 Bei jedem GitHub-Release baut `.github/workflows/packages.yml` die Pakete und hängt
-sie an. Eigene Treiber kommen in den Branch `neorgb` des
-[OpenRGB-Forks](https://github.com/Lolig4/OpenRGB/tree/neorgb).
+sie an. Eigene Treiber und Änderungen kommen in den
+Branch `neorgb` der Forks von [OpenRGB](https://github.com/Lolig4/OpenRGB/tree/neorgb)
+und [CoolerControl](https://github.com/Lolig4/coolercontrol/tree/neorgb).
 
 ## Lizenz
 
