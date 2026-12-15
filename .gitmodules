@@ -1,0 +1,8 @@
+[submodule "vendor/coolercontrol"]
+	path = vendor/coolercontrol
+	url = https://gitlab.com/coolercontrol/coolercontrol.git
+	shallow = true
+[submodule "vendor/openrgb"]
+	path = vendor/openrgb
+	url = https://gitlab.com/CalcProgrammer1/OpenRGB.git
+	shallow = true

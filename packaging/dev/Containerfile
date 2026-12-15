@@ -1,0 +1,7 @@
+# Build environment for the Rust rewrite (see packaging/dev/run.sh)
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False \
+    rust cargo clippy rustfmt gcc gcc-c++ make cmake git-core pkgconf-pkg-config clang-devel \
+    protobuf-compiler protobuf-devel libdrm-devel systemd-devel openssl-devel dbus-devel \
+    qt6-qtbase-devel qt6-qttools-devel libusb1-devel hidapi-devel mbedtls-devel \
+    && dnf clean all
