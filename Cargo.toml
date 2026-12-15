@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*", "xtask"]
+default-members = ["crates/neorgbd"]          # what plain `cargo run` starts
 exclude = ["vendor"]
 resolver = "3"
 

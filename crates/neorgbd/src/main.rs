@@ -1,0 +1,73 @@
+//! neorgbd: lighting effects for everything the OpenRGB drivers know.
+
+use neorgbd::{Shared, config, ipc, rgb, sensors};
+use std::process::ExitCode;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+const HELP: &str = "\
+neorgbd [--only DETECTOR]...
+
+  --only DETECTOR   look only for devices of this OpenRGB detector, may be repeated
+                    (list them: cargo run -p openrgb-sys --example list -- --names --no-detect)
+
+NEORGB_CONFIG_DIR     settings directory (default ~/.config/neorgb, debug builds: neorgb-dev)
+NEORGB_DEBUG_DEVICES  JSON for OpenRGB's virtual devices, with --only 'Debug Controllers'";
+
+fn main() -> ExitCode {
+    let mut only = vec![];
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match (a.as_str(), args.next()) {
+            ("--only", Some(name)) => only.push(name),
+            ("-h" | "--help", _) => {
+                println!("{HELP}");
+                return ExitCode::SUCCESS;
+            }
+            _ => {
+                eprintln!("{HELP}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    let socket = ipc::socket_path();
+    let listener = match ipc::listen(&socket) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("ERROR {}: {e}", socket.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let dir = config::default_dir();
+    eprintln!("INFO settings in {}", dir.display());
+    let shared = Shared::new(config::Config::load(&dir), sensors::Sensors::start());
+    for sig in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(sig, shared.stop.clone()).expect("signal handler");
+    }
+    let s = shared.clone();
+    std::thread::spawn(move || ipc::serve(s, listener));
+
+    let s = shared.clone();
+    let setup =
+        rgb::Setup { dir: dir.join("drivers"), only, debug_devices: std::env::var("NEORGB_DEBUG_DEVICES").ok() };
+    let worker = std::thread::spawn(move || {
+        let r = rgb::run(&s, &setup);
+        s.stop.store(true, Ordering::Relaxed); // no drivers, no service: let systemd restart it
+        r
+    });
+    while !worker.is_finished() {
+        shared.save(false);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    shared.save(true);
+    let _ = std::fs::remove_file(&socket);
+    match worker.join() {
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(e)) => {
+            eprintln!("ERROR {e}");
+            ExitCode::FAILURE
+        }
+        Err(_) => ExitCode::FAILURE,
+    }
+}

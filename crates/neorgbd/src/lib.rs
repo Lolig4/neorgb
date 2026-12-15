@@ -1,0 +1,86 @@
+//! NeoRGB lighting service.
+//!
+//! Threads: `rgb` owns the OpenRGB session, renders the effects and writes them to
+//! the devices; `sensors` reads temperatures; each app connection gets its own
+//! thread in `ipc`.  They share [`Shared`]; no lock is held while talking to
+//! hardware.
+
+pub mod api;
+pub mod config;
+pub mod effects;
+pub mod ipc;
+pub mod lighting;
+pub mod rgb;
+pub mod sensors;
+
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+/// What the rgb thread publishes about the devices.
+#[derive(Default)]
+pub struct View {
+    pub devices: Vec<Value>,
+    pub zones: Vec<effects::Zone>,
+}
+
+pub struct Shared {
+    pub cfg: Mutex<config::Config>,
+    pub view: Mutex<View>,
+    /// Last frame of each zone, for the preview in the app.
+    pub preview: Mutex<HashMap<String, Vec<u8>>>,
+    /// Zones that blink so the user can find them, and until when.
+    pub identify: Mutex<HashMap<String, Instant>>,
+    pub sensors: sensors::Sensors,
+    /// Device settings changed: exclusions, zone sizes.
+    pub reload: AtomicBool,
+    /// Look for devices again.
+    pub rescan: AtomicBool,
+    pub stop: Arc<AtomicBool>,
+    pub started: Instant,
+    last_change: Mutex<Instant>,
+}
+
+impl Shared {
+    pub fn new(cfg: config::Config, sensors: sensors::Sensors) -> Arc<Self> {
+        Arc::new(Shared {
+            cfg: Mutex::new(cfg),
+            view: Default::default(),
+            preview: Default::default(),
+            identify: Default::default(),
+            sensors,
+            reload: false.into(),
+            rescan: false.into(),
+            stop: Default::default(),
+            started: Instant::now(),
+            last_change: Mutex::new(Instant::now()),
+        })
+    }
+
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    /// Change the settings; they are saved a moment later.
+    pub fn change<T>(&self, f: impl FnOnce(&mut Value) -> T) -> T {
+        let mut c = self.cfg.lock().unwrap();
+        c.dirty = true;
+        *self.last_change.lock().unwrap() = Instant::now();
+        f(&mut c.data)
+    }
+
+    /// Save pending changes once they have been quiet for a moment, or right away.
+    pub fn save(&self, now: bool) {
+        let mut c = self.cfg.lock().unwrap();
+        let quiet = self.last_change.lock().unwrap().elapsed().as_millis() > 1500;
+        if !c.dirty || !(now || quiet) {
+            return;
+        }
+        if let Err(e) = c.save() {
+            eprintln!("WARNING cannot save the settings: {e}");
+            *self.last_change.lock().unwrap() = Instant::now(); // try again later
+        }
+    }
+}

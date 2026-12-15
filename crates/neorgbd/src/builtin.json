@@ -1,0 +1,358 @@
+{
+ "config": {
+  "version": 1,
+  "lighting": {
+   "fps": 30,
+   "brightness": 100,
+   "global": {
+    "effect": "rainbow",
+    "colors": [
+     "#00e5ff",
+     "#7c4dff"
+    ],
+    "speed": 40,
+    "scale": 1.0,
+    "brightness": 100
+   },
+   "zones": {}
+  },
+  "cooling": {
+   "settings": {
+    "hysteresis": 1.5,
+    "ramp_up": 8.0,
+    "ramp_down": 3.0,
+    "failsafe_duty": 100.0,
+    "sensor_timeout": 6.0
+   },
+   "curves": {
+    "quiet": {
+     "name": "Leise",
+     "sensor": "liquid",
+     "average": 0,
+     "points": [
+      [
+       25,
+       20
+      ],
+      [
+       31,
+       25
+      ],
+      [
+       34,
+       35
+      ],
+      [
+       37,
+       50
+      ],
+      [
+       40,
+       75
+      ],
+      [
+       43,
+       100
+      ]
+     ]
+    },
+    "balanced": {
+     "name": "Ausgewogen",
+     "sensor": "liquid",
+     "average": 0,
+     "points": [
+      [
+       25,
+       25
+      ],
+      [
+       30,
+       30
+      ],
+      [
+       33,
+       40
+      ],
+      [
+       36,
+       55
+      ],
+      [
+       39,
+       75
+      ],
+      [
+       42,
+       100
+      ]
+     ]
+    },
+    "performance": {
+     "name": "Leistung",
+     "sensor": "liquid",
+     "average": 0,
+     "points": [
+      [
+       25,
+       40
+      ],
+      [
+       30,
+       50
+      ],
+      [
+       33,
+       65
+      ],
+      [
+       36,
+       80
+      ],
+      [
+       38,
+       100
+      ]
+     ]
+    },
+    "pump_balanced": {
+     "name": "Pumpe ausgewogen",
+     "sensor": "liquid",
+     "average": 0,
+     "points": [
+      [
+       25,
+       60
+      ],
+      [
+       33,
+       65
+      ],
+      [
+       37,
+       80
+      ],
+      [
+       40,
+       100
+      ]
+     ]
+    },
+    "cpu": {
+     "name": "CPU-Temperatur",
+     "sensor": "cpu",
+     "average": 8,
+     "points": [
+      [
+       40,
+       25
+      ],
+      [
+       55,
+       30
+      ],
+      [
+       65,
+       45
+      ],
+      [
+       75,
+       70
+      ],
+      [
+       85,
+       100
+      ]
+     ]
+    },
+    "gpu": {
+     "name": "GPU-Hotspot",
+     "sensor": "gpu",
+     "average": 0,
+     "points": [
+      [
+       50,
+       25
+      ],
+      [
+       65,
+       35
+      ],
+      [
+       75,
+       50
+      ],
+      [
+       85,
+       75
+      ],
+      [
+       95,
+       100
+      ]
+     ]
+    }
+   },
+   "channels": {},
+   "hw_fallback": true
+  },
+  "devices": {},
+  "openrgb": {
+   "enabled": true,
+   "host": "127.0.0.1",
+   "port": 6744,
+   "spawn": true
+  },
+  "wled": {
+   "devices": []
+  }
+ },
+ "effects": {
+  "static": {
+   "name": "Statisch",
+   "params": [
+    "colors1"
+   ]
+  },
+  "breathing": {
+   "name": "Atmen",
+   "params": [
+    "colors",
+    "speed"
+   ]
+  },
+  "spectrum": {
+   "name": "Farbwechsel",
+   "params": [
+    "speed"
+   ]
+  },
+  "rainbow": {
+   "name": "Regenbogen",
+   "params": [
+    "speed",
+    "scale",
+    "reverse"
+   ]
+  },
+  "gradient": {
+   "name": "Farbverlauf",
+   "params": [
+    "colors",
+    "speed",
+    "scale",
+    "reverse"
+   ]
+  },
+  "spin": {
+   "name": "Kreisen",
+   "params": [
+    "colors2",
+    "speed",
+    "tail",
+    "reverse"
+   ]
+  },
+  "comet": {
+   "name": "Komet",
+   "params": [
+    "colors2",
+    "speed",
+    "tail",
+    "reverse"
+   ]
+  },
+  "twinkle": {
+   "name": "Funkeln",
+   "params": [
+    "colors",
+    "background",
+    "speed",
+    "density"
+   ]
+  },
+  "temperature": {
+   "name": "Temperatur",
+   "params": [
+    "sensor",
+    "temp_low",
+    "temp_high",
+    "colors2"
+   ]
+  },
+  "off": {
+   "name": "Aus",
+   "params": []
+  }
+ },
+ "presets": [
+  {
+   "name": "RGB-LED-Streifen (Lighting Node PRO Kit)",
+   "leds": 10,
+   "kind": "linear"
+  },
+  {
+   "name": "LS100 Streifen 250 mm",
+   "leds": 15,
+   "kind": "linear"
+  },
+  {
+   "name": "LS100 Streifen 350 mm",
+   "leds": 21,
+   "kind": "linear"
+  },
+  {
+   "name": "LS100 Streifen 450 mm",
+   "leds": 27,
+   "kind": "linear"
+  },
+  {
+   "name": "LT100 Turm",
+   "leds": 27,
+   "kind": "linear"
+  },
+  {
+   "name": "SP/AF RGB Elite Lüfter (8 LEDs)",
+   "leds": 8,
+   "kind": "ring"
+  },
+  {
+   "name": "HD RGB Lüfter (12 LEDs)",
+   "leds": 12,
+   "kind": "ring"
+  },
+  {
+   "name": "LL RGB Lüfter (16 LEDs)",
+   "leds": 16,
+   "kind": "ring"
+  },
+  {
+   "name": "QL RGB Lüfter (34 LEDs)",
+   "leds": 34,
+   "kind": "ring"
+  },
+  {
+   "name": "ML PRO RGB Lüfter (4 LEDs)",
+   "leds": 4,
+   "kind": "ring"
+  },
+  {
+   "name": "SP RGB Lüfter (1 LED)",
+   "leds": 1,
+   "kind": "ring"
+  }
+ ],
+ "hw_effects": [
+  "rainbow_wave",
+  "color_shift",
+  "color_pulse",
+  "color_wave",
+  "static",
+  "visor",
+  "marquee",
+  "blink",
+  "sequential",
+  "rainbow",
+  "off",
+  "auto"
+ ]
+}

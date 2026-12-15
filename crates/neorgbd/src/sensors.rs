@@ -1,0 +1,209 @@
+//! Temperatures from hwmon, for the temperature effect and the app.
+//!
+//! Interim: once cooling runs through coolercontrold, its sensors come in here.
+
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+struct Sensor {
+    id: String,
+    label: String,
+    path: PathBuf,
+    core: &'static str,
+    combined: bool,
+    value: Option<(f64, Instant)>,
+}
+
+#[derive(Default)]
+struct Inner {
+    sensors: Vec<Sensor>,
+    history: HashMap<String, VecDeque<(f64, f64)>>,
+}
+
+#[derive(Clone, Default)]
+pub struct Sensors(Arc<Mutex<Inner>>);
+
+const MAX_AGE: Duration = Duration::from_secs(10);
+
+fn read(p: impl AsRef<Path>) -> String {
+    fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+/// Core ids of the E cores of an Intel hybrid CPU, empty on all others.
+fn efficiency_cores() -> HashSet<String> {
+    let mut out = HashSet::new();
+    for part in read("/sys/devices/cpu_atom/cpus").split(',') {
+        let (lo, hi) = part.split_once('-').unwrap_or((part, part));
+        if let (Ok(lo), Ok(hi)) = (lo.parse::<u32>(), hi.parse::<u32>()) {
+            out.extend((lo..=hi).map(|c| read(format!("/sys/devices/system/cpu/cpu{c}/topology/core_id"))));
+        }
+    }
+    out
+}
+
+/// "P", "E" or "C" (all cores alike, or a chiplet); "" for anything but a CPU core.
+fn core_kind(chip: &str, label: &str, ecores: &HashSet<String>) -> &'static str {
+    match (chip, label.strip_prefix("Core ")) {
+        ("coretemp", Some(_)) if ecores.is_empty() => "C",
+        ("coretemp", Some(id)) if ecores.contains(id) => "E",
+        ("coretemp", Some(_)) => "P",
+        ("k10temp", _) if label.starts_with("Tccd") => "C",
+        _ => "",
+    }
+}
+
+/// Sort key that puts "Core 4" before "Core 12".
+fn natural(text: &str) -> Vec<(u64, String)> {
+    let mut out: Vec<(u64, String)> = vec![];
+    for c in text.chars() {
+        let digit = c.to_digit(10).map(u64::from);
+        match (digit, out.last_mut()) {
+            (Some(d), Some((n, s))) if s.is_empty() => *n = n.saturating_mul(10).saturating_add(d),
+            (Some(d), _) => out.push((d, String::new())),
+            (None, Some((_, s))) if !s.is_empty() => s.push(c),
+            (None, _) => out.push((u64::MAX, c.to_string())),
+        }
+    }
+    out
+}
+
+fn scan(hwmon: &Path, ecores: &HashSet<String>) -> Vec<Sensor> {
+    let mut chips: Vec<PathBuf> = fs::read_dir(hwmon).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    chips.sort();
+    let mut out: Vec<Sensor> = vec![];
+    for hw in chips {
+        let chip = read(hw.join("name"));
+        let device = fs::canonicalize(hw.join("device")).unwrap_or_default();
+        let device = device.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // the discrete card is the one with a fan or a power cap
+        let dgpu = chip == "amdgpu" && (hw.join("fan1_input").exists() || hw.join("power1_cap").exists());
+        let mut inputs: Vec<PathBuf> = fs::read_dir(&hw).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        inputs.sort();
+        for path in inputs {
+            let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let Some(idx) = file.strip_prefix("temp").and_then(|f| f.strip_suffix("_input")) else { continue };
+            let label = Some(read(hw.join(format!("temp{idx}_label")))).filter(|l| !l.is_empty());
+            let label = label.unwrap_or_else(|| format!("temp{idx}"));
+            let nice = match chip.as_str() {
+                "amdgpu" if dgpu => format!("GPU {label}"),
+                "amdgpu" => format!("iGPU {label}"),
+                "k10temp" | "coretemp" => format!("CPU {label}"),
+                "nvme" => format!("NVMe {label}"),
+                _ => format!("{chip} {label}"),
+            };
+            let mut add = |id: String, label: String, core, combined| {
+                out.retain(|s| s.id != id);
+                out.push(Sensor { id, label, path: path.clone(), core, combined, value: None });
+            };
+            let whole = label.starts_with("Package id ") || ["Tctl", "Tdie", "Composite"].contains(&label.as_str());
+            add(format!("hwmon:{chip}:{device}:{label}"), nice, core_kind(&chip, &label, ecores), whole);
+            match (chip.as_str(), label.as_str()) {
+                ("k10temp", "Tctl") | ("coretemp", "Package id 0") => add("cpu".into(), "CPU".into(), "", true),
+                ("amdgpu", "junction") if dgpu => add("gpu".into(), "GPU (Hotspot)".into(), "", true),
+                _ => {}
+            }
+        }
+    }
+    let first = |id: &str| ["liquid", "cpu", "gpu"].iter().position(|x| *x == id).unwrap_or(9);
+    out.sort_by_cached_key(|s| (!s.combined, first(&s.id), natural(&s.label), s.id.clone()));
+    out
+}
+
+impl Sensors {
+    /// Find the sensors and read them once a second from here on.
+    pub fn start() -> Self {
+        let me = Sensors::default();
+        me.0.lock().unwrap().sensors = scan(Path::new("/sys/class/hwmon"), &efficiency_cores());
+        let bg = me.clone();
+        std::thread::spawn(move || {
+            loop {
+                bg.poll();
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+        me
+    }
+
+    fn poll(&self) {
+        // read without the lock: a chip that hangs must not block the app
+        let paths: Vec<_> = self.0.lock().unwrap().sensors.iter().map(|s| (s.id.clone(), s.path.clone())).collect();
+        for (id, path) in paths {
+            let Ok(raw) = read(path).parse::<f64>() else { continue };
+            let wall = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+            let mut g = self.0.lock().unwrap();
+            let h = g.history.entry(id.clone()).or_default();
+            h.push_back((wall, raw / 1000.0));
+            if h.len() > 600 {
+                h.pop_front();
+            }
+            if let Some(s) = g.sensors.iter_mut().find(|s| s.id == id) {
+                s.value = Some((raw / 1000.0, Instant::now()));
+            }
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Option<f64> {
+        let g = self.0.lock().unwrap();
+        g.sensors.iter().find(|s| s.id == id)?.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v)
+    }
+
+    /// `[[unix time, °C], ...]` of the last `seconds`.
+    pub fn history(&self, id: &str, seconds: f64) -> Value {
+        let g = self.0.lock().unwrap();
+        let Some(h) = g.history.get(id) else { return json!([]) };
+        let from = h.back().map_or(0.0, |l| l.0) - seconds;
+        h.iter().filter(|(t, _)| *t >= from).map(|(t, v)| json!([t, v])).collect()
+    }
+
+    /// Stale sensors have no value, so a hung chip reads "–" in the app.
+    pub fn listing(&self) -> Value {
+        let g = self.0.lock().unwrap();
+        let fresh = |s: &Sensor| s.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v);
+        let one = |s: &Sensor| {
+            json!({"id": s.id, "label": s.label, "value": fresh(s),
+                   "group": if s.combined { "combined" } else { "single" }, "core": s.core})
+        };
+        g.sensors.iter().map(one).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_and_orders_sensors() {
+        let dir = std::env::temp_dir().join(format!("neorgb-hwmon-{}", std::process::id()));
+        for (i, (chip, labels)) in
+            [("nvme", vec!["Composite"]), ("coretemp", vec!["Package id 0", "Core 12", "Core 4", "Core 24"])]
+                .into_iter()
+                .enumerate()
+        {
+            let hw = dir.join(format!("hwmon{i}"));
+            fs::create_dir_all(&hw).unwrap();
+            fs::write(hw.join("name"), format!("{chip}\n")).unwrap();
+            for (n, l) in labels.iter().enumerate() {
+                fs::write(hw.join(format!("temp{n}_label")), l).unwrap();
+                fs::write(hw.join(format!("temp{n}_input")), "41000\n").unwrap();
+            }
+        }
+        let found = scan(&dir, &HashSet::from(["24".to_string()]));
+        let got: Vec<_> = found.iter().map(|s| (s.label.as_str(), s.core)).collect();
+        assert_eq!(
+            got,
+            [
+                ("CPU", ""),
+                ("CPU Package id 0", ""),
+                ("NVMe Composite", ""),
+                ("CPU Core 4", "P"),
+                ("CPU Core 12", "P"),
+                ("CPU Core 24", "E")
+            ]
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -1,0 +1,263 @@
+//! The calls the app and neorgbctl make.  Names and shapes are those of the Python
+//! service, so the same app works with both.
+
+use crate::config::BUILTIN;
+use crate::{Shared, lighting};
+use serde_json::{Value, json};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+type Result<T = Value> = std::result::Result<T, String>;
+
+fn text<'a>(p: &'a Value, key: &str) -> Result<&'a str> {
+    p[key].as_str().ok_or_else(|| format!("parameter {key} is missing"))
+}
+
+fn number(p: &Value, key: &str) -> Result<f64> {
+    p[key].as_f64().ok_or_else(|| format!("parameter {key} is missing"))
+}
+
+/// The entry `p.index` of a list in the settings.
+fn index(list: &Value, p: &Value) -> Result<usize> {
+    let i = number(p, "index")? as usize;
+    if i < list.as_array().map_or(0, Vec::len) { Ok(i) } else { Err(format!("no entry {i}")) }
+}
+
+/// `v[key]` as an object/array, created if it is not there yet.
+fn entry<'a>(v: &'a mut Value, key: &str, default: Value) -> &'a mut Value {
+    if v[key].is_null() {
+        v[key] = default;
+    }
+    &mut v[key]
+}
+
+/// Replace the entry with this name, or append it.
+fn put_named(list: &mut Value, item: Value) {
+    let Some(list) = list.as_array_mut() else { return };
+    match list.iter_mut().find(|e| e["name"] == item["name"]) {
+        Some(e) => *e = item,
+        None => list.push(item),
+    }
+}
+
+fn remove(list: &mut Value, i: usize) {
+    if let Some(l) = list.as_array_mut() {
+        l.remove(i);
+    }
+}
+
+pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
+    match method {
+        "state" => return Ok(state(s)),
+        "frame" => {
+            let want = p["zones"].as_array();
+            let hex = |b: &Vec<u8>| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let preview = s.preview.lock().unwrap();
+            let zones = preview.iter().filter(|(id, _)| want.is_none_or(|w| w.iter().any(|x| x == id.as_str())));
+            return Ok(zones.map(|(id, b)| (id.clone(), Value::from(hex(b)))).collect());
+        }
+        "history" => {
+            return Ok(s.sensors.history(text(p, "sensor")?, p["seconds"].as_f64().unwrap_or(300.0)));
+        }
+        "set_global" => s.change(|c| lighting::patch(&mut c["lighting"]["global"], &p["spec"])),
+        "set_zone" => {
+            let zone = text(p, "zone")?;
+            s.change(|c| {
+                let global = c["lighting"]["global"].clone();
+                let z = entry(&mut c["lighting"]["zones"], zone, json!({"follow": true}));
+                if let Some(f) = p["follow"].as_bool() {
+                    z["follow"] = json!(f);
+                }
+                if p["spec"].is_object() {
+                    lighting::patch(entry(z, "spec", global), &p["spec"]);
+                }
+            });
+        }
+        "set_brightness" => {
+            let v = number(p, "value")?.clamp(0.0, 100.0);
+            s.change(|c| c["lighting"]["brightness"] = json!(v));
+        }
+        "set_lighting" => {
+            let fps = number(p, "fps")?.clamp(5.0, 60.0) as i64;
+            s.change(|c| c["lighting"]["fps"] = json!(fps));
+        }
+        "save_profile" | "load_profile" | "delete_profile" => s.change(|c| profiles(&mut c["lighting"], method, p))?,
+        "save_effect" | "load_effect" | "delete_effect" => {
+            s.change(|c| saved_effects(&mut c["lighting"], method, p))?
+        }
+        "identify" => {
+            let until = Instant::now() + Duration::from_secs_f64(p["seconds"].as_f64().unwrap_or(4.0).clamp(0.0, 60.0));
+            s.identify.lock().unwrap().insert(text(p, "zone")?.to_string(), until);
+        }
+        "set_device" => {
+            let key = text(p, "key")?;
+            s.change(|c| {
+                let d = entry(&mut c["devices"], key, json!({}));
+                for k in ["label", "hw_effect", "disabled", "name", "kind", "fan_control"] {
+                    if !p[k].is_null() {
+                        d[k] = p[k].clone();
+                    }
+                }
+                for k in ["channels", "ports"] {
+                    for (id, v) in p[k].as_object().into_iter().flatten() {
+                        entry(d, k, json!({}))[id] = v.clone();
+                    }
+                }
+                if let Some(v) = p["min_brightness"].as_f64() {
+                    d["min_brightness"] = json!(v.clamp(0.0, 100.0));
+                }
+            });
+            if !p["disabled"].is_null() {
+                s.reload.store(true, Ordering::Relaxed);
+            }
+        }
+        "set_orgb_zone" => {
+            let (key, zone, size) = (text(p, "key")?, number(p, "zone")? as u32, number(p, "size")? as u32);
+            s.change(|c| {
+                let d = entry(&mut c["devices"], key, json!({}));
+                entry(d, "zone_sizes", json!({}))[zone.to_string()] = json!(size);
+            });
+            s.reload.store(true, Ordering::Relaxed);
+        }
+        "rescan" => s.rescan.store(true, Ordering::Relaxed),
+        "save" => s.save(true),
+        "quit" => s.stop.store(true, Ordering::Relaxed),
+        "set_fan" | "set_curve" | "delete_curve" | "set_cooling" | "add_wled" | "remove_wled" | "rename_wled"
+        | "led_test" | "hw_config" | "set_openrgb" => {
+            return Err(format!("{method}: im neuen Dienst noch nicht eingebaut"));
+        }
+        _ => return Err(format!("unknown method {method}")),
+    }
+    Ok(json!(true))
+}
+
+fn profiles(l: &mut Value, method: &str, p: &Value) -> Result<()> {
+    entry(l, "profiles", json!([]));
+    if method == "save_profile" {
+        let n = l["profiles"].as_array().map_or(0, Vec::len) + 1;
+        let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+        let prof = lighting::profile(l, &name.map_or_else(|| format!("Profil {n}"), String::from));
+        put_named(&mut l["profiles"], prof);
+        return Ok(());
+    }
+    let i = index(&l["profiles"], p)?;
+    if method == "load_profile" {
+        let prof = l["profiles"][i].clone();
+        lighting::load_profile(l, &prof);
+    } else {
+        remove(&mut l["profiles"], i);
+    }
+    Ok(())
+}
+
+/// Saved effects of one zone, or of the global effect when `target` is empty.
+fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
+    let zone = p["target"].as_str().filter(|t| !t.is_empty());
+    let slot = zone.unwrap_or("global");
+    let saved = entry(entry(l, "saved", json!({})), slot, json!([]));
+    if method == "delete_effect" {
+        let i = index(saved, p)?;
+        remove(saved, i);
+        return Ok(());
+    }
+    if method == "load_effect" {
+        let i = index(saved, p)?;
+        let snap = saved[i]["spec"].clone();
+        let global = l["global"].clone();
+        let Some(zone) = zone else {
+            lighting::load(&mut l["global"], &snap);
+            return Ok(());
+        };
+        let z = entry(&mut l["zones"], zone, json!({"follow": true}));
+        lighting::load(entry(z, "spec", global), &snap);
+        z["follow"] = json!(false);
+        return Ok(());
+    }
+    let own = zone.map(|z| &l["zones"][z]["spec"]).filter(|s| s.is_object());
+    let spec = lighting::snapshot(own.unwrap_or(&l["global"]));
+    let effect = BUILTIN["effects"][spec["effect"].as_str().unwrap_or("")]["name"].as_str().unwrap_or("Effekt");
+    let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(effect);
+    let item = json!({"name": name, "spec": spec});
+    put_named(&mut l["saved"][slot], item);
+    Ok(())
+}
+
+fn state(s: &Shared) -> Value {
+    let config = s.cfg.lock().unwrap().data.clone();
+    let view = s.view.lock().unwrap();
+    let mut devices = view.devices.clone();
+    // excluded devices that are not listed otherwise, so they can be switched back on
+    for (key, d) in config["devices"].as_object().into_iter().flatten() {
+        if d["disabled"] == json!(true) && !devices.iter().any(|x| x["key"] == key.as_str()) {
+            devices.push(json!({"key": key, "kind": d["kind"].as_str().unwrap_or(""),
+                "name": d["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(key), "label": "", "firmware": "",
+                "status": "disabled", "error": "", "path": "", "zones": [], "fans": []}));
+        }
+    }
+    let zones: Vec<_> = view
+        .zones
+        .iter()
+        .map(|z| {
+            let cfg = &config["lighting"]["zones"][&z.id];
+            let cfg = if cfg.is_null() { json!({"follow": true}) } else { cfg.clone() };
+            json!({"id": z.id, "device": z.device, "name": z.name, "leds": z.leds, "segments": z.segs(),
+                   "kind": z.kind, "cfg": cfg})
+        })
+        .collect();
+    let effects = &BUILTIN["effects"];
+    json!({
+        "devices": devices, "fans": [], "zones": zones, "sensors": s.sensors.listing(),
+        "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
+        "screen": {"running": false, "live": false, "error": ""},
+        "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
+        "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn shared() -> std::sync::Arc<Shared> {
+        Shared::new(Config::load(std::path::Path::new("/nonexistent")), Default::default())
+    }
+
+    #[test]
+    fn lighting_calls() {
+        let s = shared();
+        let run = |m: &str, p: Value| call(&s, m, &p);
+        run("set_global", json!({"spec": {"effect": "static", "colors": ["#ff0000"]}})).unwrap();
+        run("set_zone", json!({"zone": "a", "follow": false, "spec": {"effect": "spectrum"}})).unwrap();
+        run("save_profile", json!({"name": " Rot "})).unwrap();
+        run("save_effect", json!({"target": ""})).unwrap();
+        run("save_effect", json!({"target": "b", "name": "Meins"})).unwrap();
+        let st = run("state", json!({})).unwrap();
+        assert_eq!(st["active_profile"], "Rot");
+        assert_eq!(st["config"]["lighting"]["saved"]["global"][0]["name"], "Statisch");
+        run("set_global", json!({"spec": {"effect": "rainbow"}})).unwrap();
+        run("load_effect", json!({"target": "b", "index": 0})).unwrap();
+        let st = run("state", json!({})).unwrap();
+        assert_eq!(st["active_profile"], "");
+        assert_eq!(st["config"]["lighting"]["zones"]["b"]["spec"]["colors"], json!(["#ff0000"]));
+        run("load_profile", json!({"index": 0})).unwrap();
+        run("delete_effect", json!({"index": 0})).unwrap();
+        run("set_brightness", json!({"value": 170})).unwrap();
+        assert_eq!(s.cfg.lock().unwrap().data["lighting"]["brightness"], 100.0);
+        assert!(run("load_profile", json!({"index": 5})).is_err());
+        assert!(run("set_zone", json!({})).is_err());
+        assert!(run("gibtsnicht", json!({})).is_err());
+    }
+
+    #[test]
+    fn device_calls() {
+        let s = shared();
+        call(&s, "set_orgb_zone", &json!({"key": "k", "zone": 2, "size": 60})).unwrap();
+        assert!(s.reload.swap(false, Ordering::Relaxed));
+        call(&s, "set_device", &json!({"key": "k", "disabled": true, "name": "Board", "restart": false})).unwrap();
+        assert!(s.reload.load(Ordering::Relaxed));
+        let st = call(&s, "state", &json!({})).unwrap();
+        assert_eq!(st["config"]["devices"]["k"]["zone_sizes"]["2"], 60);
+        assert_eq!((&st["devices"][0]["name"], &st["devices"][0]["status"]), (&json!("Board"), &json!("disabled")));
+    }
+}

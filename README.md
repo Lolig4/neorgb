@@ -61,6 +61,23 @@ Im Container wird jedes Paket probeweise installiert und die Oberfläche einmal
 geladen. Das Ergebnis liegt in `dist/`. Bei jedem GitHub-Release baut
 `.github/workflows/packages.yml` dieselben Pakete und hängt sie an das Release an.
 
+## Entwickeln
+
+Der neue Dienst in Rust (`crates/neorgbd`) ersetzt nach und nach den in Python.
+Er nutzt die Treiber aus `vendor/openrgb` und spricht mit derselben Oberfläche.
+
+```sh
+git submodule update --init              # OpenRGB und CoolerControl
+systemctl --user stop neorgbd            # nie zwei Dienste an denselben Geräten
+cargo run                                # Dienst starten, beenden mit Strg+C
+cargo run -- --only "Roccat Vulcan TKL Pro"   # nur dieses Gerät suchen
+cargo test --workspace
+```
+
+`cargo run` nimmt eigene Einstellungen in `~/.config/neorgb-dev`, beim ersten
+Mal als Kopie der echten. Noch nicht eingebaut sind Lüfter, WLED, die eigenen
+Corsair-Treiber und der Bildschirm-Effekt.
+
 ## Bilder
 
 | | |

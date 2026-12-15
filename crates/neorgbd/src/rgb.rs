@@ -1,0 +1,257 @@
+//! The devices: detection, zones, rendering and writing the frames.
+
+use crate::effects::{Engine, Zone, num};
+use crate::{Shared, View, lighting};
+use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+pub struct Setup {
+    /// Where the OpenRGB drivers keep their settings.
+    pub dir: PathBuf,
+    /// Only these detectors; empty means all enabled ones.
+    pub only: Vec<String>,
+    /// OpenRGB's virtual test devices (JSON), for trying things without hardware.
+    pub debug_devices: Option<String>,
+}
+
+struct Dev<'s> {
+    dev: Device<'s>,
+    key: String,
+    label: String,
+    disabled: bool,
+    direct: bool,
+    /// Our zones with the index of the device's zone.
+    zones: Vec<(u32, Zone)>,
+    sent: HashMap<u32, Vec<u8>>,
+    last_write: Instant,
+}
+
+impl Dev<'_> {
+    /// Memory sits on the slow SMBus next to its SPD chips, and its controllers have
+    /// locked up under fast traffic: write there rarely and only what changed.
+    fn is_ram(&self) -> bool {
+        self.dev.info().device_type == DeviceType::Dram
+    }
+
+    fn min_interval(&self) -> Duration {
+        Duration::from_millis(if self.is_ram() { 150 } else { 0 })
+    }
+
+    fn describe(&self) -> Value {
+        let i = self.dev.info();
+        let zones: Vec<_> = i
+            .zones
+            .iter()
+            .map(|z| json!({"name": z.name, "count": z.leds_count, "min": z.leds_min, "max": z.leds_max, "index": z.index}))
+            .collect();
+        json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
+               "status": if self.disabled { "disabled" } else { "ok" }, "error": "", "path": i.location,
+               "zones": self.zones.iter().map(|(_, z)| &z.id).collect::<Vec<_>>(), "fans": [], "orgb_zones": zones})
+    }
+}
+
+/// `(usb path, interface)` of a sysfs device path: `.../1-10.3:1.1/0003:...` -> `1-10.3`, 1.
+fn usb_port(path: &str) -> Option<(&str, u32)> {
+    path.rsplit('/').find_map(|part| {
+        let (port, rest) = part.split_once(':')?;
+        let (bus, _) = port.split_once('-')?;
+        let iface = rest.split_once('.')?.1;
+        bus.parse::<u32>().ok()?;
+        Some((port, iface.parse().ok()?))
+    })
+}
+
+/// What identifies a device across reboots: its serial number, else the USB port
+/// (hidraw numbers change between boots), else where OpenRGB found it.
+fn identity(serial: &str, location: &str) -> String {
+    if !serial.is_empty() {
+        return serial.to_string();
+    }
+    if let Some(node) = location.split("/dev/").nth(1).and_then(|l| l.split_whitespace().next())
+        && node.starts_with("hidraw")
+        && let Ok(real) = std::fs::canonicalize(format!("/sys/class/hidraw/{node}/device"))
+        && let Some((port, iface)) = usb_port(&real.to_string_lossy())
+    {
+        return format!("usb-{port}:{iface}");
+    }
+    location.to_string()
+}
+
+/// Run until the service stops.
+pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
+    let mut session = Session::init(&Options { config_dir: &setup.dir, log_level: Some(2), log_to_console: false })?;
+    if !setup.only.is_empty() {
+        session.enable_only(&setup.only)?;
+    }
+    if let Some(devices) = &setup.debug_devices {
+        session.set_settings("DebugDevices", devices)?;
+    }
+    let mut engine = Engine::default();
+    while !shared.stopping() {
+        shared.rescan.store(false, Ordering::Relaxed);
+        let t = Instant::now();
+        session.detect()?;
+        let mut devs: Vec<Dev> = session.devices()?.into_iter().map(open).collect();
+        name(&mut devs);
+        prepare(shared, &mut devs);
+        eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
+        while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
+            if shared.reload.swap(false, Ordering::Relaxed) {
+                prepare(shared, &mut devs);
+            }
+            frame(shared, &mut engine, &mut devs);
+        }
+    }
+    *shared.view.lock().unwrap() = View::default();
+    session.shutdown()
+}
+
+fn open(dev: Device<'_>) -> Dev<'_> {
+    let i = dev.info();
+    let key = format!("orgb:{}:{}", i.name, identity(&i.serial, &i.location));
+    let label = i.name.clone();
+    let last_write = Instant::now() - Duration::from_secs(60);
+    Dev { dev, key, label, disabled: false, direct: false, zones: vec![], sent: HashMap::new(), last_write }
+}
+
+/// Number devices that share a name: "X", "X #2", ...
+fn name(devs: &mut [Dev]) {
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    for d in devs {
+        let n = seen.entry(d.label.clone()).or_default();
+        *n += 1;
+        if *n > 1 {
+            d.label = format!("{} #{n}", d.label);
+        }
+    }
+}
+
+/// Apply the device settings: exclusions, LED counts, direct mode.  Then publish.
+fn prepare(shared: &Shared, devs: &mut [Dev]) {
+    for d in devs.iter_mut() {
+        let cfg = shared.cfg.lock().unwrap().device(&d.key).clone();
+        d.disabled = cfg["disabled"] == json!(true);
+        d.direct = false;
+        d.zones.clear();
+        d.sent.clear();
+        if d.disabled {
+            continue; // never touch an excluded device
+        }
+        if let Err(e) = take_over(d, &cfg["zone_sizes"]) {
+            eprintln!("WARNING {}: {e}", d.label);
+        }
+    }
+    let mut view = shared.view.lock().unwrap();
+    view.devices = devs.iter().map(Dev::describe).collect();
+    view.zones = devs.iter().flat_map(|d| d.zones.iter().map(|(_, z)| z.clone())).collect();
+}
+
+fn take_over(d: &mut Dev, sizes: &Value) -> Result<(), Error> {
+    let mut resized = false;
+    for z in d.dev.info().zones.clone() {
+        let want = sizes[z.index.to_string()].as_u64().map(|n| n as u32);
+        if let Some(n) = want.filter(|n| *n != z.leds_count && z.resizable() && (z.leds_min..=z.leds_max).contains(n)) {
+            d.dev.resize_zone(z.index, n)?;
+            resized = true;
+        }
+    }
+    if resized {
+        d.dev.wait_for_update()?;
+        d.dev.refresh()?;
+    }
+    match d.dev.set_direct_mode() {
+        Ok(()) => d.direct = true,
+        Err(Error::Unsupported(_)) => return Ok(()), // shown in the app, but not driven
+        Err(e) => return Err(e),
+    }
+    let info = d.dev.info();
+    let used: Vec<_> = info.zones.iter().filter(|z| z.leds_count > 0).collect();
+    for z in &used {
+        let name = if used.len() == 1 { d.label.clone() } else { format!("{} · {}", d.label, z.name) };
+        let leds = z.leds_count as usize;
+        let zone = Zone {
+            id: format!("{}/z{}", d.key, z.index),
+            device: d.key.clone(),
+            name,
+            leds,
+            segments: vec![leds],
+            kind: if leds == 1 { "single" } else { "linear" },
+        };
+        d.zones.push((z.index, zone));
+    }
+    Ok(())
+}
+
+/// Render one frame, hand it to the devices and wait for the next one.
+fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
+    let begin = Instant::now();
+    let t = shared.started.elapsed().as_secs_f64();
+    let light = shared.cfg.lock().unwrap().data["lighting"].clone();
+    let fps = num(&light, "fps", 30.0).clamp(5.0, 60.0);
+    let master = num(&light, "brightness", 100.0) / 100.0;
+    let mut preview = HashMap::new();
+    for d in devs.iter_mut().filter(|d| d.direct) {
+        let dev_min = num(shared.cfg.lock().unwrap().device(&d.key), "min_brightness", 0.0);
+        let mut changed = false;
+        let due = d.last_write.elapsed() >= d.min_interval();
+        for (index, zone) in &d.zones {
+            let mut spec = lighting::zone_spec(&light, &zone.id).clone();
+            spec["brightness"] = json!(num(&spec, "brightness", 100.0) * master);
+            spec["min_brightness"] = json!(num(&spec, "min_brightness", 0.0).max(dev_min));
+            if let Some(on) = blink(shared, &zone.id) {
+                spec = json!({"effect": "static", "colors": [if on { "#ffffff" } else { "#000000" }]});
+            }
+            let rgb = engine.render(zone, &spec, t, &|id| shared.sensors.get(id));
+            if due && d.sent.get(index) != Some(&rgb) {
+                let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
+                match d.dev.set_zone_colors(*index, &colors) {
+                    Ok(()) => changed = true,
+                    Err(Error::StaleDevice) => shared.rescan.store(true, Ordering::Relaxed),
+                    Err(e) => eprintln!("WARNING {}: {e}", zone.name),
+                }
+                d.sent.insert(*index, rgb.clone());
+            }
+            preview.insert(zone.id.clone(), rgb);
+        }
+        // a still picture is repeated now and then: some devices fall back otherwise
+        let repeat = !d.is_ram() && d.last_write.elapsed() > Duration::from_secs(2);
+        if changed || repeat {
+            if let Err(e) = d.dev.update_leds() {
+                eprintln!("WARNING {}: {e}", d.label);
+            }
+            d.last_write = Instant::now();
+        }
+    }
+    *shared.preview.lock().unwrap() = preview;
+    std::thread::sleep(Duration::from_secs_f64(1.0 / fps).saturating_sub(begin.elapsed()));
+}
+
+/// On or off while a zone is being identified, None otherwise.
+fn blink(shared: &Shared, zone: &str) -> Option<bool> {
+    let mut g = shared.identify.lock().unwrap();
+    let left = g.get(zone)?.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        g.remove(zone);
+        return None;
+    }
+    Some((left.as_millis() / 250).is_multiple_of(2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identities_match_the_python_version() {
+        let p = "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-10/1-10.3/1-10.3:1.1/0003:1E7D:311A.0005";
+        assert_eq!(usb_port(p), Some(("1-10.3", 1)));
+        assert_eq!(usb_port("/sys/devices/pci0000:00/0000:00:1f.4/i2c-3"), None);
+        assert_eq!(identity("123", "HID: /dev/hidraw4"), "123");
+        let ram = "I2C: SMBus I801 adapter at 0000:00:1f.4 (/dev/i2c-3), address 0x5B";
+        assert_eq!(identity("", ram), ram);
+    }
+}
