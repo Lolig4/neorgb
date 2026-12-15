@@ -10,6 +10,7 @@ Build-Depends: debhelper-compat (= 13),
                libdrm-dev,
                libhidapi-dev,
                libmbedtls-dev,
+               libpipewire-0.3-dev,
                libprotobuf-dev,
                libusb-1.0-0-dev,
                pkgconf,
@@ -31,7 +32,7 @@ Depends: ${misc:Depends},
          qml6-module-qtquick-window,
          qml6-module-qtqml-workerscript,
          qt6-svg-plugins
-Recommends: liquidctl, qt6-wayland
+Recommends: liquidctl, qt6-wayland, xdg-desktop-portal, pipewire
 Description: RGB lighting and fan control
  NeoRGB controls RGB lighting, fans and pumps. The lighting service uses the
  OpenRGB device drivers, fan curves run in a separate system service built from

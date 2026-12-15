@@ -99,7 +99,7 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
     if let Some(devices) = &setup.debug_devices {
         session.set_settings("DebugDevices", devices)?;
     }
-    let mut engine = Engine::default();
+    let mut engine = Engine::with_screen(shared.screen.clone());
     while !shared.stopping() {
         shared.rescan.store(false, Ordering::Relaxed);
         let wleds = wled::configured(&shared.cfg.lock().unwrap().data.clone());

@@ -51,6 +51,10 @@ pub fn default_dir() -> PathBuf {
 }
 
 impl Config {
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn load(dir: &Path) -> Self {
         let mut c = Config { dir: dir.to_path_buf(), data: BUILTIN["config"].clone(), dirty: false };
         let file = c.file();

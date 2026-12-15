@@ -19,7 +19,10 @@ fn detector_names_are_present() {
     assert!(has("ASUS Aura"), "no ASUS Aura detector");
     assert!(has("Roccat Vulcan"), "no Roccat Vulcan detector");
     assert!(has("Debug Controllers"));
-    assert!(has("Roccat Kone XP Air Dock"), "the driver from our own branch is missing");
+    assert!(
+        has("Roccat Kone XP Air Dock"),
+        "the driver from our own branch is missing"
+    );
     // Names are unique, sorted, and each kind is represented.
     assert!(det.windows(2).all(|w| w[0].name < w[1].name));
     for kind in [

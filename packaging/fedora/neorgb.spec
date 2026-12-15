@@ -19,6 +19,7 @@ BuildRequires:  protobuf-compiler
 BuildRequires:  protobuf-devel
 BuildRequires:  pkgconfig(libdrm)
 BuildRequires:  pkgconfig(libusb-1.0)
+BuildRequires:  pkgconfig(libpipewire-0.3)
 BuildRequires:  pkgconfig(hidapi-hidraw)
 BuildRequires:  pkgconfig(Qt6Widgets)
 BuildRequires:  pkgconfig(Qt6QuickControls2)
@@ -27,6 +28,9 @@ BuildRequires:  systemd-rpm-macros
 Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
 Recommends:     qt6-qtwayland
+# the screen effect asks the desktop for the picture
+Recommends:     xdg-desktop-portal
+Recommends:     pipewire
 # coolercontrold drives AIOs through it
 Recommends:     liquidctl
 

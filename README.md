@@ -6,7 +6,8 @@ RGB-Beleuchtung und Lüftersteuerung für Linux in einer Oberfläche.
 
 - **Beleuchtung** für alles, was [OpenRGB](https://openrgb.org) kennt: Mainboard,
   RAM, Grafikkarte, Tastatur, Maus, Lüfter-Hubs. Dazu die ROCCAT Kone XP Air mit
-  ihrem Dock. Ein Effekt für alles oder pro Zone, Profile, gespeicherte Effekte.
+  ihrem Dock. Ein Effekt für alles oder pro Zone, Profile,
+  gespeicherte Effekte, auf Wunsch passend zum Bildschirminhalt.
 - **Lüfter und Pumpen** am Mainboard, an NVIDIA- und AMD-Grafikkarten und an AIOs,
   geregelt von [CoolerControl](https://docs.coolercontrol.org). Kurven nach jedem
   Temperatursensor, mit Hysterese, Glättung und begrenzter Regelgeschwindigkeit.
@@ -41,7 +42,7 @@ ist: Kernel-Parameter `amdgpu.ppfeaturemask=0xfff7ffff` setzen und neu starten.
 
 ## Noch nicht wieder da
 
-Version 0.3 ist in Rust neu geschrieben. Es fehlt noch der Bildschirm-Effekt. Corsair
+Version 0.3 ist in Rust neu geschrieben. Corsair
 Commander CORE und Lighting Node laufen über die Treiber von OpenRGB, unsere eigenen
 Verbesserungen dafür sind noch nicht übertragen. Die Python-Version liegt im Branch
 `python`.
@@ -71,7 +72,7 @@ cargo xtask help
 ```
 
 Fedora braucht dafür: `sudo dnf install cargo gcc-c++ clang-devel cmake libusb1-devel
-hidapi-devel mbedtls-devel libdrm-devel protobuf-devel qt6-qtdeclarative-devel`
+hidapi-devel mbedtls-devel libdrm-devel protobuf-devel pipewire-devel qt6-qtdeclarative-devel`
 
 Bei jedem GitHub-Release baut `.github/workflows/packages.yml` die Pakete und hängt
 sie an. Eigene Treiber kommen in den Branch `neorgb` des

@@ -254,5 +254,7 @@
  "NeoRGB %1 · GPL-3.0-or-later · mit den Treibern von OpenRGB und der Lüftersteuerung von CoolerControl": "NeoRGB %1 · GPL-3.0-or-later · with the drivers of OpenRGB and the fan control of CoolerControl",
  "Autostart konnte nicht geändert werden": "Could not change the autostart",
  "Lüftersteuerung konnte nicht geändert werden": "Could not change the fan control",
- "Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter.": "Without it, lighting stays off. The fans keep running."
+ "Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter.": "Without it, lighting stays off. The fans keep running.",
+ "Kein Desktop-Portal erreichbar": "No desktop portal reachable",
+ "PipeWire nicht erreichbar": "PipeWire not reachable"
 }

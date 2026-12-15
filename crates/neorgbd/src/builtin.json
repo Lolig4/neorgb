@@ -279,6 +279,15 @@
     "colors2"
    ]
   },
+  "screen": {
+   "name": "Bildschirm",
+   "params": [
+    "screen_area",
+    "speed",
+    "saturation",
+    "reverse"
+   ]
+  },
   "off": {
    "name": "Aus",
    "params": []

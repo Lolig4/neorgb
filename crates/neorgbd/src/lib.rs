@@ -12,6 +12,7 @@ pub mod effects;
 pub mod ipc;
 pub mod lighting;
 pub mod rgb;
+pub mod screen;
 pub mod sensors;
 pub mod wled;
 
@@ -39,6 +40,7 @@ pub struct Shared {
     pub sensors: sensors::Sensors,
     /// Why a WLED controller does not answer, by device key; empty if it does.
     pub wled_errors: Mutex<HashMap<String, String>>,
+    pub screen: Arc<screen::Capture>,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
     /// Fan settings or curves changed.
@@ -53,6 +55,7 @@ pub struct Shared {
 impl Shared {
     pub fn new(cfg: config::Config, sensors: sensors::Sensors) -> Arc<Self> {
         Arc::new(Shared {
+            screen: screen::Capture::new(cfg.dir()),
             cfg: Mutex::new(cfg),
             view: Default::default(),
             cooling: Default::default(),

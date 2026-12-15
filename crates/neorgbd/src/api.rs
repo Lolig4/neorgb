@@ -272,10 +272,11 @@ fn state(s: &Shared) -> Value {
         })
         .collect();
     let effects = &BUILTIN["effects"];
+    let screen = s.screen.status();
     json!({
         "devices": devices, "fans": cooling.fans, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
-        "screen": {"running": false, "live": false, "error": ""},
+        "screen": {"running": screen.running, "live": screen.live, "error": screen.error},
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
         "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
     })

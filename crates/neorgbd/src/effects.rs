@@ -5,9 +5,11 @@
 //! separately.  tests/effects.json holds frames of the Python version; both have
 //! to produce the same bytes.
 
+use crate::screen::{self, Capture, Frame};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 type Rgb = [f64; 3];
 
@@ -105,12 +107,43 @@ struct Twinkle {
     last: f64,
 }
 
+/// What the screen effect keeps for one zone: the colours shown and when they were updated.
+struct Follow {
+    px: Vec<Rgb>,
+    last: f64,
+}
+
+/// Mean colours of screen rectangles, valid for one frame only: all zones share them.
 #[derive(Default)]
+struct Samples {
+    frame: Option<Frame>,
+    memo: HashMap<[i64; 4], Rgb>,
+}
+
 pub struct Engine {
     twinkle: HashMap<String, Twinkle>,
+    follow: HashMap<String, Follow>,
+    samples: Samples,
+    /// Latest screen thumbnail; None while there is no capture.
+    pub frames: Box<dyn Fn() -> Option<Frame> + Send>,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Engine {
+            twinkle: HashMap::new(),
+            follow: HashMap::new(),
+            samples: Samples::default(),
+            frames: Box::new(|| None),
+        }
+    }
 }
 
 impl Engine {
+    pub fn with_screen(capture: Arc<Capture>) -> Self {
+        Engine { frames: Box::new(move || capture.frame()), ..Default::default() }
+    }
+
     /// One frame of `zone` at time `t`; `temp` looks up a sensor.
     pub fn render(&mut self, zone: &Zone, spec: &Value, t: f64, temp: &dyn Fn(&str) -> Option<f64>) -> Vec<u8> {
         let n = zone.leds;
@@ -160,6 +193,7 @@ impl Engine {
                 segs.into_iter().flat_map(one).collect()
             }
             "twinkle" => self.twinkle(zone, spec, t, &colors),
+            "screen" => self.screen(zone, spec, t),
             "temperature" => {
                 let (lo, hi) = (num(spec, "temp_low", 30.0), num(spec, "temp_high", 80.0));
                 let (cold, hot) = (colors[0], second([255.0, 0.0, 0.0]));
@@ -189,6 +223,67 @@ impl Engine {
             lift(&mut out, floor, spec, colors[0]);
         }
         out
+    }
+
+    /// Colours from the screen: the whole picture, or the screen edge around each fan.
+    fn screen(&mut self, zone: &Zone, spec: &Value, t: f64) -> Vec<Rgb> {
+        let n = zone.leds;
+        let st = self.follow.entry(zone.id.clone()).or_insert_with(|| Follow { px: vec![[0.0; 3]; n], last: t });
+        st.px.resize(n, [0.0; 3]);
+        let Some(frame) = (self.frames)() else { return st.px.clone() };
+        if !self.samples.frame.as_ref().is_some_and(|f| Arc::ptr_eq(f, &frame)) {
+            self.samples = Samples { frame: Some(frame.clone()), memo: HashMap::new() };
+        }
+        let memo = &mut self.samples.memo;
+        let mut smp = |r: [f64; 4]| {
+            let key = r.map(|v| (v * 1e4).round_ties_even() as i64);
+            *memo.entry(key).or_insert_with(|| {
+                let [x0, y0, x1, y1] = key.map(|k| k as f64 / 1e4);
+                screen::sample(&frame, x0, y0, x1, y1)
+            })
+        };
+        let spec_str = |k, d| spec.get(k).and_then(Value::as_str).unwrap_or(d);
+        let mut target: Vec<Rgb> = if spec_str("screen_area", "edges") == "full" {
+            vec![smp([0.0, 0.0, 1.0, 1.0]); n]
+        } else if zone.kind == "ring" {
+            let sign = if flag(spec, "reverse") { -1.0 } else { 1.0 };
+            let mut v = vec![];
+            for size in zone.segs() {
+                for i in 0..size {
+                    let a = (i as f64 / size as f64) * 2.0 * PI * sign;
+                    // point on the screen border in this direction, LED 0 at the top
+                    let (dx, dy) = (a.sin(), -a.cos());
+                    let k = 0.5 / dx.abs().max(dy.abs());
+                    let (cx, cy, d) = (0.5 + dx * k, 0.5 + dy * k, 0.12);
+                    v.push(smp([(cx - d).max(0.0), (cy - d).max(0.0), (cx + d).min(1.0), (cy + d).min(1.0)]));
+                }
+            }
+            v
+        } else {
+            let rev = flag(spec, "reverse");
+            (0..n)
+                .map(|i| {
+                    let x = (if rev { n - 1 - i } else { i }) as f64 / n as f64;
+                    smp([x, 0.0, x + 1.0 / n as f64, 1.0])
+                })
+                .collect()
+        };
+        let sat = num(spec, "saturation", 40.0) / 100.0;
+        if sat != 0.0 {
+            let f = 1.0 + 1.5 * sat;
+            for c in &mut target {
+                let m = (c[0] + c[1] + c[2]) / 3.0;
+                *c = c.map(|v| (m + (v - m) * f).clamp(0.0, 255.0));
+            }
+        }
+        let dt = (t - st.last).clamp(0.0, 0.5);
+        st.last = t;
+        let tau = period(spec, 1.0, 0.03); // seconds to follow a change
+        let f = if tau > 0.0 { 1.0 - (-dt / tau).exp() } else { 1.0 };
+        for (px, to) in st.px.iter_mut().zip(target) {
+            *px = mix(*px, to, f);
+        }
+        st.px.clone()
     }
 
     fn twinkle(&mut self, zone: &Zone, spec: &Value, t: f64, colors: &[Rgb]) -> Vec<Rgb> {
@@ -240,6 +335,7 @@ fn lift(out: &mut [u8], floor: f64, spec: &Value, first: Rgb) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     #[test]
     fn same_frames_as_the_python_version() {
@@ -259,6 +355,43 @@ mod tests {
             let got = Engine::default().render(&zone, &c["spec"], c["t"].as_f64().unwrap(), &temp);
             let hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
             assert_eq!(hex, c["rgb"].as_str().unwrap(), "{c}");
+        }
+    }
+
+    #[test]
+    fn same_screen_frames_as_the_python_version() {
+        let ref_: Value = serde_json::from_str(include_str!("../tests/screen.json")).unwrap();
+        let unhex = |s: &str| -> Vec<u8> {
+            (0..s.len() / 2).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap()).collect()
+        };
+        let frames: Vec<Frame> =
+            ref_["frames"].as_array().unwrap().iter().map(|f| Arc::new(unhex(f.as_str().unwrap()))).collect();
+        let cases = ref_["cases"].as_array().unwrap();
+        assert!(cases.len() > 100);
+        for c in cases {
+            let z = &c["zone"];
+            let zone = Zone {
+                id: "z".into(),
+                device: "d".into(),
+                name: "n".into(),
+                leds: z["leds"].as_u64().unwrap() as usize,
+                segments: z["segments"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect(),
+                kind: if z["kind"] == "ring" { "ring" } else { "linear" },
+            };
+            let now = Arc::new(Mutex::new(None));
+            let mut engine = Engine {
+                frames: Box::new({
+                    let now = now.clone();
+                    move || now.lock().unwrap().clone()
+                }),
+                ..Default::default()
+            };
+            for step in c["steps"].as_array().unwrap() {
+                *now.lock().unwrap() = step["frame"].as_u64().map(|i| frames[i as usize].clone());
+                let got = engine.render(&zone, &c["spec"], step["t"].as_f64().unwrap(), &|_| None);
+                let hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
+                assert_eq!(hex, step["rgb"].as_str().unwrap(), "{} {step}", c["spec"]);
+            }
         }
     }
 
