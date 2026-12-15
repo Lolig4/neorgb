@@ -10,6 +10,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <functional>
@@ -42,6 +43,19 @@ static QString takeString(char *p)
     QString s = QString::fromUtf8(p);
     neorgb_free(p);
     return s;
+}
+
+// The first visible button with this text.
+static QQuickItem *button(QQuickItem *item, const QString &text)
+{
+    if (!item->isVisible())
+        return nullptr;
+    if (item->metaObject()->indexOfSignal("clicked()") >= 0 && item->property("text").toString() == text)
+        return item;
+    for (QQuickItem *c : item->childItems())
+        if (QQuickItem *b = button(c, text))
+            return b;
+    return nullptr;
 }
 
 // outside extern "C": the generated resource function has C++ linkage
@@ -132,6 +146,17 @@ extern "C" int neorgb_run(int argc, char **argv)
         QTimer::singleShot(1500, [&backend, spec, params] {
             backend.call(spec.section(' ', 0, 0), QJsonDocument::fromJson(params.toUtf8()).object().toVariantMap());
         });
+    }
+    if (qEnvironmentVariableIsSet("NEORGB_PRESS")) {   // dev helper: NEORGB_PRESS='Kurve,Neue Kurve' presses these buttons
+        int at = 1500;
+        for (const QString &text : qEnvironmentVariable("NEORGB_PRESS").split(',')) {
+            QTimer::singleShot(at, [win, text] {
+                QQuickItem *b = button(win->contentItem(), text);
+                if (!b || !QMetaObject::invokeMethod(b, "clicked"))
+                    fprintf(stderr, "no button '%s'\n", qPrintable(text));
+            });
+            at += 1500;
+        }
     }
     int page = 0;
     std::function<void()> nextPage = [&] {
