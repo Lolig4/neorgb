@@ -256,5 +256,6 @@
  "Lüftersteuerung konnte nicht geändert werden": "Could not change the fan control",
  "Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter.": "Without it, lighting stays off. The fans keep running.",
  "Kein Desktop-Portal erreichbar": "No desktop portal reachable",
- "PipeWire nicht erreichbar": "PipeWire not reachable"
+ "PipeWire nicht erreichbar": "PipeWire not reachable",
+ "Wärmster Punkt": "Hottest point"
 }

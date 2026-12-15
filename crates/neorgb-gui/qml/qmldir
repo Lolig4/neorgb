@@ -11,6 +11,7 @@ Sparkline 1.0 Sparkline.qml
 ChipFrame 1.0 ChipFrame.qml
 CpuChip 1.0 CpuChip.qml
 GpuChip 1.0 GpuChip.qml
+HeatStats 1.0 HeatStats.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
 LedPreview 1.0 LedPreview.qml

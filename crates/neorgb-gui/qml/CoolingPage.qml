@@ -72,8 +72,8 @@ Flickable {
                     return { id: s.id, core: s.core, name: s.core === "C" ? s.label.replace(/^CPU (Core )?/, "") : s.core + (i + 1) }
                 })
             }
-            readonly property var temps: cores.map(function (c) { return { name: c.name, t: win.sensor(c.id) } }).filter(function (c) { return c.t !== null })
-            readonly property var hottest: temps.reduce(function (a, b) { return a === null || b.t > a.t ? b : a }, null)
+            readonly property var cpuTemps: cores.map(function (c) { return { name: c.name, t: win.sensor(c.id) } })
+            readonly property var gpuTemps: [{ name: "GPU", t: gpuCore }, { name: qsTr("Hotspot"), t: gpuHotspot }, { name: "VRAM", t: gpuMemory }]
             // the first sensor there is: NVIDIA through the service, AMD through hwmon
             function gpu(ids, label) {
                 var l = st.sensors || []
@@ -89,60 +89,50 @@ Flickable {
             visible: chips > 0
             title: qsTr("Wärmebild")
             subtitle: hasGpu ? qsTr("CPU-Kerne und Grafikkarte") : qsTr("Temperatur jedes Kerns")
-            Flow {
-                id: map
+            Column {
                 width: parent.width
-                spacing: 32
-                readonly property real chipW: Math.min(420, Math.max(300, (width - 220 - spacing * heat.chips) / Math.max(1, heat.chips)))
-                CpuChip {
-                    id: chip
-                    visible: heat.cores.length > 0
-                    width: map.chipW; height: width
-                    cores: heat.cores
-                    value: win.sensor
-                    total: win.sensor("cpu")
-                }
-                GpuChip {
-                    visible: heat.hasGpu
-                    width: map.chipW; height: width
-                    core: heat.gpuCore; hotspot: heat.gpuHotspot; memory: heat.gpuMemory
-                }
-                Column {
-                    id: legend
-                    width: 220; spacing: 18
-                    topPadding: y > 0 ? 0 : Math.max(0, (map.chipW - 230) / 2)    // centred beside the chips, not below them
+                spacing: 20
+                Flow {
+                    id: map
+                    width: parent.width
+                    spacing: 32
+                    readonly property real chipW: Math.min(420, Math.max(300, (width - spacing * (heat.chips - 1)) / Math.max(1, heat.chips)))
                     Column {
                         visible: heat.cores.length > 0
-                        spacing: 4
-                        SectionLabel { text: qsTr("Wärmster Kern") }
-                        Text { text: heat.hottest ? heat.hottest.name + "  ·  " + Theme.fmt(heat.hottest.t) + " °C" : "–"
-                            color: Theme.heatColor(heat.hottest ? heat.hottest.t : null); font.pixelSize: 20; font.weight: Font.DemiBold }
+                        spacing: 14
+                        CpuChip {
+                            width: map.chipW; height: width
+                            cores: heat.cores
+                            value: win.sensor
+                            total: win.sensor("cpu")
+                        }
+                        HeatStats { width: map.chipW; temps: heat.cpuTemps; hottestLabel: qsTr("Wärmster Kern") }
                     }
                     Column {
-                        visible: heat.cores.length > 0
-                        spacing: 4
-                        SectionLabel { text: qsTr("Durchschnitt") }
-                        Text { text: heat.temps.length ? Theme.fmt(heat.temps.reduce(function (a, b) { return a + b.t }, 0) / heat.temps.length) + " °C" : "–"
-                            color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
-                    }
-                    Column {
-                        width: parent.width; spacing: 6
-                        Rectangle {
-                            width: parent.width; height: 12; radius: 6
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: Theme.heatColor(Theme.heatLo) }
-                                GradientStop { position: 0.5; color: Theme.heatColor((Theme.heatLo + Theme.heatHi) / 2) }
-                                GradientStop { position: 1; color: Theme.heatColor(Theme.heatHi) }
-                            }
+                        visible: heat.hasGpu
+                        spacing: 14
+                        GpuChip {
+                            width: map.chipW; height: width
+                            core: heat.gpuCore; hotspot: heat.gpuHotspot; memory: heat.gpuMemory
                         }
-                        Item {
-                            width: parent.width; height: 16
-                            Text { text: Theme.heatLo + " °C"; color: Theme.muted; font.pixelSize: 12 }
-                            Text { anchors.right: parent.right; text: Theme.heatHi + " °C"; color: Theme.muted; font.pixelSize: 12 }
+                        HeatStats { width: map.chipW; temps: heat.gpuTemps; hottestLabel: qsTr("Wärmster Punkt") }
+                    }
+                }
+                Row {
+                    spacing: 12
+                    Text { text: Theme.heatLo + " °C"; color: Theme.muted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                    Rectangle {
+                        width: 220; height: 12; radius: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Theme.heatColor(Theme.heatLo) }
+                            GradientStop { position: 0.5; color: Theme.heatColor((Theme.heatLo + Theme.heatHi) / 2) }
+                            GradientStop { position: 1; color: Theme.heatColor(Theme.heatHi) }
                         }
                     }
-                    Text { visible: heat.cores.some(function (c) { return c.core === "E" }); width: parent.width; wrapMode: Text.WordWrap
+                    Text { text: Theme.heatHi + " °C"; color: Theme.muted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                    Text { visible: heat.cores.some(function (c) { return c.core === "E" }); leftPadding: 12; anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("P: Leistungskerne, E: Effizienzkerne"); color: Theme.faint; font.pixelSize: 12 }
                 }
             }
