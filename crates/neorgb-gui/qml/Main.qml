@@ -104,7 +104,7 @@ ApplicationWindow {
                         text: backend.serviceMode === "restarting" ? qsTr("Der NeoRGB-Dienst startet …")
                             : backend.serviceMode === "off" ? qsTr("NeoRGB ist bis zum nächsten Neustart aus")
                             : qsTr("Der NeoRGB-Dienst läuft nicht") }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Ohne ihn steuert die AIO wieder ihre gespeicherte Hardware-Kurve."); color: Theme.muted; font.pixelSize: 14 }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter."); color: Theme.muted; font.pixelSize: 14 }
                     NButton { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Dienst starten"); primary: true
                         visible: backend.serviceMode !== "restarting"; onClicked: backend.startDaemon() }
                 }

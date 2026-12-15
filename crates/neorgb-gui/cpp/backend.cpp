@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,6 +12,7 @@
 #include <stdio.h>
 
 static const char *UNIT = "neorgbd.service";
+static const char *FAN_UNIT = "neorgb-cooling.service";
 
 static QString take(char *p)
 {
@@ -314,6 +316,66 @@ void Backend::stopDaemon()
         systemctl("stop", t("Ausschalten fehlgeschlagen"));
     else if (m_connected)
         send("quit");
+}
+
+// ----------------------------------------------------------- autostart
+// The root helper of the fan service; empty if it is not installed.
+QString Backend::fanHelper()
+{
+    for (const char *dir : {"/usr/libexec/neorgb", "/usr/lib/neorgb"}) {
+        QString p = QString(dir) + "/neorgb-cooling-setup";
+        if (QFileInfo(p).isExecutable())
+            return p;
+    }
+    return {};
+}
+
+void Backend::refreshAutostart()
+{
+    auto ask = [this](const QStringList &args, bool *value) {
+        auto *p = new QProcess(this);
+        connect(p, &QProcess::finished, this, [=](int code) {
+            *value = code == 0;
+            emit autostartChanged();   // also if it did not change: puts a refused switch back
+            p->deleteLater();
+        });
+        connect(p, &QProcess::errorOccurred, p, &QObject::deleteLater);
+        p->start("systemctl", args);
+    };
+    ask({"--user", "is-enabled", "--quiet", UNIT}, &m_autostart);
+    ask({"is-enabled", "--quiet", FAN_UNIT}, &m_fanService);
+}
+
+void Backend::change(const QString &program, const QStringList &args, const QString &fail)
+{
+    auto *p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [=](int code) {
+        if (code == 126)
+            ;   // pkexec: the password prompt was cancelled
+        else if (code != 0)
+            emit toast(fail + ": " + QString::fromUtf8(p->readAllStandardError()).trimmed().split('\n').last());
+        refreshAutostart();
+        p->deleteLater();
+    });
+    connect(p, &QProcess::errorOccurred, this, [=](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return;
+        emit toast(fail + ": " + p->errorString());
+        refreshAutostart();
+        p->deleteLater();
+    });
+    p->start(program, args);
+}
+
+// Only for the next login; a running service keeps running.
+void Backend::setAutostart(bool on)
+{
+    change("systemctl", {"--user", on ? "enable" : "disable", UNIT}, t("Autostart konnte nicht geändert werden"));
+}
+
+void Backend::setFanService(bool on)
+{
+    change("pkexec", {fanHelper(), on ? "enable" : "disable"}, t("Lüftersteuerung konnte nicht geändert werden"));
 }
 
 // ----------------------------------------------------------------- tray

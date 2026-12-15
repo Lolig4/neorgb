@@ -6,3 +6,4 @@
 	path = vendor/openrgb
 	url = https://github.com/Lolig4/OpenRGB.git
 	shallow = true
+	branch = neorgb

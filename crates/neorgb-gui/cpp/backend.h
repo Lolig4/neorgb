@@ -91,6 +91,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool languageChosen READ languageChosen NOTIFY languageChanged)
     Q_PROPERTY(QVariant languages READ languages CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(bool autostart READ autostart NOTIFY autostartChanged)
+    Q_PROPERTY(bool fanService READ fanService NOTIFY autostartChanged)
+    Q_PROPERTY(bool fanServiceInstalled READ fanServiceInstalled CONSTANT)
 public:
     explicit Backend(QObject *parent = nullptr);
     ~Backend() override;
@@ -104,6 +107,9 @@ public:
     bool languageChosen() const;
     QVariant languages() const;
     QString version() const;
+    bool autostart() const { return m_autostart; }
+    bool fanService() const { return m_fanService; }
+    bool fanServiceInstalled() const { return !fanHelper().isEmpty(); }
     NeoCore *core() const { return m_core; }
     QString t(const QString &text) const;
     void restartOutdatedService();
@@ -115,6 +121,9 @@ public:
     Q_INVOKABLE void startDaemon();
     Q_INVOKABLE void restartDaemon();
     Q_INVOKABLE void stopDaemon();
+    Q_INVOKABLE void refreshAutostart();
+    Q_INVOKABLE void setAutostart(bool on);
+    Q_INVOKABLE void setFanService(bool on);
 
 signals:
     void stateChanged();
@@ -123,6 +132,7 @@ signals:
     void connectedChanged();
     void serviceModeChanged();
     void languageChanged();
+    void autostartChanged();
     void toast(const QString &msg);
 
 private:
@@ -138,6 +148,8 @@ private:
     void handleEvent(int kind, const QString &a, const QString &b);
     void systemctl(const QString &verb, const QString &fail);
     static bool unitActive();
+    static QString fanHelper();
+    void change(const QString &program, const QStringList &args, const QString &fail);
     friend void onEvent(void *, int, const char *, const char *);
 
     NeoCore *m_core;
@@ -148,6 +160,7 @@ private:
     QTimer *m_tState, *m_tFrame, *m_tHist, *m_tRetry;
     QVariant m_state = QVariantMap(), m_frame = QVariantMap();
     QVariantMap m_history;
+    bool m_autostart = false, m_fanService = false;
     bool m_connected = false, m_preview = false, m_quitThenStart = false;
     QString m_mode;   // "", "restarting" or "off" (switched off until next login/boot)
 };

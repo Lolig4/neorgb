@@ -5,13 +5,18 @@
 //!   token     once it runs: replace the factory password, create the access token
 //!   restore   after it ended, however that happened: fans back to the BIOS
 //!
+//! and by the app through pkexec:
+//!
+//!   enable    start the service now and on every boot, and let the calling user use it
+//!   disable   the opposite
+//!
 //! coolercontrold takes the mode a fan has at its start for the one to restore later.
 //! After a crash that would be "manual", and the BIOS would never get the fan back.
 
 use cooling_client::{Client, NEORGB_TOKEN_FILE, NEORGB_URL};
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, chown};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{fs, io};
@@ -27,7 +32,9 @@ fn main() -> std::process::ExitCode {
     let done = match std::env::args().nth(1).as_deref() {
         Some("prepare") | Some("restore") => fan_modes(Path::new(HWMON), Path::new(MODES_FILE)),
         Some("token") => token(Path::new(NEORGB_TOKEN_FILE)),
-        _ => Err("usage: neorgb-cooling-setup prepare|token|restore".into()),
+        Some("enable") => enable(Path::new(NEORGB_TOKEN_FILE)),
+        Some("disable") => systemctl("disable"),
+        _ => Err("usage: neorgb-cooling-setup prepare|token|restore|enable|disable".into()),
     };
     match done {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -82,6 +89,25 @@ fn fan_modes(hwmon: &Path, file: &Path) -> Result {
     Ok(fs::write(file, serde_json::to_string_pretty(&known)?)?)
 }
 
+fn systemctl(verb: &str) -> Result {
+    let done = std::process::Command::new("systemctl").args([verb, "--now", "neorgb-cooling.service"]).status()?;
+    if done.success() {
+        Ok(())
+    } else {
+        Err(format!("systemctl {verb} failed, see: journalctl -u neorgb-cooling").into())
+    }
+}
+
+/// Joining group neorgb would only work after the next login, so the user who switched
+/// the service on gets the token as its owner.
+fn enable(file: &Path) -> Result {
+    systemctl("enable")?; // returns once `token` has run
+    if let Some(uid) = std::env::var("PKEXEC_UID").ok().and_then(|u| u.parse().ok()) {
+        chown(file, Some(uid), None)?;
+    }
+    Ok(())
+}
+
 fn random_password() -> io::Result<String> {
     let mut b = [0u8; 24];
     fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
@@ -116,11 +142,12 @@ fn token(file: &Path) -> Result {
     let created = Client::new(&url).login(&password)?.create_token("NeoRGB", true, None)?;
 
     let gid = group_id(GROUP).ok_or("group neorgb does not exist")?;
+    let owner = fs::metadata(file).ok().map(|m| m.uid());
     let tmp = file.with_extension("tmp");
     let _ = fs::remove_file(&tmp);
     let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
     io::Write::write_all(&mut f, created.token.as_bytes())?;
-    chown(&tmp, None, Some(gid))?;
+    chown(&tmp, owner, Some(gid))?;
     fs::set_permissions(&tmp, fs::Permissions::from_mode(0o640))?;
     Ok(fs::rename(tmp, file)?)
 }

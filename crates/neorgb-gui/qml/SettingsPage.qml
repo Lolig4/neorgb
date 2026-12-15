@@ -7,10 +7,11 @@ Flickable {
     id: page
     property var win
     readonly property var st: win.st
-    readonly property var orgb: ((st.config || {}).openrgb) || ({})
     contentHeight: col.implicitHeight + 56
     clip: true
     WheelScroll { flick: page }
+    onVisibleChanged: if (visible) backend.refreshAutostart()     // may have been changed elsewhere
+    Component.onCompleted: backend.refreshAutostart()
 
     ColumnLayout {
         id: col
@@ -32,18 +33,6 @@ Flickable {
 
         Card {
             Layout.fillWidth: true
-            title: qsTr("Andere RGB-Geräte über OpenRGB")
-            subtitle: qsTr("Mainboard (Aura), RAM, Tastatur und Maus laufen über einen OpenRGB-Server. Die Corsair-Hubs bleiben bei NeoRGB.")
-            Column {
-                width: parent.width; spacing: 10
-                NSwitch { text: qsTr("OpenRGB-Geräte einbinden"); checked: !!page.orgb.enabled; onToggled: backend.call("set_openrgb", { enabled: checked }) }
-                NSwitch { text: qsTr("OpenRGB-Server selbst starten (ohne Corsair-Hubs)"); checked: page.orgb.spawn !== false; onToggled: backend.call("set_openrgb", { spawn: checked }) }
-                Text { text: qsTr("Änderungen hier greifen nach einem Neustart des Dienstes."); color: Theme.faint; font.pixelSize: 12 }
-            }
-        }
-
-        Card {
-            Layout.fillWidth: true
             title: qsTr("Beleuchtung")
             GridLayout {
                 width: parent.width; columns: 2; columnSpacing: 24
@@ -56,18 +45,23 @@ Flickable {
         Card {
             Layout.fillWidth: true
             title: qsTr("Dienst")
-            subtitle: qsTr("neorgbd läuft im Hintergrund und regelt auch ohne dieses Fenster.")
+            subtitle: qsTr("Beleuchtung und Lüfter laufen im Hintergrund weiter, auch ohne dieses Fenster.")
             Column {
                 width: parent.width; spacing: 8
+                NSwitch { text: qsTr("Beleuchtung beim Anmelden starten"); checked: backend.autostart; onToggled: backend.setAutostart(checked) }
+                NSwitch { text: qsTr("Lüftersteuerung beim Hochfahren starten"); checked: backend.fanService; enabled: backend.fanServiceInstalled
+                    onToggled: backend.setFanService(checked) }
+                Text { text: qsTr("Die Lüftersteuerung startet und stoppt sofort mit und fragt nach dem Administrator-Passwort. Ist sie aus, regelt das BIOS die Lüfter.")
+                    color: Theme.faint; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap }
+                Item { width: 1; height: 4 }
                 Text { text: qsTr("Läuft seit %1 min").arg(Math.round((st.uptime || 0) / 60)); color: Theme.muted; font.pixelSize: 13 }
                 Row {
                     spacing: 10
                     NButton { text: qsTr("Dienst neu starten"); onClicked: backend.restartDaemon() }
                     NButton { text: qsTr("Ausschalten bis zum Neustart"); danger: true; onClicked: backend.stopDaemon() }
                 }
-                Text { text: qsTr("Neu starten lädt auch den OpenRGB-Server neu. Ausgeschaltet regelt die AIO nach ihrer gespeicherten Kurve, bis zum nächsten Login.")
+                Text { text: qsTr("Neu starten sucht auch die Geräte neu. Ausgeschaltet bleibt die Beleuchtung bis zum nächsten Anmelden aus, die Lüfter laufen weiter.")
                     color: Theme.faint; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap }
-                Text { text: qsTr("Autostart: systemctl --user enable --now neorgbd"); color: Theme.text; font.family: "monospace"; font.pixelSize: 13 }
                 Text { text: qsTr("Konfiguration: ~/.config/neorgb/config.json"); color: Theme.text; font.family: "monospace"; font.pixelSize: 13 }
             }
         }
@@ -75,7 +69,7 @@ Flickable {
         Card {
             Layout.fillWidth: true
             title: qsTr("Über")
-            Text { text: qsTr("NeoRGB %1 · GPL-3.0-or-later · Protokolle nach liquidctl, OpenLinkHub und OpenRGB").arg(backend.version); color: Theme.muted; font.pixelSize: 13 }
+            Text { text: qsTr("NeoRGB %1 · GPL-3.0-or-later · mit den Treibern von OpenRGB und der Lüftersteuerung von CoolerControl").arg(backend.version); color: Theme.muted; font.pixelSize: 13 }
         }
     }
 }
