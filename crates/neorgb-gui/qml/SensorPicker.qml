@@ -19,8 +19,7 @@ Popup {
     function toggle(id) {
         var c = chosen.slice(), i = c.indexOf(id)
         if (i < 0) c.push(id)
-        else if (c.length > 1) c.splice(i, 1)   // the last one stays
-        else return
+        else c.splice(i, 1)
         chosen = c; changed = true
     }
     // saved once, when the list closes

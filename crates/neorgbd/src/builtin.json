@@ -27,112 +27,112 @@
    "curves": {
     "quiet": {
      "name": "Leise",
-     "sensor": "liquid",
-     "average": 0,
+     "sensor": "cpu",
+     "average": 4,
      "points": [
       [
-       25,
+       40,
        20
       ],
       [
-       31,
+       55,
        25
       ],
       [
-       34,
+       65,
        35
       ],
       [
-       37,
-       50
+       75,
+       55
       ],
       [
-       40,
-       75
+       85,
+       80
       ],
       [
-       43,
+       92,
        100
       ]
      ]
     },
     "balanced": {
      "name": "Ausgewogen",
-     "sensor": "liquid",
-     "average": 0,
+     "sensor": "cpu",
+     "average": 4,
      "points": [
       [
-       25,
+       40,
        25
       ],
       [
-       30,
+       50,
        30
       ],
       [
-       33,
+       60,
        40
       ],
       [
-       36,
-       55
+       70,
+       60
       ],
       [
-       39,
-       75
+       80,
+       85
       ],
       [
-       42,
+       88,
        100
       ]
      ]
     },
     "performance": {
      "name": "Leistung",
-     "sensor": "liquid",
-     "average": 0,
+     "sensor": "cpu",
+     "average": 4,
      "points": [
       [
-       25,
+       40,
        40
       ],
       [
-       30,
+       50,
        50
       ],
       [
-       33,
+       60,
        65
       ],
       [
-       36,
-       80
+       70,
+       85
       ],
       [
-       38,
+       80,
        100
       ]
      ]
     },
     "pump_balanced": {
      "name": "Pumpe ausgewogen",
-     "sensor": "liquid",
-     "average": 0,
+     "sensor": "cpu",
+     "average": 4,
      "points": [
       [
-       25,
+       40,
        60
       ],
       [
-       33,
+       55,
        65
       ],
       [
-       37,
+       65,
        80
       ],
       [
-       40,
+       75,
        100
       ]
      ]
@@ -363,5 +363,111 @@
   "rainbow",
   "off",
   "auto"
- ]
+ ],
+ "liquid_curves": {
+  "quiet": {
+   "sensor": "liquid",
+   "points": [
+    [
+     25,
+     20
+    ],
+    [
+     31,
+     25
+    ],
+    [
+     34,
+     35
+    ],
+    [
+     37,
+     50
+    ],
+    [
+     40,
+     75
+    ],
+    [
+     43,
+     100
+    ]
+   ]
+  },
+  "balanced": {
+   "sensor": "liquid",
+   "points": [
+    [
+     25,
+     25
+    ],
+    [
+     30,
+     30
+    ],
+    [
+     33,
+     40
+    ],
+    [
+     36,
+     55
+    ],
+    [
+     39,
+     75
+    ],
+    [
+     42,
+     100
+    ]
+   ]
+  },
+  "performance": {
+   "sensor": "liquid",
+   "points": [
+    [
+     25,
+     40
+    ],
+    [
+     30,
+     50
+    ],
+    [
+     33,
+     65
+    ],
+    [
+     36,
+     80
+    ],
+    [
+     38,
+     100
+    ]
+   ]
+  },
+  "pump_balanced": {
+   "sensor": "liquid",
+   "points": [
+    [
+     25,
+     60
+    ],
+    [
+     33,
+     65
+    ],
+    [
+     37,
+     80
+    ],
+    [
+     40,
+     100
+    ]
+   ]
+  }
+ }
 }

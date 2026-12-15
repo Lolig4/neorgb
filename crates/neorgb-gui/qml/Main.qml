@@ -25,6 +25,7 @@ ApplicationWindow {
     }
     // the sensors to choose from: no second name for the same reading, unless that one is in use
     function sensorChoices(used) { var u = [].concat(used); return (st.sensor_list || []).filter(function (s) { return !s.alias || u.indexOf(s.id) >= 0 }) }
+    readonly property bool hasLiquid: (st.sensor_list || []).some(function (s) { return s.id === "liquid" })
     function sensorGroup(g) { return g === "combined" ? qsTr("Zusammengefasst") : qsTr("Einzelne Sensoren") }
     function sensorLabel(id) {
         var l = st.sensors || []
@@ -68,7 +69,7 @@ ApplicationWindow {
                 x: 22; spacing: 8
                 width: parent.width - 44
                 Repeater {
-                    model: [["liquid", qsTr("Wasser")], ["cpu", "CPU"], ["gpu", "GPU"]]
+                    model: (win.hasLiquid ? [["liquid", qsTr("Wasser")]] : []).concat([["cpu", "CPU"], ["gpu", "GPU"]])
                     Row {
                         width: parent.width
                         Text { text: modelData[1]; color: Theme.muted; font.pixelSize: 12; width: parent.width - 60 }

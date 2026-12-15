@@ -68,7 +68,13 @@ impl Config {
             }
         };
         match serde_json::from_str::<Value>(&text) {
-            Ok(v) if v.is_object() => merge(&mut c.data, v),
+            Ok(v) if v.is_object() => {
+                // a deleted curve must not come back from the defaults
+                if v["cooling"]["curves"].is_object() {
+                    c.data["cooling"]["curves"] = Value::Null;
+                }
+                merge(&mut c.data, v);
+            }
             _ => {
                 let bad = file.with_extension("broken.json");
                 let _ = std::fs::rename(&file, &bad);
@@ -118,6 +124,11 @@ mod tests {
         c.save().unwrap();
         let c = Config::load(&dir);
         assert_eq!((&c.data["lighting"]["fps"], &c.data["future"]["a"]), (&json!(25), &json!(1)));
+        assert!(c.data["cooling"]["curves"]["quiet"].is_object());
+        std::fs::write(dir.join("config.json"), r#"{"cooling":{"curves":{"cpu":{"name":"Meine"}}}}"#).unwrap();
+        let c = Config::load(&dir);
+        assert_eq!(c.data["cooling"]["curves"], json!({"cpu": {"name": "Meine"}}));
+        assert_eq!(c.data["cooling"]["settings"]["failsafe_duty"], 100.0);
         std::fs::write(dir.join("config.json"), "{kaputt").unwrap();
         assert_eq!(Config::load(&dir).data["lighting"]["fps"], 30);
         assert!(dir.join("config.broken.json").exists());

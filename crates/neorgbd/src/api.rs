@@ -171,8 +171,7 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
                         list.push(s);
                     }
                 }
-                let first = *list.first().ok_or("eine Kurve braucht mindestens einen Sensor")?;
-                curve["sensor"] = json!(first);
+                curve["sensor"] = json!(list.first().unwrap_or(&""));
                 curve["sensors"] = json!(list);
             } else if !p["curve"]["sensor"].is_null() {
                 curve["sensors"] = json!([p["curve"]["sensor"]]);
@@ -180,7 +179,8 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
         }
         "delete_curve" => {
             let id = text(p, "id")?;
-            if c["channels"].as_object().into_iter().flatten().any(|(_, ch)| ch["curve"] == id) {
+            if c["channels"].as_object().into_iter().flatten().any(|(_, ch)| ch["mode"] == "curve" && ch["curve"] == id)
+            {
                 return Err("Kurve wird noch verwendet".into());
             }
             c["curves"].as_object_mut().and_then(|m| m.shift_remove(id));
@@ -261,6 +261,14 @@ fn state(s: &Shared) -> Value {
     let view = s.view.lock().unwrap();
     let cooling = s.cooling.lock().unwrap();
     let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
+    // the fans were read up to a second ago, their settings must not be that old
+    let mut fans = cooling.fans.clone();
+    for f in &mut fans {
+        let stored = f["id"].as_str().map_or(&Value::Null, |id| &config["cooling"]["channels"][id]);
+        if stored.is_object() {
+            f["cfg"] = stored.clone();
+        }
+    }
     let errors = s.wled_errors.lock().unwrap();
     for d in devices.iter_mut().filter(|d| d["kind"] == "wled" && d["status"] == "ok") {
         if let Some(e) = d["key"].as_str().and_then(|k| errors.get(k)).filter(|e| !e.is_empty()) {
@@ -290,7 +298,7 @@ fn state(s: &Shared) -> Value {
     let effects = &BUILTIN["effects"];
     let screen = s.screen.status();
     json!({
-        "devices": devices, "fans": cooling.fans,
+        "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error},
@@ -358,14 +366,19 @@ mod tests {
             Ok::<_, String>((c["sensor"].clone(), c["sensors"].clone()))
         };
         assert_eq!(sensors(json!(["cpu", "gpu", "cpu"])).unwrap(), (json!("cpu"), json!(["cpu", "gpu"])));
-        assert!(sensors(json!([])).is_err());
+        assert_eq!(sensors(json!([])).unwrap(), (json!(""), json!([])));
         run("set_curve", json!({"id": "x", "curve": {"sensor": "gpu", "points": [[1, 2], [3, 4]]}})).unwrap();
         assert_eq!(s.cfg.lock().unwrap().data["cooling"]["curves"]["x"]["sensors"], json!(["gpu"]));
         run("set_cooling", json!({"hysteresis": 99})).unwrap();
         assert!(s.cooling_changed.load(Ordering::Relaxed));
         assert!(run("delete_curve", json!({"id": "x"})).is_err());
-        run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "curve": "cpu"})).unwrap();
+        // a fan that only once used it does not hold it
+        run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "mode": "hardware"})).unwrap();
         run("delete_curve", json!({"id": "x"})).unwrap();
+        run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "mode": "curve", "curve": "cpu"})).unwrap();
+        // the state has a new setting at once, not after the next look at the fans
+        s.cooling.lock().unwrap().fans = vec![json!({"id": "hwmon:nct6798/fan1", "cfg": {"mode": "hardware"}})];
+        assert_eq!(run("state", json!({})).unwrap()["fans"][0]["cfg"]["mode"], "curve");
         let c = s.cfg.lock().unwrap().data["cooling"].clone();
         assert_eq!(c["channels"]["hwmon:nct6798/fan1"], json!({"mode": "curve", "curve": "cpu", "fixed": 50}));
         assert_eq!((&c["settings"]["hysteresis"], &c["curves"]["x"]), (&json!(10.0), &Value::Null));

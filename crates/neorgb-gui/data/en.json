@@ -272,5 +272,7 @@
  "Wärmster": "Hottest",
  "wärmster von %1": "hottest of %1",
  "Durchschnitt von %1": "average of %1",
- "eine Kurve braucht mindestens einen Sensor": "a curve needs at least one sensor"
+ "kein Sensor": "no sensor",
+ "Ohne Sensor regelt das BIOS oder die Grafikkarte.": "Without a sensor, the BIOS or the graphics card is in control.",
+ "Kurve ohne Sensor: regelt sich selbst": "Curve without a sensor: controls itself"
 }

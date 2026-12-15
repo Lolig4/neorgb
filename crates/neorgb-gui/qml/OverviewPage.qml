@@ -27,9 +27,9 @@ Flickable {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: page.width > 1100 ? 4 : 2
+            columns: page.width > 1100 ? (win.hasLiquid ? 4 : 3) : (win.hasLiquid ? 2 : 3)
             columnSpacing: Theme.gap; rowSpacing: Theme.gap
-            Stat { Layout.fillWidth: true; label: qsTr("Wasser"); value: Theme.fmt(win.sensor("liquid")); unit: "°C"
+            Stat { visible: win.hasLiquid; Layout.fillWidth: true; label: qsTr("Wasser"); value: Theme.fmt(win.sensor("liquid")); unit: "°C"
                 tint: Theme.accent; fill: (win.sensor("liquid") - 20) / 30; sub: qsTr("AIO-Kühlmittel") }
             Stat { Layout.fillWidth: true; label: "CPU"; value: Theme.fmt(win.sensor("cpu")); unit: "°C"
                 tint: Theme.accent2; fill: (win.sensor("cpu") - 25) / 70; sub: "Tctl" }
@@ -50,7 +50,7 @@ Flickable {
                 title: qsTr("Temperaturen"); subtitle: qsTr("letzte 10 Minuten")
                 header: [
                     Row { spacing: 14
-                        Repeater { model: [[qsTr("Wasser"), Theme.accent], ["CPU", Theme.accent2], ["GPU", Theme.pink]]
+                        Repeater { model: (win.hasLiquid ? [[qsTr("Wasser"), Theme.accent]] : []).concat([["CPU", Theme.accent2], ["GPU", Theme.pink]])
                             Row { spacing: 6
                                 Rectangle { width: 10; height: 3; radius: 2; color: modelData[1]; anchors.verticalCenter: parent.verticalCenter }
                                 Text { text: modelData[0]; color: Theme.muted; font.pixelSize: 12 } } } }

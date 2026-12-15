@@ -30,19 +30,22 @@ Flickable {
     function defaultCurve(fan) {
         var c = fan.cfg.curve
         if (fan.source === "gpu") { if (c && gpuCurve(c)) return c; var g = curveIds().filter(gpuCurve); return g.length ? g[0] : "gpu" }
-        return c || (fan.pump ? "pump_balanced" : "balanced")
+        if (curves[c]) return c
+        // its usual curve was deleted: take one that is there
+        var ids = curveIds(), like = ids.filter(function (id) { return (id.indexOf("pump") === 0) === !!fan.pump })
+        return like[0] || ids[0] || ""
     }
     // all sensors a curve follows, and the one temperature that makes
-    function sensorsOf(c) { return c && c.sensors && c.sensors.length ? c.sensors : [c && c.sensor || ""] }
+    function sensorsOf(c) { return c && c.sensors ? c.sensors : c && c.sensor ? [c.sensor] : [] }
     function curveTemp(c) {
         var t = sensorsOf(c).map(win.sensor)
-        if (t.some(function (x) { return x === null || x === undefined })) return null
+        if (!t.length || t.some(function (x) { return x === null || x === undefined })) return null
         return c.mix === "max" ? Math.max.apply(null, t) : t.reduce(function (a, b) { return a + b }, 0) / t.length
     }
     readonly property var curSensors: sensorsOf(curCurve)
     readonly property var curTemp: curveTemp(curCurve)
-    readonly property var curCurve: curves[selCurve] || ({ points: [], sensor: "liquid", name: "" })
-    readonly property var range: curSensors.every(function (s) { return s === "liquid" }) ? [20, 55] : [20, 100]
+    readonly property var curCurve: curves[selCurve] || ({ points: [], sensors: [], name: "" })
+    readonly property var range: curSensors.length && curSensors.every(function (s) { return s === "liquid" }) ? [20, 55] : [20, 100]
     readonly property var selectedFan: fanById(selFan)
 
     Component.onCompleted: pickDefault()
@@ -241,6 +244,8 @@ Flickable {
                         }
                         Text { visible: !!modelData.mode_note && modelData.writable !== false && modelData.managed !== false; width: parent.width; wrapMode: Text.WordWrap
                             text: qsTr(modelData.mode_note || ""); color: Theme.warn; font.pixelSize: 11 }
+                        Text { visible: modelData.cfg.mode === "curve" && !!page.curves[modelData.cfg.curve] && !page.sensorsOf(page.curves[modelData.cfg.curve]).length; width: parent.width; wrapMode: Text.WordWrap
+                            text: qsTr("Kurve ohne Sensor: regelt sich selbst"); color: Theme.warn; font.pixelSize: 11 }
                         Loader {
                             width: parent.width
                             visible: modelData.writable !== false && modelData.managed !== false
@@ -286,7 +291,7 @@ Flickable {
             header: [
                 NButton { text: qsTr("Neue Kurve"); onClicked: {
                     var id = page.newCurveId()
-                    backend.call("set_curve", { id: id, curve: { name: qsTr("Eigene %1").arg(id.substring(6)), sensors: page.curSensors, mix: page.curCurve.mix || "average", average: 0, points: page.curCurve.points } })
+                    backend.call("set_curve", { id: id, curve: { name: qsTr("Eigene %1").arg(id.substring(6)), sensors: page.curSensors, mix: page.curCurve.mix || "average", average: 0, points: page.curCurve.points.length > 1 ? page.curCurve.points : [[40, 30], [80, 100]] } })
                     page.selCurve = id } },
                 NButton { text: qsTr("Löschen"); danger: true; enabled: page.curveIds().length > 1; onClicked: backend.call("delete_curve", { id: page.selCurve }) }
             ]
@@ -343,7 +348,7 @@ Flickable {
                         spacing: 4
                         SectionLabel { text: qsTr("Aktuell") }
                         Text {
-                            text: (page.curTemp === null ? "–" : Theme.fmt(page.curTemp) + " °C") + "  ·  " + (page.curSensors.length === 1 ? qsTr(win.sensorLabel(page.curSensors[0]))
+                            text: (page.curTemp === null ? "–" : Theme.fmt(page.curTemp) + " °C") + "  ·  " + (!page.curSensors.length ? qsTr("kein Sensor") : page.curSensors.length === 1 ? qsTr(win.sensorLabel(page.curSensors[0]))
                                   : page.curCurve.mix === "max" ? qsTr("wärmster von %1").arg(page.curSensors.length) : qsTr("Durchschnitt von %1").arg(page.curSensors.length))
                             color: Theme.warn; font.pixelSize: 15; font.weight: Font.DemiBold
                         }
@@ -355,7 +360,7 @@ Flickable {
                     Column {
                         Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
                         spacing: 6
-                        SectionLabel { text: page.curSensors.length === 1 ? qsTr("Sensor") : qsTr("Sensoren") }
+                        SectionLabel { text: page.curSensors.length <= 1 ? qsTr("Sensor") : qsTr("Sensoren") }
                         Flow {
                             id: tags
                             // many sensors: the first few and how many more
@@ -364,12 +369,14 @@ Flickable {
                             width: parent.width; spacing: 8
                             Repeater {
                                 model: page.curSensors.slice(0, tags.shown)
-                                SensorTag { text: qsTr(win.sensorLabel(modelData)); temp: win.sensor(modelData); removable: page.curSensors.length > 1
+                                SensorTag { text: qsTr(win.sensorLabel(modelData)); temp: win.sensor(modelData); removable: true
                                     onRemoved: page.saveCurve({ sensors: page.curSensors.filter(function (s) { return s !== modelData }) }) }
                             }
                             Chip { visible: page.curSensors.length > tags.shown; height: 32; radius: 9; text: qsTr("+%1 weitere").arg(page.curSensors.length - tags.shown)
                                 onClicked: sensorPicker.choose(page.selCurve) }
-                            Chip { height: 32; radius: 9; text: qsTr("Sensoren ändern"); onClicked: sensorPicker.choose(page.selCurve) }
+                            Text { visible: !page.curSensors.length; height: 32; verticalAlignment: Text.AlignVCenter; color: Theme.warn; font.pixelSize: 13
+                                text: qsTr("Ohne Sensor regelt das BIOS oder die Grafikkarte.") }
+                            Chip { height: 32; radius: 9; text: page.curSensors.length ? qsTr("Sensoren ändern") : qsTr("Sensoren wählen"); onClicked: sensorPicker.choose(page.selCurve) }
                         }
                     }
                     Column {
