@@ -9,6 +9,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <functional>
@@ -155,6 +156,11 @@ extern "C" int neorgb_run(int argc, char **argv)
             qml << p;
     if (english != "Cooling")
         qml << "Sprachwechsel greift nicht: '" + english + "'";
+    // settings must reach the service the way the pages send them
+    QQmlExpression sent(engine.rootContext(), nullptr, "backend.paramsText({ fan: 'a', curve: { points: [[1, 2]] } })");
+    QString params = sent.evaluate().toString();
+    if (params != R"({"curve":{"points":[[1,2]]},"fan":"a"})")
+        qml << "Parameter kommen nicht an: '" + params + "'";
     for (const QString &p : qml)
         printf("QML: %s\n", p.toUtf8().constData());
     if (!qml.isEmpty()) {

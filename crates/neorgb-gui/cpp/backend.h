@@ -115,6 +115,7 @@ public:
     void restartOutdatedService();
 
     Q_INVOKABLE void call(const QString &method, const QVariant &params);
+    Q_INVOKABLE QString paramsText(const QVariant &params) const;   // what call() sends, for the smoke test
     Q_INVOKABLE void setPreview(bool on);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void setLanguage(const QString &lang);

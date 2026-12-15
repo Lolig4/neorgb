@@ -1,5 +1,6 @@
 #include "backend.h"
 
+#include <QJSValue>
 #include <QApplication>
 #include <QClipboard>
 #include <QFileInfo>
@@ -29,7 +30,8 @@ static QVariant fromJson(const char *json)
 
 static QByteArray toJson(const QVariant &v)
 {
-    QJsonValue j = QJsonValue::fromVariant(v);
+    // an object written in QML arrives wrapped in a QJSValue, which QJsonValue turns into nothing
+    QJsonValue j = QJsonValue::fromVariant(v.userType() == qMetaTypeId<QJSValue>() ? v.value<QJSValue>().toVariant() : v);
     return j.isObject() ? QJsonDocument(j.toObject()).toJson(QJsonDocument::Compact) : QByteArray("{}");
 }
 
@@ -196,6 +198,11 @@ void Backend::pollHistory()
 void Backend::call(const QString &method, const QVariant &params)
 {
     send(method.toUtf8().constData(), params, "mutate");
+}
+
+QString Backend::paramsText(const QVariant &params) const
+{
+    return QString::fromUtf8(toJson(params));
 }
 
 void Backend::setPreview(bool on)
