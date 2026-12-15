@@ -63,7 +63,8 @@ class Store(QObject):
     QML binds to ``store.devices``, ``store.fans`` and so on.  Each key only
     notifies when its content really changed, so the once-a-second poll no
     longer rebuilds every card, closes open dropdowns or resets sliders.
-    Fan readings that change every second live apart in ``fan_live``.
+    Fan readings that change every second live apart in ``fan_live``, and
+    ``sensor_list`` is ``sensors`` without the values.
     """
 
     devicesChanged = Signal()
@@ -71,6 +72,7 @@ class Store(QObject):
     fan_liveChanged = Signal()
     zonesChanged = Signal()
     sensorsChanged = Signal()
+    sensor_listChanged = Signal()
     configChanged = Signal()
     effectsChanged = Signal()
     effect_orderChanged = Signal()
@@ -83,6 +85,7 @@ class Store(QObject):
     fan_live = _key_prop("fan_live", fan_liveChanged)
     zones = _key_prop("zones", zonesChanged)
     sensors = _key_prop("sensors", sensorsChanged)
+    sensor_list = _key_prop("sensor_list", sensor_listChanged)
     config = _key_prop("config", configChanged)
     effects = _key_prop("effects", effectsChanged)
     effect_order = _key_prop("effect_order", effect_orderChanged)
@@ -90,7 +93,7 @@ class Store(QObject):
     hw_effects = _key_prop("hw_effects", hw_effectsChanged)
     uptime = _key_prop("uptime", uptimeChanged)
 
-    KEYS = ("devices", "fans", "fan_live", "zones", "sensors", "config", "effects",
+    KEYS = ("devices", "fans", "fan_live", "zones", "sensors", "sensor_list", "config", "effects",
             "effect_order", "presets", "hw_effects", "uptime")
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -103,6 +106,7 @@ class Store(QObject):
         fans = state.get("fans") or []
         state["fan_live"] = {f["id"]: {k: f.get(k) for k in LIVE_FAN_FIELDS} for f in fans}
         state["fans"] = [{k: v for k, v in f.items() if k not in LIVE_FAN_FIELDS} for f in fans]
+        state["sensor_list"] = [{k: v for k, v in s.items() if k != "value"} for s in state.get("sensors") or []]
         changed = False
         for key in self.KEYS:
             val = state.get(key)

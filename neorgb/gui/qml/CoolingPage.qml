@@ -177,11 +177,14 @@ Flickable {
                         spacing: 6
                         SectionLabel { text: qsTr("Sensor") }
                         NCombo {
-                            width: 230
-                            model: (st.sensors || []).map(function (s) { return { id: s.id, name: qsTr(s.label) + (s.value !== null ? "  (" + Theme.fmt(s.value) + " °C)" : "") } })
+                            width: 300
+                            // without the values: a new model every second would reset the open list
+                            readonly property var list: st.sensor_list || []
+                            model: list.map(function (s) { return { name: qsTr(s.label) } })
                             textRole: "name"
-                            currentIndex: (st.sensors || []).map(function (s) { return s.id }).indexOf(page.curCurve.sensor)
-                            onActivated: function (i) { page.saveCurve({ sensor: st.sensors[i].id }) }
+                            detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
+                            currentIndex: list.map(function (s) { return s.id }).indexOf(page.curCurve.sensor)
+                            onActivated: function (i) { page.saveCurve({ sensor: list[i].id }) }
                         }
                     }
                     Column {

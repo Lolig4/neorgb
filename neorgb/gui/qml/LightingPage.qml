@@ -273,9 +273,11 @@ Flickable {
                         MouseArea { anchors.fill: parent; onClicked: { picker.field = "background"; picker.openWith(parent.color) } } }
                     Text { visible: page.has("sensor"); text: qsTr("Sensor"); color: Theme.muted; font.pixelSize: 13 }
                     NCombo { visible: page.has("sensor"); Layout.preferredWidth: 260
-                        model: (st.sensors || []).map(function (s) { return { name: qsTr(s.label) } }); textRole: "name"
-                        currentIndex: (st.sensors || []).map(function (s) { return s.id }).indexOf(page.spec.sensor || "cpu")
-                        onActivated: function (i) { page.apply({ sensor: st.sensors[i].id }) } }
+                        readonly property var list: st.sensor_list || []
+                        model: list.map(function (s) { return { name: qsTr(s.label) } }); textRole: "name"
+                        detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
+                        currentIndex: list.map(function (s) { return s.id }).indexOf(page.spec.sensor || "cpu")
+                        onActivated: function (i) { page.apply({ sensor: list[i].id }) } }
                     Text { visible: page.has("temp_low"); text: qsTr("Kalt bis"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("temp_low"); Layout.fillWidth: true; from: 15; to: 80; suffix: " °C"; value: page.spec.temp_low || 30
                         onPressedChanged: if (!pressed) page.apply({ temp_low: Math.round(value) }) }

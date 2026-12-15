@@ -4,6 +4,7 @@ import "."
 
 ComboBox {
     id: cb
+    property var detail: null        // function(index) -> text on the right of an entry, may change while open
     implicitHeight: 34
     implicitWidth: 200
     font.pixelSize: 13
@@ -22,9 +23,16 @@ ComboBox {
     delegate: ItemDelegate {
         width: cb.width - 8; implicitHeight: 34
         highlighted: cb.highlightedIndex === index
-        contentItem: Text {
-            text: cb.textAt(index)
-            color: Theme.text; font: cb.font; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+        contentItem: Item {
+            Text {
+                anchors { left: parent.left; right: det.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                text: cb.textAt(index); color: Theme.text; font: cb.font; elide: Text.ElideRight
+            }
+            Text {
+                id: det
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                text: cb.detail ? cb.detail(index) : ""; color: Theme.muted; font: cb.font
+            }
         }
         background: Rectangle { color: highlighted ? Theme.cardHi : Theme.card }
     }
@@ -32,7 +40,12 @@ ComboBox {
         y: cb.height + 4; width: cb.width
         implicitHeight: Math.min(contentItem.implicitHeight + 8, 360)
         padding: 4
-        contentItem: ListView { clip: true; implicitHeight: contentHeight; model: cb.popup.visible ? cb.delegateModel : null; currentIndex: cb.highlightedIndex }
+        contentItem: ListView {
+            id: lv
+            clip: true; implicitHeight: contentHeight; model: cb.popup.visible ? cb.delegateModel : null; currentIndex: cb.highlightedIndex
+            WheelScroll { flick: lv; step: 136 }
+            ScrollBar.vertical: ScrollBar {}
+        }
         background: Rectangle { radius: 10; color: Theme.card; border.color: Theme.line }
     }
 }
