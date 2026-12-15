@@ -61,6 +61,70 @@ Flickable {
             Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Ziehe Punkte, Doppelklick fügt hinzu, Rechtsklick entfernt."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
+        // ------------------------------------------------------- temperature map
+        Card {
+            id: heat
+            Layout.fillWidth: true
+            readonly property var cores: {
+                var n = { P: 0, E: 0, C: 0 }
+                return (st.sensor_list || []).filter(function (s) { return !!s.core }).map(function (s) {
+                    var i = n[s.core]++
+                    return { id: s.id, core: s.core, name: s.core === "C" ? s.label.replace(/^CPU (Core )?/, "") : s.core + (i + 1) }
+                })
+            }
+            readonly property var temps: cores.map(function (c) { return { name: c.name, t: win.sensor(c.id) } }).filter(function (c) { return c.t !== null })
+            readonly property var hottest: temps.reduce(function (a, b) { return a === null || b.t > a.t ? b : a }, null)
+            visible: cores.length > 0
+            title: qsTr("CPU-Wärmebild")
+            subtitle: qsTr("Temperatur jedes Kerns")
+            Row {
+                width: parent.width
+                spacing: 32
+                CpuChip {
+                    id: chip
+                    width: Math.min(420, parent.width - 252); height: width
+                    cores: heat.cores
+                    value: win.sensor
+                    total: win.sensor("cpu")
+                }
+                Column {
+                    width: 220; spacing: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    Column {
+                        spacing: 4
+                        SectionLabel { text: qsTr("Wärmster Kern") }
+                        Text { text: heat.hottest ? heat.hottest.name + "  ·  " + Theme.fmt(heat.hottest.t) + " °C" : "–"
+                            color: Theme.heatColor(heat.hottest ? heat.hottest.t : null); font.pixelSize: 20; font.weight: Font.DemiBold }
+                    }
+                    Column {
+                        spacing: 4
+                        SectionLabel { text: qsTr("Durchschnitt") }
+                        Text { text: heat.temps.length ? Theme.fmt(heat.temps.reduce(function (a, b) { return a + b.t }, 0) / heat.temps.length) + " °C" : "–"
+                            color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
+                    }
+                    Column {
+                        width: parent.width; spacing: 6
+                        Rectangle {
+                            width: parent.width; height: 12; radius: 6
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Theme.heatColor(Theme.heatLo) }
+                                GradientStop { position: 0.5; color: Theme.heatColor((Theme.heatLo + Theme.heatHi) / 2) }
+                                GradientStop { position: 1; color: Theme.heatColor(Theme.heatHi) }
+                            }
+                        }
+                        Item {
+                            width: parent.width; height: 16
+                            Text { text: Theme.heatLo + " °C"; color: Theme.muted; font.pixelSize: 12 }
+                            Text { anchors.right: parent.right; text: Theme.heatHi + " °C"; color: Theme.muted; font.pixelSize: 12 }
+                        }
+                    }
+                    Text { visible: heat.cores.some(function (c) { return c.core === "E" }); width: parent.width; wrapMode: Text.WordWrap
+                        text: qsTr("P: Leistungskerne, E: Effizienzkerne"); color: Theme.faint; font.pixelSize: 12 }
+                }
+            }
+        }
+
         // ---------------------------------------------------- channel cards
         Flow {
             Layout.fillWidth: true

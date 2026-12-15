@@ -231,6 +231,17 @@ class SensorListTest(unittest.TestCase):
                                ("Package id 0", "combined"), ("Core 4", "single"), ("Core 12", "single")])
 
 
+class CoreKindTest(unittest.TestCase):
+    def test_core_kinds(self):
+        from neorgb.sensors import _core_kind
+        self.assertEqual(_core_kind("coretemp", "Core 4", {"24", "25"}), "P")
+        self.assertEqual(_core_kind("coretemp", "Core 24", {"24", "25"}), "E")
+        self.assertEqual(_core_kind("coretemp", "Core 4", set()), "C")
+        self.assertEqual(_core_kind("coretemp", "Package id 0", {"24"}), "")
+        self.assertEqual(_core_kind("k10temp", "Tccd1", set()), "C")
+        self.assertEqual(_core_kind("nvme", "Composite", set()), "")
+
+
 class EffectsTest(unittest.TestCase):
     def test_all_effects_render_right_length(self):
         e = EffectEngine()

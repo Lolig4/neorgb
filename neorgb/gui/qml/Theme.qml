@@ -25,6 +25,14 @@ QtObject {
         if (f < 0.5) return Qt.rgba(0.13 + f * 1.4, 0.83, 0.93 - f * 1.2, 1)
         return Qt.rgba(0.97, 0.83 - (f - 0.5) * 1.3, 0.33 - (f - 0.5) * 0.4, 1)
     }
+    readonly property int heatLo: 35
+    readonly property int heatHi: 95
+    // green -> yellow -> red
+    function heatColor(t) {
+        if (t === undefined || t === null) return faint
+        var f = Math.max(0, Math.min(1, (t - heatLo) / (heatHi - heatLo)))
+        return Qt.hsva((1 - f) * 0.37, 0.78, 0.88, 1)
+    }
     function fmt(v, digits) {
         if (v === undefined || v === null) return "–"
         return Number(v).toFixed(digits === undefined ? 1 : digits)

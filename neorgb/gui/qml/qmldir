@@ -8,6 +8,7 @@ NCombo 1.0 NCombo.qml
 NButton 1.0 NButton.qml
 Chip 1.0 Chip.qml
 Sparkline 1.0 Sparkline.qml
+CpuChip 1.0 CpuChip.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
 LedPreview 1.0 LedPreview.qml

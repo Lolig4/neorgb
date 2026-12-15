@@ -34,6 +34,7 @@ class Sensor:
     value: float | None = None
     ts: float = 0.0
     chip: str = ""               # hwmon dir; one reader thread per chip
+    core: str = ""               # CPU core sensors: "P", "E" or "C" (all cores alike / chiplet)
 
 
 def _read(p: Path) -> str:
@@ -41,6 +42,23 @@ def _read(p: Path) -> str:
         return p.read_text().strip()
     except OSError:
         return ""
+
+
+def _efficiency_cores() -> set[str]:
+    """Core ids of the E cores of an Intel hybrid CPU, empty on all others."""
+    out = set()
+    for part in _read(Path("/sys/devices/cpu_atom/cpus")).split(","):
+        lo, _, hi = part.partition("-")
+        if lo.isdigit():
+            for cpu in range(int(lo), int(hi or lo) + 1):
+                out.add(_read(Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/core_id")))
+    return out
+
+
+def _core_kind(chip: str, label: str, ecores: set[str]) -> str:
+    if chip == "coretemp" and label.startswith("Core "):
+        return "C" if not ecores else "E" if label[5:] in ecores else "P"
+    return "C" if chip == "k10temp" and label.startswith("Tccd") else ""
 
 
 def _pci_of(hw: Path) -> str:
@@ -64,6 +82,7 @@ class Sensors:
         found: dict[str, Sensor] = {}
         if HWMON.exists():
             dgpu = None
+            ecores = _efficiency_cores()
             for hw in sorted(HWMON.iterdir()):
                 name = _read(hw / "name")
                 if name == "amdgpu":
@@ -85,7 +104,7 @@ class Sensors:
                     elif name == "nvme":
                         nice = f"NVMe {label}"
                     chip = str(hw)
-                    found[sid] = Sensor(sid, nice, str(inp), chip=chip)
+                    found[sid] = Sensor(sid, nice, str(inp), chip=chip, core=_core_kind(name, label, ecores))
                     # aliases
                     if name in ("k10temp", "coretemp") and label in ("Tctl", "Package id 0"):
                         found["cpu"] = Sensor("cpu", "CPU", str(inp), chip=chip)
@@ -174,7 +193,7 @@ class Sensors:
         items = sorted((s for s in list(self.sensors.values()) if s.id in combined),
                        key=lambda s: (not combined[s.id], order.get(s.id, 9), _natural(s.label), s.id))
         return [{"id": s.id, "label": s.label, "value": self.get(s.id, max_age),
-                 "group": "combined" if combined[s.id] else "single"} for s in items]
+                 "group": "combined" if combined[s.id] else "single", "core": s.core} for s in items]
 
     def label(self, sid: str) -> str:
         s = self.sensors.get(sid)
