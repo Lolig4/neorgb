@@ -182,6 +182,7 @@ Flickable {
                             readonly property var list: st.sensor_list || []
                             model: list.map(function (s) { return { name: qsTr(s.label) } })
                             textRole: "name"
+                            section: function (i) { return list[i] ? win.sensorGroup(list[i].group) : "" }
                             detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
                             currentIndex: list.map(function (s) { return s.id }).indexOf(page.curCurve.sensor)
                             onActivated: function (i) { page.saveCurve({ sensor: list[i].id }) }

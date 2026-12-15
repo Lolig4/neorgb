@@ -23,6 +23,7 @@ ApplicationWindow {
         for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].value
         return null
     }
+    function sensorGroup(g) { return g === "combined" ? qsTr("Zusammengefasst") : qsTr("Einzelne Sensoren") }
     function sensorLabel(id) {
         var l = st.sensors || []
         for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].label

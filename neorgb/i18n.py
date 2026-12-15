@@ -69,6 +69,8 @@ EN: dict[str, str] = {
     "Eigene %1": "Custom %1",
     "Löschen": "Delete",
     "Sensor": "Sensor",
+    "Zusammengefasst": "Combined",
+    "Einzelne Sensoren": "Single sensors",
     "Glätten": "Smoothing",
     "aus": "off",
     "4 Sekunden": "4 seconds",

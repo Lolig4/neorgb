@@ -8,6 +8,7 @@ itself and cannot make the other sensors look old.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -15,6 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HWMON = Path("/sys/class/hwmon")
+
+# Readings that stand for a whole part, not for one spot on it
+COMBINED = re.compile(r"liquid|cpu|gpu|hwmon:.*:(Package id \d+|Tctl|Tdie|Composite)")
+
+
+def _natural(text: str) -> list:
+    """Sort key that puts "Core 4" before "Core 12"."""
+    return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", text) if p]
 
 
 @dataclass
@@ -161,8 +170,11 @@ class Sensors:
     def listing(self, max_age: float = 10.0) -> list[dict]:
         """Stale sensors show as None, so a hung chip reads "–" in the app."""
         order = {"liquid": 0, "cpu": 1, "gpu": 2}
-        items = sorted(self.sensors.values(), key=lambda s: (order.get(s.id, 9), s.label))
-        return [{"id": s.id, "label": s.label, "value": self.get(s.id, max_age)} for s in items]
+        combined = {s.id: bool(COMBINED.fullmatch(s.id)) for s in list(self.sensors.values())}
+        items = sorted((s for s in list(self.sensors.values()) if s.id in combined),
+                       key=lambda s: (not combined[s.id], order.get(s.id, 9), _natural(s.label), s.id))
+        return [{"id": s.id, "label": s.label, "value": self.get(s.id, max_age),
+                 "group": "combined" if combined[s.id] else "single"} for s in items]
 
     def label(self, sid: str) -> str:
         s = self.sensors.get(sid)

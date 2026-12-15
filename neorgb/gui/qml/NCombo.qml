@@ -4,6 +4,7 @@ import "."
 
 ComboBox {
     id: cb
+    property var section: null       // function(index) -> heading; shown where it differs from the entry above
     property var detail: null        // function(index) -> text on the right of an entry, may change while open
     implicitHeight: 34
     implicitWidth: 200
@@ -21,8 +22,14 @@ ComboBox {
     }
     background: Rectangle { radius: 9; color: cb.hovered ? Theme.cardHi : Theme.panel; border.color: cb.activeFocus ? Theme.accent : Theme.line }
     delegate: ItemDelegate {
-        width: cb.width - 8; implicitHeight: 34
+        id: entry
+        readonly property string heading: cb.section && (index === 0 || cb.section(index) !== cb.section(index - 1)) ? cb.section(index) : ""
+        readonly property int headH: heading.length ? 28 : 0
+        width: cb.width - 8; implicitHeight: 34 + headH
+        topPadding: headH; bottomPadding: 0
         highlighted: cb.highlightedIndex === index
+        containmentMask: rowArea       // the heading itself is not clickable
+        SectionLabel { x: 12; y: 10; visible: entry.heading.length > 0; text: entry.heading }
         contentItem: Item {
             Text {
                 anchors { left: parent.left; right: det.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -34,7 +41,9 @@ ComboBox {
                 text: cb.detail ? cb.detail(index) : ""; color: Theme.muted; font: cb.font
             }
         }
-        background: Rectangle { color: highlighted ? Theme.cardHi : Theme.card }
+        background: Item {
+            Rectangle { id: rowArea; y: entry.headH; width: parent.width; height: 34; radius: 7; color: entry.highlighted ? Theme.cardHi : Theme.card }
+        }
     }
     popup: Popup {
         y: cb.height + 4; width: cb.width

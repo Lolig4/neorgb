@@ -219,6 +219,18 @@ class SensorThreadTest(unittest.TestCase):
             sm._read = real
 
 
+class SensorListTest(unittest.TestCase):
+    def test_combined_first_then_natural_order(self):
+        from neorgb.sensors import Sensor, Sensors as Real
+        s = Real.__new__(Real)
+        ids = ["hwmon:coretemp:coretemp.0:Core 12", "hwmon:coretemp:coretemp.0:Core 4", "hwmon:nvme:nvme0:Composite",
+               "hwmon:coretemp:coretemp.0:Package id 0", "cpu", "liquid"]
+        s.sensors = {i: Sensor(i, i.rsplit(":", 1)[-1]) for i in ids}
+        got = [(x["id"].rsplit(":", 1)[-1], x["group"]) for x in s.listing()]
+        self.assertEqual(got, [("liquid", "combined"), ("cpu", "combined"), ("Composite", "combined"),
+                               ("Package id 0", "combined"), ("Core 4", "single"), ("Core 12", "single")])
+
+
 class EffectsTest(unittest.TestCase):
     def test_all_effects_render_right_length(self):
         e = EffectEngine()

@@ -275,6 +275,7 @@ Flickable {
                     NCombo { visible: page.has("sensor"); Layout.preferredWidth: 260
                         readonly property var list: st.sensor_list || []
                         model: list.map(function (s) { return { name: qsTr(s.label) } }); textRole: "name"
+                        section: function (i) { return list[i] ? win.sensorGroup(list[i].group) : "" }
                         detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
                         currentIndex: list.map(function (s) { return s.id }).indexOf(page.spec.sensor || "cpu")
                         onActivated: function (i) { page.apply({ sensor: list[i].id }) } }
