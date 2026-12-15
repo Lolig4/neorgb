@@ -261,5 +261,6 @@
  "AIO-Pumpe": "AIO pump",
  "Wasserpumpe": "Water pump",
  "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Doppelklick auf einen Lüfternamen ändert ihn.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Double-click a fan's name to change it.",
- "Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen": "Double-click: add a point  ·  Drag: move a point  ·  Right-click: remove a point"
+ "Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen": "Double-click: add a point  ·  Drag: move a point  ·  Right-click: remove a point",
+ "Farbe": "Color"
 }

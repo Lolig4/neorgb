@@ -26,6 +26,7 @@ Item {
     onPointsChanged: copyIn()
     onTempChanged: cv.requestPaint()
     onDutyChanged: cv.requestPaint()
+    onTintChanged: cv.requestPaint()
     onTMinChanged: cv.requestPaint()
     onTMaxChanged: cv.requestPaint()
     Component.onCompleted: copyIn()

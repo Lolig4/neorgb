@@ -50,6 +50,21 @@ Flickable {
         backend.call("set_curve", { id: selCurve, curve: c })
     }
 
+    // the colour of a curve: the chosen one, or green for pumps and blue for the rest
+    function curveColor(id) { return Qt.color((curves[id] || {}).color || (id.indexOf("pump") === 0 ? Theme.good : Theme.accent)) }
+
+    ColorPicker {
+        id: picker
+        property string curve: ""
+        property bool changed: false
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        onPicked: changed = true
+        // saved once, not for every step of a drag; the page shows it at once
+        onClosed: if (changed && curves[curve]) backend.call("set_curve", { id: curve, curve: { points: curves[curve].points, color: current.toString() } })
+        function choose(id) { curve = id; changed = false; openWith(page.curveColor(id)) }
+    }
+
     ColumnLayout {
         id: col
         x: 28; y: 28
@@ -261,7 +276,7 @@ Flickable {
                     width: parent.width; spacing: 8
                     Repeater {
                         model: page.curveIds()
-                        Chip { text: page.curveName(modelData); selected: page.selCurve === modelData; onClicked: page.selCurve = modelData }
+                        Chip { text: page.curveName(modelData); selected: page.selCurve === modelData; tint: page.curveColor(modelData); onClicked: page.selCurve = modelData }
                     }
                 }
                 RowLayout {
@@ -305,6 +320,18 @@ Flickable {
                             onEditingFinished: if (text !== qsTr(page.curCurve.name || "")) page.saveCurve({ name: text })
                         }
                     }
+                    Column {
+                        spacing: 6
+                        SectionLabel { text: qsTr("Farbe") }
+                        Rectangle {
+                            property string text: qsTr("Farbe")   // NEORGB_PRESS finds it by this
+                            signal clicked()
+                            onClicked: picker.choose(page.selCurve)
+                            width: 34; height: 34; radius: 9
+                            color: page.curveColor(page.selCurve); border.color: Theme.line
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
+                        }
+                    }
                     Item { Layout.fillWidth: true }
                     Column {
                         spacing: 4
@@ -322,7 +349,7 @@ Flickable {
                     tMin: page.range[0]; tMax: page.range[1]
                     temp: win.sensor(page.curCurve.sensor)
                     duty: page.selectedFan && page.selectedFan.cfg.mode === "curve" && page.selectedFan.cfg.curve === page.selCurve ? win.live(page.selectedFan.id).duty : null
-                    tint: page.selCurve.indexOf("pump") === 0 ? Theme.good : Theme.accent
+                    tint: picker.opened && picker.changed && picker.curve === page.selCurve ? picker.current : page.curveColor(page.selCurve)
                     minDuty: page.selCurve.indexOf("pump") === 0 ? 50 : 0
                     onEdited: function (p) { page.saveCurve({ points: p }) }
                 }
