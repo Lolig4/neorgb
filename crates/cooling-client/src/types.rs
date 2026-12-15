@@ -1,4 +1,4 @@
-//! Wire types, written against `vendor/coolercontrol/openapi/openapi.json` (daemon API 5.2.0).
+//! Wire types, written against `coolercontrol/openapi/openapi.json` (daemon API 5.2.0).
 //! Unknown fields are ignored so a newer daemon does not break parsing; fields the
 //! daemon documents as nullable or that vary by hardware are `Option`.
 

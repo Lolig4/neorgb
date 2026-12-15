@@ -1,10 +1,10 @@
 //! Typed blocking client for the CoolerControl daemon (`coolercontrold`), which NeoRGB
-//! builds from `vendor/coolercontrol` and runs as root for fan control.
+//! builds from `coolercontrol` and runs as root for fan control.
 //!
 //! # Transport choice: plain HTTP REST on loopback
 //!
 //! The daemon offers exactly two network surfaces, both on one TCP listener
-//! (`vendor/coolercontrol/coolercontrold/daemon/src/api/mod.rs`): the REST API on port
+//! (`coolercontrol/coolercontrold/daemon/src/api/mod.rs`): the REST API on port
 //! **11987** and a gRPC `DeviceService` on the same listener (`grpc_api/`, advertised in
 //! its docs as port+1, but served by the same router). There is **no unix socket** for the
 //! API (the `UnixListener`s in the source are for its own liquidctl and plugin helpers).

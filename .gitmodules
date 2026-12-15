@@ -1,10 +1,10 @@
 [submodule "vendor/coolercontrol"]
-	path = vendor/coolercontrol
+	path = coolercontrol
 	url = https://github.com/Lolig4/coolercontrol.git
 	shallow = true
 	branch = neorgb
 [submodule "vendor/openrgb"]
-	path = vendor/openrgb
+	path = openrgb
 	url = https://github.com/Lolig4/OpenRGB.git
 	shallow = true
 	branch = neorgb

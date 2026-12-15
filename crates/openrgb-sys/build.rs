@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Builds the OpenRGB device drivers (vendor/openrgb) without Qt and links them statically.
+//! Builds the OpenRGB device drivers (openrgb) without Qt and links them statically.
 //!
 //! The source list mirrors the Linux part of `OpenRGB.pro`:
 //!
@@ -35,7 +35,7 @@ use std::time::SystemTime;
 
 const OS_MARKERS_OTHER: [&str; 3] = ["_Windows", "_FreeBSD", "_MacOS"];
 
-/// Core and platform sources, relative to vendor/openrgb (Linux part of OpenRGB.pro).
+/// Core and platform sources, relative to openrgb (Linux part of OpenRGB.pro).
 const CORE_SOURCES: &[&str] = &[
     "AutoStart/AutoStart-Linux.cpp",
     "AutoStart/AutoStart.cpp",
@@ -159,16 +159,16 @@ fn main() {
 
     let manifest = PathBuf::from(env("CARGO_MANIFEST_DIR"));
     let out_dir = PathBuf::from(env("OUT_DIR"));
-    let root = manifest.join("../../vendor/openrgb");
+    let root = manifest.join("../../openrgb");
     let root = root.canonicalize().unwrap_or_else(|_| {
         panic!(
-            "vendor/openrgb not found at {} - run `git submodule update --init vendor/openrgb`",
+            "openrgb not found at {} - run `git submodule update --init openrgb`",
             root.display()
         )
     });
     if !root.join("OpenRGB.pro").exists() {
         panic!(
-            "{} is empty - run `git submodule update --init vendor/openrgb`",
+            "{} is empty - run `git submodule update --init openrgb`",
             root.display()
         );
     }
@@ -445,7 +445,7 @@ fn main() {
         for e in &errors {
             eprintln!("{e}");
         }
-        panic!("{} compile error(s) building vendor/openrgb", errors.len());
+        panic!("{} compile error(s) building openrgb", errors.len());
     }
 
     // Re-run when any source or header the compiler read changes.

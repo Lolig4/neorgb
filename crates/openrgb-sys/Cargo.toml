@@ -1,12 +1,12 @@
 [package]
 name = "openrgb-sys"
-description = "OpenRGB device drivers from vendor/openrgb behind a small C interface"
+description = "OpenRGB device drivers from openrgb behind a small C interface"
 version.workspace = true
 edition.workspace = true
 license = "GPL-2.0-or-later"
 repository.workspace = true
 build = "build.rs"
-# The package is the Rust wrapper, the C shim and the build script. vendor/openrgb is built from
+# The package is the Rust wrapper, the C shim and the build script. openrgb is built from
 # the workspace checkout and is not part of the package.
 
 [features]

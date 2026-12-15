@@ -1,4 +1,4 @@
-//! Build coolercontrold from vendor/coolercontrol without its web UI.
+//! Build coolercontrold from coolercontrol without its web UI.
 
 use crate::{Result, cargo, root, sh};
 use std::fs;
@@ -30,9 +30,9 @@ impl Drop for Placeholder {
 
 pub fn build() -> Result {
     let root = root();
-    let src = root.join("vendor/coolercontrol/coolercontrold");
+    let src = root.join("coolercontrol/coolercontrold");
     if !src.join("Cargo.toml").is_file() {
-        return Err("vendor/coolercontrol is missing: git submodule update --init".into());
+        return Err("coolercontrol is missing: git submodule update --init".into());
     }
     let target = root.join("target/cooling-build");
     let _ui = Placeholder::new(src.join("resources/app/index.html"))?;

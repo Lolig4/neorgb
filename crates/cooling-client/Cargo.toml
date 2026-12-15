@@ -1,6 +1,6 @@
 [package]
 name = "cooling-client"
-description = "Client for the CoolerControl daemon built from vendor/coolercontrol"
+description = "Client for the CoolerControl daemon built from coolercontrol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

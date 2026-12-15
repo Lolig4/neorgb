@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Plain C interface to the OpenRGB device drivers (vendor/openrgb), used by the Rust wrapper.
+ * Plain C interface to the OpenRGB device drivers (openrgb), used by the Rust wrapper.
  *
  * Rules:
  *  - No C++ exception ever crosses this boundary. Every function returns an ORGB_* status

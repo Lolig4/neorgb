@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! OpenRGB's device drivers (`vendor/openrgb`, built without Qt) behind a safe Rust API.
+//! OpenRGB's device drivers (`openrgb`, built without Qt) behind a safe Rust API.
 //!
 //! ```no_run
 //! use openrgb_sys::{Color, Session};
