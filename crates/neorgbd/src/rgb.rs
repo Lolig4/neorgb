@@ -1,6 +1,7 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
 use crate::effects::{Engine, Zone, num};
+use crate::wled::{self, Wled};
 use crate::{Shared, View, lighting};
 use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session};
 use serde_json::{Value, json};
@@ -28,6 +29,7 @@ struct Dev<'s> {
     zones: Vec<(u32, Zone)>,
     sent: HashMap<u32, Vec<u8>>,
     last_write: Instant,
+    wled: Option<Wled>,
 }
 
 impl Dev<'_> {
@@ -48,9 +50,16 @@ impl Dev<'_> {
             .iter()
             .map(|z| json!({"name": z.name, "count": z.leds_count, "min": z.leds_min, "max": z.leds_max, "index": z.index}))
             .collect();
-        json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
+        let mut d = json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
                "status": if self.disabled { "disabled" } else { "ok" }, "error": "", "path": i.location,
-               "zones": self.zones.iter().map(|(_, z)| &z.id).collect::<Vec<_>>(), "fans": [], "orgb_zones": zones})
+               "zones": self.zones.iter().map(|(_, z)| &z.id).collect::<Vec<_>>(), "fans": [], "orgb_zones": zones});
+        if let Some(w) = &self.wled {
+            d["kind"] = json!("wled");
+            d["host"] = json!(w.host);
+            d["leds"] = json!(w.leds);
+            d["path"] = json!(format!("http://{}", w.host));
+        }
+        d
     }
 }
 
@@ -93,9 +102,11 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
     let mut engine = Engine::default();
     while !shared.stopping() {
         shared.rescan.store(false, Ordering::Relaxed);
+        let wleds = wled::configured(&shared.cfg.lock().unwrap().data.clone());
+        session.set_settings("DDPDevices", &wled::ddp_devices(&wleds).to_string())?;
         let t = Instant::now();
         session.detect()?;
-        let mut devs: Vec<Dev> = session.devices()?.into_iter().map(open).collect();
+        let mut devs: Vec<Dev> = session.devices()?.into_iter().map(|d| open(d, &wleds)).collect();
         name(&mut devs);
         prepare(shared, &mut devs);
         eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
@@ -110,12 +121,16 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
     session.shutdown()
 }
 
-fn open(dev: Device<'_>) -> Dev<'_> {
+fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
     let i = dev.info();
-    let key = format!("orgb:{}:{}", i.name, identity(&i.serial, &i.location));
+    let wled = wled::find(wleds, &i.location).cloned();
+    let key = match &wled {
+        Some(w) => w.key.clone(),
+        None => format!("orgb:{}:{}", i.name, identity(&i.serial, &i.location)),
+    };
     let label = i.name.clone();
     let last_write = Instant::now() - Duration::from_secs(60);
-    Dev { dev, key, label, disabled: false, direct: false, zones: vec![], sent: HashMap::new(), last_write }
+    Dev { dev, key, label, disabled: false, direct: false, zones: vec![], sent: HashMap::new(), last_write, wled }
 }
 
 /// Number devices that share a name: "X", "X #2", ...
@@ -178,7 +193,7 @@ fn take_over(d: &mut Dev, sizes: &Value) -> Result<(), Error> {
             device: d.key.clone(),
             name,
             leds,
-            segments: vec![leds],
+            segments: d.wled.as_ref().map_or_else(|| vec![leds], |w| w.segments.clone()),
             kind: if leds == 1 { "single" } else { "linear" },
         };
         d.zones.push((z.index, zone));
@@ -218,7 +233,7 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
             preview.insert(zone.id.clone(), rgb);
         }
         // a still picture is repeated now and then: some devices fall back otherwise
-        let repeat = !d.is_ram() && d.last_write.elapsed() > Duration::from_secs(2);
+        let repeat = !d.is_ram() && d.last_write.elapsed() > Duration::from_secs(1);
         if changed || repeat {
             if let Err(e) = d.dev.update_leds() {
                 eprintln!("WARNING {}: {e}", d.label);

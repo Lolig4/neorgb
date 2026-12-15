@@ -3,7 +3,7 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::{Shared, lighting};
+use crate::{Shared, lighting, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -128,7 +128,8 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| cooling(c, method, p))?;
             s.cooling_changed.store(true, Ordering::Relaxed);
         }
-        "add_wled" | "remove_wled" | "rename_wled" | "led_test" | "hw_config" | "set_openrgb" => {
+        "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
+        "led_test" | "hw_config" | "set_openrgb" => {
             return Err(format!("{method}: im neuen Dienst noch nicht eingebaut"));
         }
         _ => return Err(format!("unknown method {method}")),
@@ -245,6 +246,13 @@ fn state(s: &Shared) -> Value {
     let view = s.view.lock().unwrap();
     let cooling = s.cooling.lock().unwrap();
     let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
+    let errors = s.wled_errors.lock().unwrap();
+    for d in devices.iter_mut().filter(|d| d["kind"] == "wled" && d["status"] == "ok") {
+        if let Some(e) = d["key"].as_str().and_then(|k| errors.get(k)).filter(|e| !e.is_empty()) {
+            d["error"] = json!(e);
+            d["status"] = json!("offline");
+        }
+    }
     // excluded devices that are not listed otherwise, so they can be switched back on
     for (key, d) in config["devices"].as_object().into_iter().flatten() {
         if d["disabled"] == json!(true) && !devices.iter().any(|x| x["key"] == key.as_str()) {

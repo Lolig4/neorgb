@@ -13,6 +13,7 @@ RGB-Beleuchtung und Lüftersteuerung für Linux in einer Oberfläche.
 - **Ausfallsicher:** Die Lüftersteuerung ist ein eigener Systemdienst und läuft ohne
   das Programm weiter. Fällt sie aus, übernimmt sofort wieder das BIOS. Fehlt der
   Sensor einer Kurve, laufen ihre Lüfter mit einstellbarer Leistung (Standard 100 %).
+- **WLED** über das Netzwerk, per IP-Adresse eingetragen
 - **Wärmebild** von CPU-Kernen und Grafikkarte
 - **Deutsch und Englisch.** *The app also speaks English: pick it on first start.*
 
@@ -40,9 +41,10 @@ ist: Kernel-Parameter `amdgpu.ppfeaturemask=0xfff7ffff` setzen und neu starten.
 
 ## Noch nicht wieder da
 
-Version 0.3 ist in Rust neu geschrieben. Es fehlen noch WLED, der Bildschirm-Effekt
-und die eigenen Treiber für Corsair Commander CORE und Lighting Node mit den in der
-AIO gespeicherten Kurven. Die Python-Version mit allem davon liegt im Branch `python`.
+Version 0.3 ist in Rust neu geschrieben. Es fehlt noch der Bildschirm-Effekt. Corsair
+Commander CORE und Lighting Node laufen über die Treiber von OpenRGB, unsere eigenen
+Verbesserungen dafür sind noch nicht übertragen. Die Python-Version liegt im Branch
+`python`.
 
 ## Aufbau
 

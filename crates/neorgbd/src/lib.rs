@@ -13,6 +13,7 @@ pub mod ipc;
 pub mod lighting;
 pub mod rgb;
 pub mod sensors;
+pub mod wled;
 
 use serde_json::Value;
 use std::collections::HashMap;
@@ -36,6 +37,8 @@ pub struct Shared {
     /// Zones that blink so the user can find them, and until when.
     pub identify: Mutex<HashMap<String, Instant>>,
     pub sensors: sensors::Sensors,
+    /// Why a WLED controller does not answer, by device key; empty if it does.
+    pub wled_errors: Mutex<HashMap<String, String>>,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
     /// Fan settings or curves changed.
@@ -56,6 +59,7 @@ impl Shared {
             preview: Default::default(),
             identify: Default::default(),
             sensors,
+            wled_errors: Default::default(),
             reload: false.into(),
             cooling_changed: false.into(),
             rescan: false.into(),

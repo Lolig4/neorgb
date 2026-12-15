@@ -1,6 +1,6 @@
 //! neorgbd: lighting effects for everything the OpenRGB drivers know.
 
-use neorgbd::{Shared, config, cooling, ipc, rgb, sensors};
+use neorgbd::{Shared, config, cooling, ipc, rgb, sensors, wled};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -65,6 +65,8 @@ fn main() -> ExitCode {
     });
     let s = shared.clone();
     let cool = std::thread::spawn(move || cooling::run(&s));
+    let s = shared.clone();
+    std::thread::spawn(move || wled::run(&s));
     while !worker.is_finished() {
         shared.save(false);
         std::thread::sleep(Duration::from_millis(200));
