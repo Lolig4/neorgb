@@ -1,0 +1,99 @@
+//! Build and packaging commands: `cargo xtask help`.
+//!
+//! Only the standard library, so it starts quickly and needs nothing but cargo.
+
+mod cooling;
+mod dev;
+mod package;
+mod version;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+pub type Result<T = ()> = std::result::Result<T, String>;
+
+const HELP: &str = "\
+cargo xtask <command>
+
+  package [--ref REF] [DISTRO ...]   build packages in containers and test-install them
+                                     DISTRO: arch, debian, fedora (default: all)
+  package --local [--ref REF]        build the rpm directly on this Fedora system
+  check-version [VERSION]            all package files carry the same version
+  cooling                            build coolercontrold into target/cooling/
+  dev COMMAND ...                    run a command in the build container,
+                                     e.g. cargo xtask dev cargo test
+
+Containers need podman or docker.  Packages land in dist/.";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (cmd, rest) = match args.split_first() {
+        Some((c, r)) => (c.as_str(), r),
+        None => ("help", &[][..]),
+    };
+    let done = match cmd {
+        "package" => package::run(rest),
+        "check-version" => version::check(rest.first().map(String::as_str)).map(|v| println!("version {v}")),
+        "cooling" => cooling::build(),
+        "dev" => dev::run(rest),
+        "help" | "-h" | "--help" => {
+            println!("{HELP}");
+            Ok(())
+        }
+        other => Err(format!("unknown command {other:?}\n\n{HELP}")),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Repository root.  Found at run time so that a moved checkout keeps working.
+pub fn root() -> PathBuf {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    cwd.ancestors()
+        .find(|d| d.join("xtask/Cargo.toml").is_file())
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), Path::to_path_buf)
+}
+
+/// Run a command and fail unless it succeeds.
+pub fn sh(cmd: &mut Command) -> Result {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    match cmd.status() {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!("{name} failed ({s})")),
+        Err(e) => Err(format!("cannot run {name}: {e}")),
+    }
+}
+
+/// Run a command and return its trimmed standard output.
+pub fn output(cmd: &mut Command) -> Result<String> {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    let out = cmd.stderr(Stdio::inherit()).output().map_err(|e| format!("cannot run {name}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{name} failed ({})", out.status));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `podman` if there is one, else `docker`.
+pub fn container_runtime() -> Result<&'static str> {
+    ["podman", "docker"]
+        .into_iter()
+        .find(|rt| {
+            Command::new(rt)
+                .arg("--version")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        })
+        .ok_or_else(|| "podman or docker is needed".into())
+}
+
+pub fn read(path: &Path) -> Result<String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}

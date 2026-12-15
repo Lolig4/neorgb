@@ -58,12 +58,18 @@ systemctl --user enable --now neorgbd
 Voraussetzungen dafür: Python ≥ 3.11, PySide6 und die OpenRGB-udev-Regeln. Die
 geben Zugriff auf `/dev/hidraw*` und I²C.
 
-**Pakete selbst bauen**: `packaging/build-packages.sh` baut alle drei in
-Containern (podman oder docker), installiert jedes Paket probeweise und lädt
-die Oberfläche einmal. Das Ergebnis liegt in `dist/`.
-Einzelne gehen mit `packaging/build-packages.sh HEAD fedora`. Bei jedem
-GitHub-Release baut `.github/workflows/packages.yml` die drei Pakete mit demselben
-Skript und hängt sie an das Release an.
+**Pakete selbst bauen** (braucht `cargo` und podman oder docker):
+
+```sh
+cargo xtask package            # Arch, Debian und Fedora
+cargo xtask package fedora     # nur eins davon
+cargo xtask package --local    # rpm direkt auf diesem Fedora, ohne Container
+cargo xtask help               # alle Befehle
+```
+
+Im Container wird jedes Paket probeweise installiert und die Oberfläche einmal
+geladen. Das Ergebnis liegt in `dist/`. Bei jedem GitHub-Release baut
+`.github/workflows/packages.yml` dieselben Pakete und hängt sie an das Release an.
 
 ## Bilder
 

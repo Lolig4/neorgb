@@ -1,4 +1,4 @@
-# Build environment for the Rust rewrite (see packaging/dev/run.sh)
+# Build environment for the Rust rewrite (cargo xtask dev)
 FROM registry.fedoraproject.org/fedora:45
 RUN dnf -y install --setopt=install_weak_deps=False \
     rust cargo clippy rustfmt gcc gcc-c++ make cmake git-core pkgconf-pkg-config clang-devel \

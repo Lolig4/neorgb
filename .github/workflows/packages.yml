@@ -1,5 +1,5 @@
 # Builds the .deb, .rpm and Arch package with the same script as on a developer's
-# machine (packaging/build-packages.sh).  Publishing a release attaches them to it;
+# machine (cargo xtask package).  Publishing a release attaches them to it;
 # a manual run only leaves them as artifacts.
 name: Packages
 
@@ -28,8 +28,8 @@ jobs:
         if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: packaging/check-version.sh "${TAG#v}"
-      - run: packaging/build-packages.sh HEAD ${{ matrix.distro }}
+        run: cargo xtask check-version "$TAG"
+      - run: cargo xtask package ${{ matrix.distro }}
       - uses: actions/upload-artifact@v7
         with:
           name: neorgb-${{ matrix.distro }}
