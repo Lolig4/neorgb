@@ -46,6 +46,8 @@ CoolerControl, so fans keep their curve while the app is closed.
 # everything is built by the install step
 
 %install
+# Fedora's flags mean one thread per crate and full debug info, which nobody would see
+unset RUSTFLAGS
 cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 
 %check
