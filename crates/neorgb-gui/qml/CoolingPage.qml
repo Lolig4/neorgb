@@ -20,7 +20,7 @@ Flickable {
     function curveIds() { return Object.keys(curves) }
     function curveName(id) { return curves[id] ? qsTr(curves[id].name) : id }
     // The GPU runs its curve itself and only knows its own temperature.
-    function gpuCurve(id) { var s = curves[id] ? curves[id].sensor || "" : ""; return s === "gpu" || s.indexOf("hwmon:amdgpu") === 0 }
+    function gpuCurve(id) { var l = sensorsOf(curves[id]), s = l[0]; return l.length === 1 && (s === "gpu" || s.indexOf("hwmon:amdgpu") === 0) }
     function fanCurveIds(fan) {
         if (fan.source !== "gpu") return curveIds()
         var ids = curveIds().filter(gpuCurve)
@@ -32,9 +32,17 @@ Flickable {
         if (fan.source === "gpu") { if (c && gpuCurve(c)) return c; var g = curveIds().filter(gpuCurve); return g.length ? g[0] : "gpu" }
         return c || (fan.pump ? "pump_balanced" : "balanced")
     }
-    function sensorRange(sid) { return sid === "liquid" ? [20, 55] : [20, 100] }
+    // all sensors a curve follows, and the one temperature that makes
+    function sensorsOf(c) { return c && c.sensors && c.sensors.length ? c.sensors : [c && c.sensor || ""] }
+    function curveTemp(c) {
+        var t = sensorsOf(c).map(win.sensor)
+        if (t.some(function (x) { return x === null || x === undefined })) return null
+        return c.mix === "max" ? Math.max.apply(null, t) : t.reduce(function (a, b) { return a + b }, 0) / t.length
+    }
+    readonly property var curSensors: sensorsOf(curCurve)
+    readonly property var curTemp: curveTemp(curCurve)
     readonly property var curCurve: curves[selCurve] || ({ points: [], sensor: "liquid", name: "" })
-    readonly property var range: sensorRange(curCurve.sensor)
+    readonly property var range: curSensors.every(function (s) { return s === "liquid" }) ? [20, 55] : [20, 100]
     readonly property var selectedFan: fanById(selFan)
 
     Component.onCompleted: pickDefault()
@@ -63,6 +71,16 @@ Flickable {
         // saved once, not for every step of a drag; the page shows it at once
         onClosed: if (changed && curves[curve]) backend.call("set_curve", { id: curve, curve: { points: curves[curve].points, color: current.toString() } })
         function choose(id) { curve = id; changed = false; openWith(page.curveColor(id)) }
+    }
+
+    SensorPicker {
+        id: sensorPicker
+        property string curve: ""
+        win: page.win
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        onPicked: function (ids) { if (curves[curve]) backend.call("set_curve", { id: curve, curve: { points: curves[curve].points, sensors: ids } }) }
+        function choose(id) { curve = id; openWith(page.sensorsOf(curves[id])) }
     }
 
     ColumnLayout {
@@ -161,9 +179,12 @@ Flickable {
             Layout.fillWidth: true
             spacing: Theme.gap
             Repeater {
-                model: st.fans || []
+                // counted, not listed: a changed setting must not rebuild a card that is in use
+                model: (st.fans || []).length
                 Rectangle {
                     id: fc
+                    required property int index
+                    readonly property var modelData: (st.fans || [])[index] || ({ id: "", cfg: {} })
                     property var lv: win.live(modelData.id)
                     property bool sel: page.selFan === modelData.id
                     width: Math.max(220, (col.width - Theme.gap * 3) / 4)
@@ -238,7 +259,7 @@ Flickable {
                 id: fixedC
                 NSlider {
                     from: fan.pump ? 50 : 0; to: 100; suffix: " %"; tint: fan.pump ? Theme.good : Theme.accent
-                    value: fan.cfg.fixed || 50
+                    set: fan.cfg.fixed || 50
                     onPressedChanged: if (!pressed) backend.call("set_fan", { fan: fan.id, fixed: Math.round(value) })
                 }
             }
@@ -265,7 +286,7 @@ Flickable {
             header: [
                 NButton { text: qsTr("Neue Kurve"); onClicked: {
                     var id = page.newCurveId()
-                    backend.call("set_curve", { id: id, curve: { name: qsTr("Eigene %1").arg(id.substring(6)), sensor: page.curCurve.sensor || "liquid", average: 0, points: page.curCurve.points } })
+                    backend.call("set_curve", { id: id, curve: { name: qsTr("Eigene %1").arg(id.substring(6)), sensors: page.curSensors, mix: page.curCurve.mix || "average", average: 0, points: page.curCurve.points } })
                     page.selCurve = id } },
                 NButton { text: qsTr("Löschen"); danger: true; enabled: page.curveIds().length > 1; onClicked: backend.call("delete_curve", { id: page.selCurve }) }
             ]
@@ -284,17 +305,14 @@ Flickable {
                     spacing: 20
                     Column {
                         spacing: 6
-                        SectionLabel { text: qsTr("Sensor") }
-                        NCombo {
-                            width: 300
-                            // without the values: a new model every second would reset the open list
-                            readonly property var list: win.sensorChoices(page.curCurve.sensor)
-                            model: list.map(function (s) { return { name: qsTr(s.label) } })
-                            textRole: "name"
-                            section: function (i) { return list[i] ? win.sensorGroup(list[i].group) : "" }
-                            detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
-                            currentIndex: list.map(function (s) { return s.id }).indexOf(page.curCurve.sensor)
-                            onActivated: function (i) { page.saveCurve({ sensor: list[i].id }) }
+                        SectionLabel { text: qsTr("Name") }
+                        TextField {
+                            id: nameField
+                            width: 200; height: 34
+                            text: qsTr(page.curCurve.name || "")
+                            color: Theme.text; font.pixelSize: 13
+                            background: Rectangle { radius: 9; color: Theme.panel; border.color: nameField.activeFocus ? Theme.accent : Theme.line }
+                            onEditingFinished: if (text !== qsTr(page.curCurve.name || "")) page.saveCurve({ name: text })
                         }
                     }
                     Column {
@@ -306,18 +324,6 @@ Flickable {
                             textRole: "name"
                             currentIndex: [0, 4, 8, 15, 30].indexOf(Number(page.curCurve.average || 0))
                             onActivated: function (i) { page.saveCurve({ average: [0, 4, 8, 15, 30][i] }) }
-                        }
-                    }
-                    Column {
-                        spacing: 6
-                        SectionLabel { text: qsTr("Name") }
-                        TextField {
-                            id: nameField
-                            width: 200; height: 34
-                            text: qsTr(page.curCurve.name || "")
-                            color: Theme.text; font.pixelSize: 13
-                            background: Rectangle { radius: 9; color: Theme.panel; border.color: nameField.activeFocus ? Theme.accent : Theme.line }
-                            onEditingFinished: if (text !== qsTr(page.curCurve.name || "")) page.saveCurve({ name: text })
                         }
                     }
                     Column {
@@ -337,9 +343,44 @@ Flickable {
                         spacing: 4
                         SectionLabel { text: qsTr("Aktuell") }
                         Text {
-                            property var t: win.sensor(page.curCurve.sensor)
-                            text: (t === null ? "–" : Theme.fmt(t) + " °C") + "  ·  " + qsTr(win.sensorLabel(page.curCurve.sensor))
+                            text: (page.curTemp === null ? "–" : Theme.fmt(page.curTemp) + " °C") + "  ·  " + (page.curSensors.length === 1 ? qsTr(win.sensorLabel(page.curSensors[0]))
+                                  : page.curCurve.mix === "max" ? qsTr("wärmster von %1").arg(page.curSensors.length) : qsTr("Durchschnitt von %1").arg(page.curSensors.length))
                             color: Theme.warn; font.pixelSize: 15; font.weight: Font.DemiBold
+                        }
+                    }
+                }
+                RowLayout {
+                    width: parent.width
+                    spacing: 20
+                    Column {
+                        Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
+                        spacing: 6
+                        SectionLabel { text: page.curSensors.length === 1 ? qsTr("Sensor") : qsTr("Sensoren") }
+                        Flow {
+                            id: tags
+                            // many sensors: the first few and how many more
+                            readonly property int most: 6
+                            readonly property int shown: page.curSensors.length > most + 1 ? most : page.curSensors.length
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: page.curSensors.slice(0, tags.shown)
+                                SensorTag { text: qsTr(win.sensorLabel(modelData)); temp: win.sensor(modelData); removable: page.curSensors.length > 1
+                                    onRemoved: page.saveCurve({ sensors: page.curSensors.filter(function (s) { return s !== modelData }) }) }
+                            }
+                            Chip { visible: page.curSensors.length > tags.shown; height: 32; radius: 9; text: qsTr("+%1 weitere").arg(page.curSensors.length - tags.shown)
+                                onClicked: sensorPicker.choose(page.selCurve) }
+                            Chip { height: 32; radius: 9; text: qsTr("Sensoren ändern"); onClicked: sensorPicker.choose(page.selCurve) }
+                        }
+                    }
+                    Column {
+                        visible: page.curSensors.length > 1
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 6
+                        SectionLabel { text: qsTr("Berechnung") }
+                        Row {
+                            spacing: 6
+                            Chip { height: 32; text: qsTr("Durchschnitt"); selected: page.curCurve.mix !== "max"; onClicked: page.saveCurve({ mix: "average" }) }
+                            Chip { height: 32; text: qsTr("Wärmster"); selected: page.curCurve.mix === "max"; onClicked: page.saveCurve({ mix: "max" }) }
                         }
                     }
                 }
@@ -347,7 +388,7 @@ Flickable {
                     width: parent.width; height: 320
                     points: page.curCurve.points
                     tMin: page.range[0]; tMax: page.range[1]
-                    temp: win.sensor(page.curCurve.sensor)
+                    temp: page.curTemp
                     duty: page.selectedFan && page.selectedFan.cfg.mode === "curve" && page.selectedFan.cfg.curve === page.selCurve ? win.live(page.selectedFan.id).duty : null
                     tint: picker.opened && picker.changed && picker.curve === page.selCurve ? picker.current : page.curveColor(page.selCurve)
                     minDuty: page.selCurve.indexOf("pump") === 0 ? 50 : 0
@@ -367,13 +408,13 @@ Flickable {
                 width: parent.width
                 columns: 2; columnSpacing: 24; rowSpacing: 12
                 Text { text: qsTr("Hysterese (erst bei so viel Grad weniger langsamer werden)"); color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true }
-                NSlider { Layout.preferredWidth: 300; from: 0; to: 5; stepSize: 0.5; decimals: 1; suffix: " °C"; value: (page.cooling.settings || {}).hysteresis || 0
+                NSlider { Layout.preferredWidth: 300; from: 0; to: 5; stepSize: 0.5; decimals: 1; suffix: " °C"; set: (page.cooling.settings || {}).hysteresis || 0
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { hysteresis: value }) }
                 Text { text: qsTr("Hochregeln höchstens (pro Sekunde)"); color: Theme.muted; font.pixelSize: 13 }
-                NSlider { Layout.preferredWidth: 300; from: 1; to: 30; stepSize: 1; suffix: " %"; value: (page.cooling.settings || {}).ramp_up || 8
+                NSlider { Layout.preferredWidth: 300; from: 1; to: 30; stepSize: 1; suffix: " %"; set: (page.cooling.settings || {}).ramp_up || 8
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { ramp_up: value }) }
                 Text { text: qsTr("Runterregeln höchstens (pro Sekunde)"); color: Theme.muted; font.pixelSize: 13 }
-                NSlider { Layout.preferredWidth: 300; from: 0.5; to: 20; stepSize: 0.5; decimals: 1; suffix: " %"; value: (page.cooling.settings || {}).ramp_down || 3
+                NSlider { Layout.preferredWidth: 300; from: 0.5; to: 20; stepSize: 0.5; decimals: 1; suffix: " %"; set: (page.cooling.settings || {}).ramp_down || 3
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { ramp_down: value }) }
                 Column {
                     Layout.fillWidth: true; spacing: 2
@@ -382,11 +423,11 @@ Flickable {
                         color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
                 }
                 NSlider { Layout.preferredWidth: 300; from: 30; to: 100; stepSize: 5; suffix: " %"
-                    value: (page.cooling.settings || {}).failsafe_duty !== undefined ? page.cooling.settings.failsafe_duty : 100
+                    set: (page.cooling.settings || {}).failsafe_duty !== undefined ? page.cooling.settings.failsafe_duty : 100
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { failsafe_duty: value }) }
                 Text { text: qsTr("Sensor gilt als ausgefallen nach"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.preferredWidth: 300; from: 3; to: 60; stepSize: 1; suffix: " s"
-                    value: (page.cooling.settings || {}).sensor_timeout || 6
+                    set: (page.cooling.settings || {}).sensor_timeout || 6
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { sensor_timeout: value }) }
                 Column {
                     Layout.fillWidth: true; spacing: 2

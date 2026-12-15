@@ -37,7 +37,7 @@ Flickable {
             GridLayout {
                 width: parent.width; columns: 2; columnSpacing: 24
                 Text { text: qsTr("Bilder pro Sekunde"); color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true }
-                NSlider { Layout.preferredWidth: 300; from: 10; to: 60; stepSize: 5; value: ((st.config || {}).lighting || {}).fps || 30
+                NSlider { Layout.preferredWidth: 300; from: 10; to: 60; stepSize: 5; set: ((st.config || {}).lighting || {}).fps || 30
                     onPressedChanged: if (!pressed) backend.call("set_lighting", { fps: value }) }
             }
         }

@@ -112,7 +112,7 @@ Flickable {
                     Text { text: qsTr("Helligkeit"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter; width: 80 }
                     NSlider {
                         width: Math.min(420, parent.width - 100); from: 0; to: 100; suffix: " %"
-                        value: ((st.config || {}).lighting || {}).brightness || 0
+                        set: ((st.config || {}).lighting || {}).brightness || 0
                         onMoved: backend.call("set_brightness", { value: value })
                     }
                 }

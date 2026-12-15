@@ -66,7 +66,7 @@ Flickable {
                 Text { text: qsTr("Ein Effekt für alles oder eigene Effekte pro Zone."); color: Theme.muted; font.pixelSize: 13 }
             }
             Text { text: qsTr("Gesamthelligkeit"); color: Theme.muted; font.pixelSize: 13 }
-            NSlider { Layout.preferredWidth: 260; from: 0; to: 100; suffix: " %"; value: page.lighting.brightness || 0
+            NSlider { Layout.preferredWidth: 260; from: 0; to: 100; suffix: " %"; set: page.lighting.brightness || 0
                 onMoved: backend.call("set_brightness", { value: value }) }
         }
 
@@ -249,7 +249,7 @@ Flickable {
                         Chip { text: qsTr("Rand rundum"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
                         Chip { text: qsTr("Ganzes Bild"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) } }
                     Text { visible: page.has("saturation"); text: qsTr("Farbverstärkung"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; value: page.spec.saturation === undefined ? 40 : page.spec.saturation
+                    NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }
                     Text { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
                         readonly property var sc: st.screen || ({})
@@ -257,16 +257,16 @@ Flickable {
                         text: sc.error ? qsTr("Bildschirmaufnahme: %1").arg(qsTr(sc.error))
                             : (sc.live ? qsTr("Bildschirm wird aufgenommen.") : qsTr("Beim ersten Mal fragt KDE, welcher Bildschirm geteilt werden soll. Danach läuft es ohne Nachfrage.")) }
                     Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Reaktion") : qsTr("Geschwindigkeit"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; value: page.spec.speed === undefined ? 50 : page.spec.speed
+                    NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
                         onPressedChanged: if (!pressed) page.apply({ speed: Math.round(value) }) }
                     Text { visible: page.has("scale"); text: qsTr("Wiederholungen"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("scale"); Layout.fillWidth: true; from: 0.25; to: 4; stepSize: 0.25; decimals: 2; suffix: "×"; value: page.spec.scale || 1
+                    NSlider { visible: page.has("scale"); Layout.fillWidth: true; from: 0.25; to: 4; stepSize: 0.25; decimals: 2; suffix: "×"; set: page.spec.scale || 1
                         onPressedChanged: if (!pressed) page.apply({ scale: value }) }
                     Text { visible: page.has("tail"); text: qsTr("Schweif"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("tail"); Layout.fillWidth: true; from: 1; to: 20; stepSize: 1; suffix: " LEDs"; value: page.spec.tail || 3
+                    NSlider { visible: page.has("tail"); Layout.fillWidth: true; from: 1; to: 20; stepSize: 1; suffix: " LEDs"; set: page.spec.tail || 3
                         onPressedChanged: if (!pressed) page.apply({ tail: value }) }
                     Text { visible: page.has("density"); text: qsTr("Dichte"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("density"); Layout.fillWidth: true; from: 1; to: 100; suffix: " %"; value: page.spec.density || 30
+                    NSlider { visible: page.has("density"); Layout.fillWidth: true; from: 1; to: 100; suffix: " %"; set: page.spec.density || 30
                         onPressedChanged: if (!pressed) page.apply({ density: Math.round(value) }) }
                     Text { visible: page.has("background"); text: qsTr("Hintergrund"); color: Theme.muted; font.pixelSize: 13 }
                     Rectangle { visible: page.has("background"); width: 32; height: 32; radius: 16; color: page.spec.background || "#000000"; border.color: Theme.line; border.width: 2
@@ -280,18 +280,18 @@ Flickable {
                         currentIndex: list.map(function (s) { return s.id }).indexOf(page.spec.sensor || "cpu")
                         onActivated: function (i) { page.apply({ sensor: list[i].id }) } }
                     Text { visible: page.has("temp_low"); text: qsTr("Kalt bis"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("temp_low"); Layout.fillWidth: true; from: 15; to: 80; suffix: " °C"; value: page.spec.temp_low || 30
+                    NSlider { visible: page.has("temp_low"); Layout.fillWidth: true; from: 15; to: 80; suffix: " °C"; set: page.spec.temp_low || 30
                         onPressedChanged: if (!pressed) page.apply({ temp_low: Math.round(value) }) }
                     Text { visible: page.has("temp_high"); text: qsTr("Heiß ab"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("temp_high"); Layout.fillWidth: true; from: 25; to: 100; suffix: " °C"; value: page.spec.temp_high || 80
+                    NSlider { visible: page.has("temp_high"); Layout.fillWidth: true; from: 25; to: 100; suffix: " °C"; set: page.spec.temp_high || 80
                         onPressedChanged: if (!pressed) page.apply({ temp_high: Math.round(value) }) }
                     Text { visible: page.has("reverse"); text: qsTr("Richtung umkehren"); color: Theme.muted; font.pixelSize: 13 }
                     NSwitch { visible: page.has("reverse"); checked: !!page.spec.reverse; onToggled: page.apply({ reverse: checked }) }
                     Text { text: qsTr("Helligkeit dieses Effekts"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
-                    NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; value: page.spec.brightness === undefined ? 100 : page.spec.brightness
+                    NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.brightness === undefined ? 100 : page.spec.brightness
                         onPressedChanged: if (!pressed) page.apply({ brightness: Math.round(value) }) }
                     Text { text: qsTr("Mindesthelligkeit"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
-                    NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; value: page.spec.min_brightness || 0
+                    NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.min_brightness || 0
                         onPressedChanged: if (!pressed) page.apply({ min_brightness: Math.round(value) }) }
                 }
             }

@@ -14,6 +14,8 @@ GpuChip 1.0 GpuChip.qml
 HeatStats 1.0 HeatStats.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
+SensorPicker 1.0 SensorPicker.qml
+SensorTag 1.0 SensorTag.qml
 LedPreview 1.0 LedPreview.qml
 EffectTile 1.0 EffectTile.qml
 SectionLabel 1.0 SectionLabel.qml

@@ -24,7 +24,7 @@ ApplicationWindow {
         return null
     }
     // the sensors to choose from: no second name for the same reading, unless that one is in use
-    function sensorChoices(used) { return (st.sensor_list || []).filter(function (s) { return !s.alias || s.id === used }) }
+    function sensorChoices(used) { var u = [].concat(used); return (st.sensor_list || []).filter(function (s) { return !s.alias || u.indexOf(s.id) >= 0 }) }
     function sensorGroup(g) { return g === "combined" ? qsTr("Zusammengefasst") : qsTr("Einzelne Sensoren") }
     function sensorLabel(id) {
         var l = st.sensors || []

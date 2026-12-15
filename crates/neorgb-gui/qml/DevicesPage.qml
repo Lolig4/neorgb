@@ -132,7 +132,7 @@ Flickable {
                         visible: !dc.off && (dc.dev.zones || []).length > 0
                         width: Math.min(parent.width, 720); spacing: 24
                         Text { text: qsTr("Mindesthelligkeit"); color: Theme.muted; font.pixelSize: 13 }
-                        NSlider { Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; value: page.devCfg(dc.dev.key).min_brightness || 0
+                        NSlider { Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.devCfg(dc.dev.key).min_brightness || 0
                             onPressedChanged: if (!pressed) backend.call("set_device", { key: dc.dev.key, min_brightness: Math.round(value), restart: false }) }
                     }
                 }

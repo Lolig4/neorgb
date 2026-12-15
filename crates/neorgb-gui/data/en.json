@@ -262,5 +262,15 @@
  "Wasserpumpe": "Water pump",
  "Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Doppelklick auf einen Lüfternamen ändert ihn.": "Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Double-click a fan's name to change it.",
  "Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen": "Double-click: add a point  ·  Drag: move a point  ·  Right-click: remove a point",
- "Farbe": "Color"
+ "Farbe": "Color",
+ "Sensoren": "Sensors",
+ "Sensoren wählen": "Choose sensors",
+ "%1 ausgewählt": "%1 selected",
+ "Sensoren ändern": "Change sensors",
+ "+%1 weitere": "+%1 more",
+ "Berechnung": "Calculation",
+ "Wärmster": "Hottest",
+ "wärmster von %1": "hottest of %1",
+ "Durchschnitt von %1": "average of %1",
+ "eine Kurve braucht mindestens einen Sensor": "a curve needs at least one sensor"
 }

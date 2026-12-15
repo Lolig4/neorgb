@@ -2,21 +2,32 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "."
 
+// `set` is the value from the settings. It waits while the slider is in use and a moment
+// after, when an answer to an earlier change may still be on its way.
 Slider {
     id: sl
+    property real set: 0
+    function sync() { if (!pressed && !hold.running) value = set }
+    onSetChanged: sync()
+    onPressedChanged: if (!pressed) hold.restart()
+    onMoved: hold.restart()
+    Component.onCompleted: sync()
+    Timer { id: hold; interval: 800; onTriggered: sl.sync() }
     property color tint: Theme.accent
     property string suffix: ""
     property bool showValue: true
     property int decimals: 0
     implicitHeight: 28
+    // the number has its own room, so that a click lands where the pointer is
+    rightPadding: showValue ? 58 : 6
     background: Item {
         x: sl.leftPadding; y: sl.topPadding + sl.availableHeight / 2 - 3
-        width: sl.availableWidth - (sl.showValue ? 52 : 0); height: 6
+        width: sl.availableWidth; height: 6
         Rectangle { anchors.fill: parent; radius: 3; color: Theme.line }
-        Rectangle { width: sl.visualPosition * parent.width; height: parent.height; radius: 3; color: sl.tint }
+        Rectangle { width: sl.handle.x + sl.handle.width / 2 - sl.leftPadding; height: parent.height; radius: 3; color: sl.tint }
     }
     handle: Rectangle {
-        x: sl.leftPadding + sl.visualPosition * (sl.availableWidth - (sl.showValue ? 52 : 0)) - width / 2
+        x: sl.leftPadding + sl.visualPosition * (sl.availableWidth - width)
         y: sl.topPadding + sl.availableHeight / 2 - height / 2
         width: 18; height: 18; radius: 9
         color: sl.pressed ? "#ffffff" : Theme.text
