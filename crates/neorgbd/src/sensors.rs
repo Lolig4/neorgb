@@ -1,6 +1,5 @@
 //! Temperatures from hwmon, for the temperature effect and the app.
-//!
-//! Interim: once cooling runs through coolercontrold, its sensors come in here.
+//! What hwmon does not have (NVIDIA cards) is pushed in by `cooling`.
 
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -12,7 +11,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 struct Sensor {
     id: String,
     label: String,
-    path: PathBuf,
+    /// None for values pushed in by `cooling`.
+    path: Option<PathBuf>,
     core: &'static str,
     combined: bool,
     value: Option<(f64, Instant)>,
@@ -97,7 +97,7 @@ fn scan(hwmon: &Path, ecores: &HashSet<String>) -> Vec<Sensor> {
             };
             let mut add = |id: String, label: String, core, combined| {
                 out.retain(|s| s.id != id);
-                out.push(Sensor { id, label, path: path.clone(), core, combined, value: None });
+                out.push(Sensor { id, label, path: Some(path.clone()), core, combined, value: None });
             };
             let whole = label.starts_with("Package id ") || ["Tctl", "Tdie", "Composite"].contains(&label.as_str());
             add(format!("hwmon:{chip}:{device}:{label}"), nice, core_kind(&chip, &label, ecores), whole);
@@ -108,9 +108,27 @@ fn scan(hwmon: &Path, ecores: &HashSet<String>) -> Vec<Sensor> {
             }
         }
     }
-    let first = |id: &str| ["liquid", "cpu", "gpu"].iter().position(|x| *x == id).unwrap_or(9);
-    out.sort_by_cached_key(|s| (!s.combined, first(&s.id), natural(&s.label), s.id.clone()));
+    sort(&mut out);
     out
+}
+
+fn sort(sensors: &mut [Sensor]) {
+    let first = |id: &str| ["liquid", "cpu", "gpu"].iter().position(|x| *x == id).unwrap_or(9);
+    sensors.sort_by_cached_key(|s| (!s.combined, first(&s.id), natural(&s.label), s.id.clone()));
+}
+
+impl Inner {
+    fn set(&mut self, id: &str, value: f64) {
+        let wall = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+        let h = self.history.entry(id.to_string()).or_default();
+        h.push_back((wall, value));
+        if h.len() > 600 {
+            h.pop_front();
+        }
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
+            s.value = Some((value, Instant::now()));
+        }
+    }
 }
 
 impl Sensors {
@@ -130,20 +148,35 @@ impl Sensors {
 
     fn poll(&self) {
         // read without the lock: a chip that hangs must not block the app
-        let paths: Vec<_> = self.0.lock().unwrap().sensors.iter().map(|s| (s.id.clone(), s.path.clone())).collect();
+        let paths: Vec<_> = {
+            let g = self.0.lock().unwrap();
+            g.sensors.iter().filter_map(|s| Some((s.id.clone(), s.path.clone()?))).collect()
+        };
         for (id, path) in paths {
             let Ok(raw) = read(path).parse::<f64>() else { continue };
-            let wall = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-            let mut g = self.0.lock().unwrap();
-            let h = g.history.entry(id.clone()).or_default();
-            h.push_back((wall, raw / 1000.0));
-            if h.len() > 600 {
-                h.pop_front();
-            }
-            if let Some(s) = g.sensors.iter_mut().find(|s| s.id == id) {
-                s.value = Some((raw / 1000.0, Instant::now()));
-            }
+            self.0.lock().unwrap().set(&id, raw / 1000.0);
         }
+    }
+
+    /// A value read elsewhere.  The first one adds the sensor to the list.
+    pub fn push(&self, id: &str, label: &str, combined: bool, value: Option<f64>) {
+        let Some(value) = value else { return }; // goes stale by itself
+        let mut g = self.0.lock().unwrap();
+        if !g.sensors.iter().any(|s| s.id == id) {
+            g.sensors.push(Sensor { id: id.into(), label: label.into(), path: None, core: "", combined, value: None });
+            sort(&mut g.sensors);
+        }
+        g.set(id, value);
+    }
+
+    /// The hwmon file of a sensor.
+    pub fn path(&self, id: &str) -> Option<PathBuf> {
+        self.0.lock().unwrap().sensors.iter().find(|s| s.id == id)?.path.clone()
+    }
+
+    pub fn label(&self, id: &str) -> String {
+        let g = self.0.lock().unwrap();
+        g.sensors.iter().find(|s| s.id == id).map_or(id, |s| &s.label).to_string()
     }
 
     pub fn get(&self, id: &str) -> Option<f64> {

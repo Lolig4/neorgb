@@ -1,12 +1,13 @@
 //! NeoRGB lighting service.
 //!
 //! Threads: `rgb` owns the OpenRGB session, renders the effects and writes them to
-//! the devices; `sensors` reads temperatures; each app connection gets its own
+//! the devices; `cooling` talks to coolercontrold; `sensors` reads temperatures; each app connection gets its own
 //! thread in `ipc`.  They share [`Shared`]; no lock is held while talking to
 //! hardware.
 
 pub mod api;
 pub mod config;
+pub mod cooling;
 pub mod effects;
 pub mod ipc;
 pub mod lighting;
@@ -29,6 +30,7 @@ pub struct View {
 pub struct Shared {
     pub cfg: Mutex<config::Config>,
     pub view: Mutex<View>,
+    pub cooling: Mutex<cooling::View>,
     /// Last frame of each zone, for the preview in the app.
     pub preview: Mutex<HashMap<String, Vec<u8>>>,
     /// Zones that blink so the user can find them, and until when.
@@ -36,6 +38,8 @@ pub struct Shared {
     pub sensors: sensors::Sensors,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
+    /// Fan settings or curves changed.
+    pub cooling_changed: AtomicBool,
     /// Look for devices again.
     pub rescan: AtomicBool,
     pub stop: Arc<AtomicBool>,
@@ -48,10 +52,12 @@ impl Shared {
         Arc::new(Shared {
             cfg: Mutex::new(cfg),
             view: Default::default(),
+            cooling: Default::default(),
             preview: Default::default(),
             identify: Default::default(),
             sensors,
             reload: false.into(),
+            cooling_changed: false.into(),
             rescan: false.into(),
             stop: Default::default(),
             started: Instant::now(),

@@ -1,0 +1,454 @@
+//! Fans and GPU temperatures through coolercontrold.
+//!
+//! The daemon runs as root and drives the fans on its own: this thread only hands it
+//! our curves and reads values back.  Fans therefore keep their curve while NeoRGB is
+//! closed.  A curve becomes a profile plus a function (hysteresis, ramps) there.
+
+use crate::effects::num;
+use crate::{Shared, sensors};
+use cooling_client::{
+    Client, Device, DeviceStatus, DeviceType, Error, Function, FunctionKind, NEORGB_TOKEN_FILE, NEORGB_URL, Profile,
+    ProfileKind, TempSource,
+};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+/// Pumps never run slower than this, whatever a curve says.
+const PUMP_MIN: f64 = 50.0;
+
+/// What the app sees.
+#[derive(Default)]
+pub struct View {
+    pub devices: Vec<Value>,
+    pub fans: Vec<Value>,
+}
+
+/// A fan header, pump or GPU fan.
+#[derive(Clone)]
+struct Fan {
+    id: String,
+    /// Our key of the device it belongs to.
+    key: String,
+    uid: String,
+    channel: String,
+    name: String,
+    pump: bool,
+    source: &'static str,
+    writable: bool,
+    range: (f64, f64),
+}
+
+/// What a channel is told to do.
+#[derive(Clone, PartialEq, Debug)]
+enum Order {
+    Hardware,
+    Fixed(u8),
+    Curve(String),
+}
+
+struct Link {
+    client: Client,
+    devices: Vec<Device>,
+    fans: Vec<Fan>,
+    /// Sensors that only coolercontrold can read, by our id.
+    sources: HashMap<String, TempSource>,
+    applied: HashMap<String, Order>,
+    functions: HashMap<String, Function>,
+    profiles: HashMap<String, Profile>,
+}
+
+/// Run until the service stops.
+pub fn run(shared: &Shared) {
+    let mut link: Option<Link> = None;
+    let mut last_error = String::new();
+    while !shared.stopping() {
+        let done = match &mut link {
+            Some(l) => tick(shared, l),
+            None => connect().map(|l| {
+                eprintln!("INFO cooling: {} fans", l.fans.len());
+                last_error.clear();
+                link = Some(l);
+                shared.cooling_changed.store(true, Ordering::Relaxed);
+            }),
+        };
+        let mut wait = 1;
+        if let Err(e) = done {
+            link = None;
+            *shared.cooling.lock().unwrap() = View::default();
+            let e = e.to_string();
+            if e != last_error {
+                eprintln!("WARNING cooling: {e}"); // once, not on every attempt
+                last_error = e;
+            }
+            wait = 5;
+        }
+        for _ in 0..wait * 5 {
+            if shared.stopping() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+fn connect() -> Result<Link, Error> {
+    let url = std::env::var("NEORGB_COOLING_URL").unwrap_or_else(|_| NEORGB_URL.into());
+    let file = std::env::var("NEORGB_COOLING_TOKEN_FILE").unwrap_or_else(|_| NEORGB_TOKEN_FILE.into());
+    let token = std::fs::read_to_string(&file).map_err(|e| Error::Transport(format!("{file}: {e}")))?;
+    let client = Client::new(&url).with_token(token.trim());
+    let devices = client.devices()?;
+    let (fans, sources) = (fans(&devices), gpu_sources(&devices));
+    let mut applied = HashMap::new();
+    for f in &fans {
+        // a channel we drove last time has to be told again, also to let go of it
+        let set = client.device_settings(&f.uid)?;
+        if set.iter().any(|s| s.channel_name == f.channel && s.reset_to_default != Some(true)) {
+            applied.insert(f.id.clone(), Order::Curve(String::new()));
+        }
+    }
+    let functions = client.functions()?.into_iter().map(|f| (f.uid.clone(), f)).collect();
+    let profiles = client.profiles()?.into_iter().map(|p| (p.uid.clone(), p)).collect();
+    Ok(Link { client, devices, fans, sources, applied, functions, profiles })
+}
+
+/// Digits at the end of "fan3"; 0 if there are none.
+fn port(channel: &str) -> u32 {
+    channel.trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(0)
+}
+
+fn fans(devices: &[Device]) -> Vec<Fan> {
+    let mut out = vec![];
+    for d in devices {
+        let nvidia = d.device_type == DeviceType::Gpu && d.name.to_lowercase().contains("nvidia");
+        let (key, source) = match d.device_type {
+            // the Python version's key: fan settings stay valid
+            DeviceType::Hwmon => (format!("hwmon:{}", d.name), "board"),
+            DeviceType::Gpu => {
+                let at = d.info.driver_info.locations.first().unwrap_or(&d.uid);
+                (format!("gpu:{at}"), if nvidia { "nvidia" } else { "gpu" })
+            }
+            _ => (format!("aio:{}", d.uid), "aio"),
+        };
+        for (channel, info) in &d.info.channels {
+            let Some(speed) = &info.speed_options else { continue };
+            let pump = channel.to_lowercase().contains("pump");
+            let n = port(channel);
+            let name = match (&info.label, source) {
+                (Some(l), _) => l.clone(),
+                (_, "board") => format!("Mainboard {n}"),
+                (_, "nvidia" | "gpu") => format!("GPU-Lüfter {}", n.max(1)),
+                _ if pump => "Pumpe".into(),
+                _ => format!("Lüfter {n}"),
+            };
+            out.push(Fan {
+                id: format!("{key}/{channel}"),
+                key: key.clone(),
+                uid: d.uid.clone(),
+                channel: channel.clone(),
+                name,
+                pump,
+                source,
+                writable: speed.fixed_enabled,
+                range: (f64::from(speed.min_duty), f64::from(speed.max_duty)),
+            });
+        }
+    }
+    out.sort_by_cached_key(|f| (!f.pump, f.source != "board", f.key.clone(), port(&f.channel)));
+    out
+}
+
+/// Temperatures NVIDIA's driver does not offer through hwmon.  `gpu` is the hotspot if
+/// the card reports one, as it is for AMD cards.
+fn gpu_sources(devices: &[Device]) -> HashMap<String, TempSource> {
+    let mut out = HashMap::new();
+    let cards = devices.iter().filter(|d| d.device_type == DeviceType::Gpu);
+    // AMD cards have their hwmon directory here and are read there
+    for d in cards.filter(|d| !d.info.driver_info.locations.iter().any(|l| l.contains("/hwmon"))) {
+        let mut add = |id: &str, temp: &str| {
+            if d.info.temps.contains_key(temp) {
+                let src = TempSource { device_uid: d.uid.clone(), temp_name: temp.into() };
+                out.entry(id.to_string()).or_insert(src);
+            }
+        };
+        add("gpu", "GPU Temp Hotspot");
+        add("gpu", "GPU Temp");
+        add("gpu:core", "GPU Temp");
+        add("gpu:hotspot", "GPU Temp Hotspot");
+        add("gpu:memory", "GPU Temp Memory");
+    }
+    out
+}
+
+fn reading(status: &[DeviceStatus], src: &TempSource) -> Option<f64> {
+    let s = status.iter().find(|d| d.uid == src.device_uid)?.latest()?;
+    s.temps.iter().find(|t| t.name == src.temp_name).map(|t| t.temp)
+}
+
+fn tick(shared: &Shared, l: &mut Link) -> Result<(), Error> {
+    let status = l.client.status()?;
+    for (id, src) in &l.sources {
+        let label = match id.as_str() {
+            "gpu" if src.temp_name.ends_with("Hotspot") => "GPU (Hotspot)",
+            "gpu:hotspot" => "GPU Hotspot",
+            "gpu:memory" => "GPU Speicher",
+            _ => "GPU",
+        };
+        shared.sensors.push(id, label, id == "gpu", reading(&status, src));
+    }
+    if shared.cooling_changed.swap(false, Ordering::Relaxed)
+        && let Err(e) = apply(shared, l)
+    {
+        shared.cooling_changed.store(true, Ordering::Relaxed); // once more next time
+        match e {
+            Error::Status { .. } => eprintln!("WARNING cooling: {e}"), // one refused setting: go on
+            e => return Err(e),
+        }
+    }
+    publish(shared, l, &status);
+    Ok(())
+}
+
+/// Our settings for a fan; BIOS or graphics card control if there are none.
+fn fan_cfg(cfg: &Value, f: &Fan) -> Value {
+    let c = &cfg["cooling"]["channels"][&f.id];
+    let mut c = if c.is_object() { c.clone() } else { default_cfg(f.source, f.pump) };
+    if cfg["devices"][&f.key]["fan_control"] == json!(false) {
+        c["mode"] = json!("hardware");
+    }
+    c
+}
+
+pub fn default_cfg(source: &str, pump: bool) -> Value {
+    let curve = match source {
+        "gpu" | "nvidia" => "gpu",
+        _ if pump => "pump_balanced",
+        _ => "balanced",
+    };
+    json!({"mode": "hardware", "curve": curve, "fixed": if pump { 70 } else { 50 }})
+}
+
+/// The temperature a curve follows, as coolercontrold names it.
+fn source(sensors: &sensors::Sensors, l: &Link, id: &str) -> Option<TempSource> {
+    if let Some(s) = l.sources.get(id) {
+        return Some(s.clone());
+    }
+    let path = sensors.path(id)?; // /sys/class/hwmon/hwmon3/temp1_input
+    let chip = path.parent()?.to_str()?;
+    let temp = path.file_name()?.to_str()?.strip_suffix("_input")?;
+    let d = l.devices.iter().find(|d| d.info.driver_info.locations.iter().any(|x| x == chip))?;
+    d.info.temps.contains_key(temp).then(|| TempSource { device_uid: d.uid.clone(), temp_name: temp.into() })
+}
+
+fn order(sensors: &sensors::Sensors, l: &Link, cfg: &Value, f: &Fan) -> Order {
+    let c = fan_cfg(cfg, f);
+    let low = f.range.0.max(if f.pump { PUMP_MIN } else { 0.0 });
+    let fixed = |d: f64| Order::Fixed(d.clamp(low, f.range.1.max(low)).round() as u8);
+    match c["mode"].as_str() {
+        Some("fixed") => fixed(num(&c, "fixed", 50.0)),
+        Some("curve") => {
+            let id = c["curve"].as_str().unwrap_or("balanced");
+            let curve = &cfg["cooling"]["curves"][id];
+            match source(sensors, l, curve["sensor"].as_str().unwrap_or("")) {
+                Some(_) => Order::Curve(if f.pump { format!("{id}-pump") } else { id.into() }),
+                None => fixed(num(&cfg["cooling"]["settings"], "failsafe_duty", 100.0)),
+            }
+        }
+        _ => Order::Hardware,
+    }
+}
+
+/// Curve `id` as a function and a profile.
+fn translate(cfg: &Value, id: &str, src: TempSource, pump: bool) -> (Function, Profile) {
+    let (curve, set) = (&cfg["cooling"]["curves"][id], &cfg["cooling"]["settings"]);
+    let uid = format!("neorgb-{id}{}", if pump { "-pump" } else { "" });
+    let step = |key: &str, default: f64| num(set, key, default).round().clamp(1.0, 100.0) as u8;
+    let function = Function {
+        uid: uid.clone(),
+        name: uid.clone(),
+        duty_minimum: 1,
+        duty_maximum: step("ramp_up", 8.0), // the daemon looks once a second
+        step_size_min_decreasing: 1,
+        step_size_max_decreasing: step("ramp_down", 3.0),
+        threshold_hopping: true, // reach the target even if the last step is tiny
+        bypass_min_at_extremes: true,
+        kind: FunctionKind::Standard {
+            deviance: Some(num(set, "hysteresis", 1.5).clamp(0.0, 10.0)),
+            only_downward: Some(true), // warmer: react at once
+            response_delay: Some(num(curve, "average", 0.0).clamp(0.0, 30.0) as u8),
+        },
+    };
+    let low = if pump { PUMP_MIN } else { 0.0 };
+    let mut points: Vec<(f64, u8)> = vec![];
+    for p in curve["points"].as_array().into_iter().flatten() {
+        let (t, d) = (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(100.0));
+        points.push((t, d.clamp(low, 100.0).round() as u8));
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let kind =
+        ProfileKind::Graph { speed_profile: Some(points), temp_source: Some(src), temp_min: None, temp_max: None };
+    (function, Profile { uid: uid.clone(), name: uid.clone(), function_uid: uid, kind })
+}
+
+/// Bring the daemon in line with our settings; sends only what differs.
+fn apply(shared: &Shared, l: &mut Link) -> Result<(), Error> {
+    let cfg = shared.cfg.lock().unwrap().data.clone();
+    let mut refused = None;
+    for f in l.fans.clone().iter().filter(|f| f.writable) {
+        let want = order(&shared.sensors, l, &cfg, f);
+        if let Order::Curve(name) = &want {
+            let id = name.strip_suffix("-pump").filter(|_| f.pump).unwrap_or(name);
+            let sensor = cfg["cooling"]["curves"][id]["sensor"].as_str().unwrap_or("");
+            let Some(src) = source(&shared.sensors, l, sensor) else { continue };
+            let (function, profile) = translate(&cfg, id, src, f.pump);
+            if let Err(e) = put_curve(l, function, profile) {
+                refused = Some(refuse(e, f)?);
+                continue;
+            }
+        }
+        if l.applied.get(&f.id).unwrap_or(&Order::Hardware) == &want {
+            continue;
+        }
+        let sent = match &want {
+            Order::Hardware => l.client.reset_channel(&f.uid, &f.channel),
+            Order::Fixed(d) => l.client.set_manual_duty(&f.uid, &f.channel, *d),
+            Order::Curve(id) => l.client.set_channel_profile(&f.uid, &f.channel, &format!("neorgb-{id}")),
+        };
+        match sent {
+            Ok(()) => drop(l.applied.insert(f.id.clone(), want)),
+            Err(e) => refused = Some(refuse(e, f)?),
+        }
+    }
+    refused.map_or(Ok(()), Err)
+}
+
+/// A setting the daemon refuses must not keep the other fans from getting theirs;
+/// a lost connection ends the round.
+fn refuse(e: Error, f: &Fan) -> Result<Error, Error> {
+    match e {
+        Error::Status { status, body } => Ok(Error::Status { status, body: format!("{}: {body}", f.name) }),
+        e => Err(e),
+    }
+}
+
+fn put_curve(l: &mut Link, function: Function, profile: Profile) -> Result<(), Error> {
+    match l.functions.get(&function.uid) {
+        Some(old) if *old == function => {}
+        Some(_) => l.client.update_function(&function)?,
+        None => l.client.create_function(&function)?,
+    }
+    l.functions.insert(function.uid.clone(), function);
+    match l.profiles.get(&profile.uid) {
+        Some(old) if *old == profile => {}
+        Some(_) => l.client.update_profile(&profile)?,
+        None => l.client.create_profile(&profile)?,
+    }
+    l.profiles.insert(profile.uid.clone(), profile);
+    Ok(())
+}
+
+fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
+    let mut cfg = shared.cfg.lock().unwrap();
+    let mut view = View::default();
+    let mut by_key: Map<String, Value> = Map::new();
+    for f in &l.fans {
+        let now = status.iter().find(|d| d.uid == f.uid).and_then(|d| d.latest());
+        let now = now.and_then(|s| s.channels.iter().find(|c| c.name == f.channel));
+        let rpm = now.and_then(|c| c.rpm).unwrap_or(0);
+        by_key.entry(&f.key).or_insert(json!([]));
+        if f.source == "board" && !seen(&mut cfg, f, rpm) {
+            continue; // nothing ever spun on this header
+        }
+        let c = fan_cfg(&cfg.data, f);
+        let curve = &cfg.data["cooling"]["curves"][c["curve"].as_str().unwrap_or("")];
+        let follows = c["mode"] == json!("curve");
+        let temp = curve["sensor"].as_str().filter(|_| follows).and_then(|s| shared.sensors.get(s));
+        let failsafe = follows && temp.is_none();
+        let why = curve["sensor"].as_str().filter(|_| failsafe).map(|s| format!("{} fehlt", shared.sensors.label(s)));
+        let stored = &cfg.data["cooling"]["channels"][&f.id];
+        view.fans.push(json!({
+            "id": f.id, "port": port(&f.channel), "pump": f.pump, "name": f.name, "rpm": rpm,
+            "duty": now.and_then(|c| c.duty).map(f64::round), "source": f.source,
+            "hw_name": match f.source { "board" => "BIOS", "aio" => "AIO", _ => "GPU" },
+            "writable": f.writable, "target": null, "temp": temp, "failsafe": failsafe, "why": why.unwrap_or_default(),
+            "cfg": if stored.is_object() { stored.clone() } else { default_cfg(f.source, f.pump) },
+            "managed": cfg.data["devices"][&f.key]["fan_control"] != json!(false),
+        }));
+        by_key[&f.key].as_array_mut().unwrap().push(json!(f.id));
+    }
+    for (key, ids) in by_key {
+        let Some(f) = l.fans.iter().find(|f| f.key == key) else { continue };
+        let Some(d) = l.devices.iter().find(|d| d.uid == f.uid) else { continue };
+        let (kind, name) = match f.source {
+            "board" => ("hwmon_fans", format!("Mainboard-Lüfter · {}", d.name.to_uppercase())),
+            "gpu" => ("amdgpu_fan", d.name.clone()),
+            "nvidia" => ("nvidia_fan", d.name.clone()),
+            _ => ("aio_fan", d.name.clone()),
+        };
+        view.devices.push(json!({"key": key, "kind": kind, "name": name, "label": "", "firmware": "", "status": "ok",
+            "error": "", "path": d.info.driver_info.locations.first(), "zones": [], "fans": ids}));
+    }
+    *shared.cooling.lock().unwrap() = view;
+}
+
+/// Whether a fan ever turned on this mainboard header; remembered in the settings.
+fn seen(cfg: &mut crate::config::Config, f: &Fan, rpm: u32) -> bool {
+    let n = json!(port(&f.channel));
+    let ports = &cfg.data["devices"][&f.key]["seen_ports"];
+    if ports.as_array().is_some_and(|p| p.contains(&n)) {
+        return true;
+    }
+    if rpm == 0 {
+        return false;
+    }
+    let mut ports = ports.as_array().cloned().unwrap_or_default();
+    ports.push(n);
+    cfg.data["devices"][&f.key]["seen_ports"] = json!(ports);
+    cfg.dirty = true;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device(v: Value) -> Device {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn nvidia() -> Device {
+        let t = |l: &str| json!({"label": l, "number": 1});
+        device(
+            json!({"uid": "G", "name": "NVIDIA GeForce RTX 4070 Ti", "system_name": "", "type": "GPU", "type_index": 1,
+            "info": {"channels": {"fan1": {"label": null, "speed_options": {"min_duty": 30, "max_duty": 100, "fixed_enabled": true}},
+                                  "GPU Load": {"label": null, "speed_options": null}},
+                     "temps": {"GPU Temp": t("GPU Temp"), "GPU Temp Hotspot": t("Hotspot")}, "model": null,
+                     "driver_info": {"drv_type": "NVML", "name": null, "version": null, "locations": ["00000000:01:00.0"]},
+                     "temp_min": 0, "temp_max": 100}}),
+        )
+    }
+
+    #[test]
+    fn gpu_fans_and_sensors() {
+        let d = [nvidia()];
+        let f = fans(&d);
+        assert_eq!((f.len(), f[0].id.as_str(), f[0].source), (1, "gpu:00000000:01:00.0/fan1", "nvidia"));
+        let s = gpu_sources(&d);
+        assert_eq!(s["gpu"].temp_name, "GPU Temp Hotspot");
+        assert_eq!(s["gpu:core"].temp_name, "GPU Temp");
+        assert!(!s.contains_key("gpu:memory"));
+    }
+
+    #[test]
+    fn pump_curves_never_go_below_the_minimum() {
+        let cfg = crate::config::BUILTIN["config"].clone();
+        let src = || TempSource { device_uid: "x".into(), temp_name: "temp1".into() };
+        let points = |pump| match translate(&cfg, "quiet", src(), pump).1.kind {
+            ProfileKind::Graph { speed_profile: Some(p), .. } => p,
+            k => panic!("{k:?}"),
+        };
+        assert_eq!(points(false)[0], (25.0, 20));
+        assert!(points(true).iter().all(|p| p.1 >= 50));
+    }
+}

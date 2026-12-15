@@ -2,6 +2,7 @@
 //! service, so the same app works with both.
 
 use crate::config::BUILTIN;
+use crate::cooling::default_cfg;
 use crate::{Shared, lighting};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
@@ -107,6 +108,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                     d["min_brightness"] = json!(v.clamp(0.0, 100.0));
                 }
             });
+            s.cooling_changed.store(true, Ordering::Relaxed);
             if !p["disabled"].is_null() {
                 s.reload.store(true, Ordering::Relaxed);
             }
@@ -122,13 +124,69 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         "rescan" => s.rescan.store(true, Ordering::Relaxed),
         "save" => s.save(true),
         "quit" => s.stop.store(true, Ordering::Relaxed),
-        "set_fan" | "set_curve" | "delete_curve" | "set_cooling" | "add_wled" | "remove_wled" | "rename_wled"
-        | "led_test" | "hw_config" | "set_openrgb" => {
+        "set_fan" | "set_curve" | "delete_curve" | "set_cooling" => {
+            s.change(|c| cooling(c, method, p))?;
+            s.cooling_changed.store(true, Ordering::Relaxed);
+        }
+        "add_wled" | "remove_wled" | "rename_wled" | "led_test" | "hw_config" | "set_openrgb" => {
             return Err(format!("{method}: im neuen Dienst noch nicht eingebaut"));
         }
         _ => return Err(format!("unknown method {method}")),
     }
     Ok(json!(true))
+}
+
+fn cooling(c: &mut Value, method: &str, p: &Value) -> Result<()> {
+    let c = &mut c["cooling"];
+    match method {
+        "set_fan" => {
+            let fan = text(p, "fan")?;
+            let source = if fan.starts_with("gpu:") { "gpu" } else { "" };
+            let ch = entry(&mut c["channels"], fan, default_cfg(source, fan.contains("pump")));
+            for k in ["mode", "curve", "fixed", "label"] {
+                if !p[k].is_null() {
+                    ch[k] = p[k].clone();
+                }
+            }
+        }
+        "set_curve" => {
+            let pair = |v: &Value| Some((v[0].as_f64()?, v[1].as_f64()?.clamp(0.0, 100.0)));
+            let mut points: Vec<_> = p["curve"]["points"].as_array().into_iter().flatten().filter_map(pair).collect();
+            if points.len() < 2 {
+                return Err("eine Kurve braucht mindestens 2 Punkte".into());
+            }
+            points.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let curve = entry(&mut c["curves"], text(p, "id")?, json!({}));
+            for (k, v) in p["curve"].as_object().into_iter().flatten() {
+                curve[k] = v.clone();
+            }
+            curve["points"] = json!(points);
+        }
+        "delete_curve" => {
+            let id = text(p, "id")?;
+            if c["channels"].as_object().into_iter().flatten().any(|(_, ch)| ch["curve"] == id) {
+                return Err("Kurve wird noch verwendet".into());
+            }
+            c["curves"].as_object_mut().and_then(|m| m.shift_remove(id));
+        }
+        _ => {
+            for (k, lo, hi) in [
+                ("hysteresis", 0.0, 10.0),
+                ("ramp_up", 0.5, 100.0),
+                ("ramp_down", 0.5, 100.0),
+                ("failsafe_duty", 0.0, 100.0),
+                ("sensor_timeout", 2.0, 120.0),
+            ] {
+                if let Some(v) = p[k].as_f64() {
+                    c["settings"][k] = json!(v.clamp(lo, hi));
+                }
+            }
+            if let Some(v) = p["hw_fallback"].as_bool() {
+                c["hw_fallback"] = json!(v);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn profiles(l: &mut Value, method: &str, p: &Value) -> Result<()> {
@@ -185,7 +243,8 @@ fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
 fn state(s: &Shared) -> Value {
     let config = s.cfg.lock().unwrap().data.clone();
     let view = s.view.lock().unwrap();
-    let mut devices = view.devices.clone();
+    let cooling = s.cooling.lock().unwrap();
+    let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
     // excluded devices that are not listed otherwise, so they can be switched back on
     for (key, d) in config["devices"].as_object().into_iter().flatten() {
         if d["disabled"] == json!(true) && !devices.iter().any(|x| x["key"] == key.as_str()) {
@@ -206,7 +265,7 @@ fn state(s: &Shared) -> Value {
         .collect();
     let effects = &BUILTIN["effects"];
     json!({
-        "devices": devices, "fans": [], "zones": zones, "sensors": s.sensors.listing(),
+        "devices": devices, "fans": cooling.fans, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": false, "live": false, "error": ""},
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
@@ -247,6 +306,23 @@ mod tests {
         assert!(run("load_profile", json!({"index": 5})).is_err());
         assert!(run("set_zone", json!({})).is_err());
         assert!(run("gibtsnicht", json!({})).is_err());
+    }
+
+    #[test]
+    fn cooling_calls() {
+        let s = shared();
+        let run = |m: &str, p: Value| call(&s, m, &p);
+        assert!(run("set_curve", json!({"id": "x", "curve": {"points": [[1, 2]]}})).is_err());
+        run("set_curve", json!({"id": "x", "curve": {"sensor": "gpu", "points": [[60, 170], [30, 20]]}})).unwrap();
+        run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "mode": "curve", "curve": "x"})).unwrap();
+        run("set_cooling", json!({"hysteresis": 99})).unwrap();
+        assert!(s.cooling_changed.load(Ordering::Relaxed));
+        assert!(run("delete_curve", json!({"id": "x"})).is_err());
+        run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "curve": "cpu"})).unwrap();
+        run("delete_curve", json!({"id": "x"})).unwrap();
+        let c = s.cfg.lock().unwrap().data["cooling"].clone();
+        assert_eq!(c["channels"]["hwmon:nct6798/fan1"], json!({"mode": "curve", "curve": "cpu", "fixed": 50}));
+        assert_eq!((&c["settings"]["hysteresis"], &c["curves"]["x"]), (&json!(10.0), &Value::Null));
     }
 
     #[test]
