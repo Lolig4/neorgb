@@ -317,7 +317,11 @@ Flickable {
                             text: qsTr(page.curCurve.name || "")
                             color: Theme.text; font.pixelSize: 13
                             background: Rectangle { radius: 9; color: Theme.panel; border.color: nameField.activeFocus ? Theme.accent : Theme.line }
-                            onEditingFinished: if (text !== qsTr(page.curCurve.name || "")) page.saveCurve({ name: text })
+                            onEditingFinished: {
+                                var old = qsTr(page.curCurve.name || ""), n = text.trim()
+                                if (n && n !== old && curves[page.selCurve]) page.saveCurve({ name: n })
+                                else if (n !== old) text = Qt.binding(function () { return qsTr(page.curCurve.name || "") })   // no name: keep the old one
+                            }
                         }
                     }
                     Column {

@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMouseEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
@@ -45,12 +46,52 @@ static QString takeString(char *p)
     return s;
 }
 
+// A click anywhere outside a text field finishes it, whatever was clicked.  Most things
+// here take no focus, so the field would otherwise go on waiting for Enter.  It finishes
+// before the click does its work, so a new name goes to what was being renamed.
+class FinishEditing : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::MouseButtonPress) {
+            QQuickItem *field = static_cast<QQuickWindow *>(o)->activeFocusItem();
+            QPointF at = static_cast<QMouseEvent *>(e)->scenePosition();
+            if (field && field->metaObject()->indexOfProperty("cursorPosition") >= 0
+                && !field->contains(field->mapFromScene(at)))
+                field->setFocus(false);
+        }
+        return false;
+    }
+};
+
+// The first visible text field.
+static QQuickItem *textField(QQuickItem *item)
+{
+    if (!item->isVisible())
+        return nullptr;
+    if (item->metaObject()->indexOfProperty("cursorPosition") >= 0)
+        return item;
+    for (QQuickItem *c : item->childItems())
+        if (QQuickItem *f = textField(c))
+            return f;
+    return nullptr;
+}
+
+static void click(QQuickWindow *win, QPointF at)
+{
+    for (QEvent::Type t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent e(t, at, win->mapToGlobal(at), Qt::LeftButton, t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &e);
+    }
+}
+
 // The first visible button with this text.
 static QQuickItem *button(QQuickItem *item, const QString &text)
 {
     if (!item->isVisible())
         return nullptr;
-    if (item->metaObject()->indexOfSignal("clicked()") >= 0 && item->property("text").toString() == text)
+    if (item->metaObject()->indexOfSignal("clicked()") >= 0 && (item->property("text").toString() == text || item->property("label").toString() == text))
         return item;
     for (QQuickItem *c : item->childItems())
         if (QQuickItem *b = button(c, text))
@@ -107,6 +148,7 @@ extern "C" int neorgb_run(int argc, char **argv)
         return 1;
     }
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    win->installEventFilter(new FinishEditing(win));
     std::unique_ptr<Tray> tray;
     QLocalServer server;
     if (shot.isEmpty()) {
@@ -147,12 +189,29 @@ extern "C" int neorgb_run(int argc, char **argv)
             backend.call(spec.section(' ', 0, 0), QJsonDocument::fromJson(params.toUtf8()).object().toVariantMap());
         });
     }
-    if (qEnvironmentVariableIsSet("NEORGB_PRESS")) {   // dev helper: NEORGB_PRESS='Kurve,Neue Kurve' presses these buttons
+    // dev helper: NEORGB_PRESS='Kurve,Neue Kurve,=Leise' presses these buttons, with = types into the first text field
+    if (qEnvironmentVariableIsSet("NEORGB_PRESS")) {
         int at = 1500;
         for (const QString &text : qEnvironmentVariable("NEORGB_PRESS").split(',')) {
             QTimer::singleShot(at, [win, text] {
+                if (text.startsWith('=')) {
+                    if (QQuickItem *f = textField(win->contentItem())) {
+                        f->forceActiveFocus();
+                        f->setProperty("text", text.mid(1));
+                    }
+                    return;
+                }
                 QQuickItem *b = button(win->contentItem(), text);
-                if (!b || !QMetaObject::invokeMethod(b, "clicked"))
+                for (QQuickItem *p = b; p; p = p->parentItem())   // scroll it into view
+                    if (p->metaObject()->indexOfProperty("contentY") >= 0) {
+                        double y = b->mapToItem(p, QPointF()).y() + p->property("contentY").toDouble() - p->height() / 2;
+                        p->setProperty("contentY", qBound(0.0, y, qMax(0.0, p->property("contentHeight").toDouble() - p->height())));
+                        break;
+                    }
+                QPointF at = b ? b->mapToScene(QPointF(b->width() / 2, b->height() / 2)) : QPointF();
+                if (b && QRectF(QPointF(), win->size()).contains(at))
+                    click(win, at);
+                else
                     fprintf(stderr, "no button '%s'\n", qPrintable(text));
             });
             at += 1500;
@@ -182,6 +241,14 @@ extern "C" int neorgb_run(int argc, char **argv)
     if (english != "Cooling")
         qml << "Sprachwechsel greift nicht: '" + english + "'";
     // settings must reach the service the way the pages send them
+    win->setProperty("page", 1);
+    QQuickItem *field = textField(win->contentItem());
+    if (field)
+        field->forceActiveFocus();
+    bool typing = field && field->hasActiveFocus();
+    click(win, QPointF(3, 3));
+    if (!typing || field->hasActiveFocus())
+        qml << "Ein Klick daneben beendet die Eingabe nicht";
     QQmlExpression sent(engine.rootContext(), nullptr, "backend.paramsText({ fan: 'a', curve: { points: [[1, 2]] } })");
     QString params = sent.evaluate().toString();
     if (params != R"({"curve":{"points":[[1,2]]},"fan":"a"})")
