@@ -183,6 +183,32 @@ pub struct TempSource {
     pub temp_name: String,
 }
 
+/// Several temperatures as one ("custom sensor" of the daemon). `id` is also its temp name
+/// on the daemon's custom sensors device. While a source is missing it reads 100 °C.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MixedTemp {
+    pub id: String,
+    pub cs_type: MixedTag,
+    pub mix_function: MixFunction,
+    pub sources: Vec<MixedSource>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum MixedTag {
+    Mix,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MixedSource {
+    pub temp_source: TempSource,
+    pub weight: u8,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct CustomSensorsDto {
+    pub custom_sensors: Vec<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum MixFunction {
     Min,

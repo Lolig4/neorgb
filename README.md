@@ -9,8 +9,8 @@ RGB lighting and fan control for Linux in one app.
   its dock. One effect for everything or one per zone, profiles, saved effects,
   and colours that follow the screen if you like.
 - **Fans and pumps** on the mainboard, on NVIDIA and AMD graphics cards and on AIOs,
-  controlled by [CoolerControl](https://docs.coolercontrol.org). Curves can follow any
-  temperature sensor, with hysteresis, smoothing and a limit on how fast speeds change.
+  controlled by [CoolerControl](https://docs.coolercontrol.org). A curve can follow any
+  temperature sensor, or the average or the hottest of several, with hysteresis, smoothing and a limit on how fast speeds change.
 - **Fail-safe:** fan control is a system service of its own and keeps running without
   the app. If it fails, the BIOS takes over again at once. If the sensor of a curve is
   missing, its fans run at a speed you can set (100 % by default).

@@ -276,6 +276,21 @@ impl Client {
 
     // ---- functions ----------------------------------------------------------------
 
+    /// The custom sensors that mix temperatures; other kinds are left out.
+    pub fn mixed_temps(&self) -> Result<Vec<MixedTemp>> {
+        let r: CustomSensorsDto = serde_json::from_str(&self.get_text("/custom-sensors")?)?;
+        Ok(r.custom_sensors.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+    }
+
+    /// Every source must have a reading now, or the daemon refuses.
+    pub fn create_mixed_temp(&self, m: &MixedTemp) -> Result<()> {
+        self.send("POST", "/custom-sensors", Some(serde_json::to_string(m)?)).map(|_| ())
+    }
+
+    pub fn update_mixed_temp(&self, m: &MixedTemp) -> Result<()> {
+        self.send("PUT", "/custom-sensors", Some(serde_json::to_string(m)?)).map(|_| ())
+    }
+
     /// `GET /functions`.
     pub fn functions(&self) -> Result<Vec<Function>> {
         let r: FunctionsDto = serde_json::from_str(&self.get_text("/functions")?)?;

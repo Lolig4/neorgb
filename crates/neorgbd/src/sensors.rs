@@ -184,6 +184,12 @@ impl Sensors {
         g.sensors.iter().find(|s| s.id == id)?.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v)
     }
 
+    /// It had a reading and has none any more.
+    pub fn lost(&self, id: &str) -> bool {
+        let g = self.0.lock().unwrap();
+        g.sensors.iter().any(|s| s.id == id && s.value.is_some_and(|(_, at)| at.elapsed() >= MAX_AGE))
+    }
+
     /// `[[unix time, °C], ...]` of the last `seconds`.
     pub fn history(&self, id: &str, seconds: f64) -> Value {
         let g = self.0.lock().unwrap();

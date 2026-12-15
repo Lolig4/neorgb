@@ -163,6 +163,20 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
                 curve[k] = v.clone();
             }
             curve["points"] = json!(points);
+            // `sensor` stays the first of `sensors`; naming only `sensor` means just that one
+            if !p["curve"]["sensors"].is_null() {
+                let mut list: Vec<&str> = vec![];
+                for s in p["curve"]["sensors"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    if !list.contains(&s) && list.len() < 50 {
+                        list.push(s);
+                    }
+                }
+                let first = *list.first().ok_or("eine Kurve braucht mindestens einen Sensor")?;
+                curve["sensor"] = json!(first);
+                curve["sensors"] = json!(list);
+            } else if !p["curve"]["sensor"].is_null() {
+                curve["sensors"] = json!([p["curve"]["sensor"]]);
+            }
         }
         "delete_curve" => {
             let id = text(p, "id")?;
@@ -338,6 +352,15 @@ mod tests {
         assert!(run("set_curve", json!({"id": "x", "curve": {"points": [[1, 2]]}})).is_err());
         run("set_curve", json!({"id": "x", "curve": {"sensor": "gpu", "points": [[60, 170], [30, 20]]}})).unwrap();
         run("set_fan", json!({"fan": "hwmon:nct6798/fan1", "mode": "curve", "curve": "x"})).unwrap();
+        let sensors = |v: Value| {
+            run("set_curve", json!({"id": "x", "curve": {"points": [[1, 2], [3, 4]], "sensors": v}}))?;
+            let c = s.cfg.lock().unwrap().data["cooling"]["curves"]["x"].clone();
+            Ok::<_, String>((c["sensor"].clone(), c["sensors"].clone()))
+        };
+        assert_eq!(sensors(json!(["cpu", "gpu", "cpu"])).unwrap(), (json!("cpu"), json!(["cpu", "gpu"])));
+        assert!(sensors(json!([])).is_err());
+        run("set_curve", json!({"id": "x", "curve": {"sensor": "gpu", "points": [[1, 2], [3, 4]]}})).unwrap();
+        assert_eq!(s.cfg.lock().unwrap().data["cooling"]["curves"]["x"]["sensors"], json!(["gpu"]));
         run("set_cooling", json!({"hysteresis": 99})).unwrap();
         assert!(s.cooling_changed.load(Ordering::Relaxed));
         assert!(run("delete_curve", json!({"id": "x"})).is_err());

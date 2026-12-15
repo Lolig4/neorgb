@@ -7,8 +7,8 @@
 use crate::effects::num;
 use crate::{Shared, sensors};
 use cooling_client::{
-    Client, Device, DeviceStatus, DeviceType, Error, Function, FunctionKind, NEORGB_TOKEN_FILE, NEORGB_URL, Profile,
-    ProfileKind, TempSource,
+    Client, Device, DeviceStatus, DeviceType, Error, Function, FunctionKind, MixFunction, MixedSource, MixedTag,
+    MixedTemp, NEORGB_TOKEN_FILE, NEORGB_URL, Profile, ProfileKind, TempSource,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -61,6 +61,9 @@ struct Link {
     applied: HashMap<String, Order>,
     functions: HashMap<String, Function>,
     profiles: HashMap<String, Profile>,
+    mixed: HashMap<String, MixedTemp>,
+    /// Curves with a sensor that stopped answering.
+    lost: Vec<String>,
 }
 
 /// Run until the service stops.
@@ -115,7 +118,8 @@ fn connect() -> Result<Link, Error> {
     }
     let functions = client.functions()?.into_iter().map(|f| (f.uid.clone(), f)).collect();
     let profiles = client.profiles()?.into_iter().map(|p| (p.uid.clone(), p)).collect();
-    Ok(Link { client, devices, fans, sources, applied, functions, profiles })
+    let mixed = client.mixed_temps()?.into_iter().map(|m| (m.id.clone(), m)).collect();
+    Ok(Link { client, devices, fans, sources, applied, functions, profiles, mixed, lost: vec![] })
 }
 
 /// Digits at the end of "fan3"; 0 if there are none.
@@ -183,7 +187,15 @@ fn fans(devices: &[Device], vendor: &str) -> Vec<Fan> {
             });
         }
     }
-    out.sort_by_cached_key(|f| (!f.pump, f.source != "board", f.key.clone(), port(&f.channel)));
+    // AIO and pumps, CPU, graphics card, then the case
+    let group = |f: &Fan| match f.source {
+        "aio" => 0,
+        _ if f.pump => 0,
+        _ if f.header == "CPU_FAN" => 1,
+        "gpu" | "nvidia" => 2,
+        _ => 3,
+    };
+    out.sort_by_cached_key(|f| (group(f), !f.pump, f.key.clone(), port(&f.channel)));
     out
 }
 
@@ -225,6 +237,16 @@ fn tick(shared: &Shared, l: &mut Link) -> Result<(), Error> {
             _ => "GPU",
         };
         shared.sensors.push(id, label, id == "gpu", reading(&status, src));
+    }
+    let lost = {
+        let cfg = shared.cfg.lock().unwrap();
+        let curves = cfg.data["cooling"]["curves"].as_object().into_iter().flatten();
+        let lost = curves.filter(|(_, c)| curve_sensors(c).into_iter().any(|s| shared.sensors.lost(s)));
+        lost.map(|(id, _)| id.clone()).collect::<Vec<_>>()
+    };
+    if lost != l.lost {
+        l.lost = lost;
+        shared.cooling_changed.store(true, Ordering::Relaxed);
     }
     if shared.cooling_changed.swap(false, Ordering::Relaxed)
         && let Err(e) = apply(shared, l)
@@ -270,6 +292,49 @@ fn source(sensors: &sensors::Sensors, l: &Link, id: &str) -> Option<TempSource> 
     d.info.temps.contains_key(temp).then(|| TempSource { device_uid: d.uid.clone(), temp_name: temp.into() })
 }
 
+/// The sensors a curve follows, at least one.
+pub fn curve_sensors(curve: &Value) -> Vec<&str> {
+    let many: Vec<_> = curve["sensors"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if many.is_empty() { vec![curve["sensor"].as_str().unwrap_or("")] } else { many }
+}
+
+/// What a curve goes by: the average of its sensors or the hottest one.  None if one is missing.
+fn curve_temp(sensors: &sensors::Sensors, curve: &Value) -> Option<f64> {
+    let temps: Vec<f64> = curve_sensors(curve).into_iter().map(|s| sensors.get(s)).collect::<Option<_>>()?;
+    Some(match hottest(curve) {
+        true => temps.into_iter().fold(f64::MIN, f64::max),
+        false => temps.iter().sum::<f64>() / temps.len() as f64,
+    })
+}
+
+fn hottest(curve: &Value) -> bool {
+    curve["mix"] == "max"
+}
+
+/// The temperature curve `id` follows in the daemon.  Several sensors become one there, so
+/// that the curve goes on without us.
+fn curve_source(
+    sensors: &sensors::Sensors,
+    l: &Link,
+    id: &str,
+    curve: &Value,
+) -> Option<(TempSource, Option<MixedTemp>)> {
+    let mut all: Vec<TempSource> =
+        curve_sensors(curve).into_iter().map(|s| source(sensors, l, s)).collect::<Option<_>>()?;
+    if all.len() == 1 {
+        return Some((all.remove(0), None));
+    }
+    let device = l.devices.iter().find(|d| d.device_type == DeviceType::CustomSensors)?;
+    let name = format!("neorgb-{id}");
+    let mixed = MixedTemp {
+        id: name.clone(),
+        cs_type: MixedTag::Mix,
+        mix_function: if hottest(curve) { MixFunction::Max } else { MixFunction::Avg },
+        sources: all.into_iter().map(|temp_source| MixedSource { temp_source, weight: 1 }).collect(),
+    };
+    Some((TempSource { device_uid: device.uid.clone(), temp_name: name }, Some(mixed)))
+}
+
 fn order(sensors: &sensors::Sensors, l: &Link, cfg: &Value, f: &Fan) -> Order {
     let c = fan_cfg(cfg, f);
     let low = f.range.0.max(if f.pump { PUMP_MIN } else { 0.0 });
@@ -279,7 +344,8 @@ fn order(sensors: &sensors::Sensors, l: &Link, cfg: &Value, f: &Fan) -> Order {
         Some("curve") => {
             let id = c["curve"].as_str().unwrap_or("balanced");
             let curve = &cfg["cooling"]["curves"][id];
-            match source(sensors, l, curve["sensor"].as_str().unwrap_or("")) {
+            // the daemon alone would count a lost sensor as 100 °C, or keep the last value of a CPU
+            match curve_source(sensors, l, id, curve).filter(|_| !l.lost.iter().any(|x| x == id)) {
                 Some(_) => Order::Curve(if f.pump { format!("{id}-pump") } else { id.into() }),
                 None => fixed(num(&cfg["cooling"]["settings"], "failsafe_duty", 100.0)),
             }
@@ -328,10 +394,10 @@ fn apply(shared: &Shared, l: &mut Link) -> Result<(), Error> {
         let want = order(&shared.sensors, l, &cfg, f);
         if let Order::Curve(name) = &want {
             let id = name.strip_suffix("-pump").filter(|_| f.pump).unwrap_or(name);
-            let sensor = cfg["cooling"]["curves"][id]["sensor"].as_str().unwrap_or("");
-            let Some(src) = source(&shared.sensors, l, sensor) else { continue };
+            let curve = &cfg["cooling"]["curves"][id];
+            let Some((src, mixed)) = curve_source(&shared.sensors, l, id, curve) else { continue };
             let (function, profile) = translate(&cfg, id, src, f.pump);
-            if let Err(e) = put_curve(l, function, profile) {
+            if let Err(e) = mixed.map_or(Ok(()), |m| put_mixed(l, m)).and_then(|()| put_curve(l, function, profile)) {
                 refused = Some(refuse(e, f)?);
                 continue;
             }
@@ -359,6 +425,16 @@ fn refuse(e: Error, f: &Fan) -> Result<Error, Error> {
         Error::Status { status, body } => Ok(Error::Status { status, body: format!("{}: {body}", f.name) }),
         e => Err(e),
     }
+}
+
+fn put_mixed(l: &mut Link, mixed: MixedTemp) -> Result<(), Error> {
+    match l.mixed.get(&mixed.id) {
+        Some(old) if *old == mixed => return Ok(()),
+        Some(_) => l.client.update_mixed_temp(&mixed)?,
+        None => l.client.create_mixed_temp(&mixed)?,
+    }
+    l.mixed.insert(mixed.id.clone(), mixed);
+    Ok(())
 }
 
 fn put_curve(l: &mut Link, function: Function, profile: Profile) -> Result<(), Error> {
@@ -392,9 +468,10 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let c = fan_cfg(&cfg.data, f);
         let curve = &cfg.data["cooling"]["curves"][c["curve"].as_str().unwrap_or("")];
         let follows = c["mode"] == json!("curve");
-        let temp = curve["sensor"].as_str().filter(|_| follows).and_then(|s| shared.sensors.get(s));
+        let temp = follows.then(|| curve_temp(&shared.sensors, curve)).flatten();
         let failsafe = follows && temp.is_none();
-        let why = curve["sensor"].as_str().filter(|_| failsafe).map(|s| format!("{} fehlt", shared.sensors.label(s)));
+        let gone = curve_sensors(curve).into_iter().find(|s| shared.sensors.get(s).is_none());
+        let why = gone.filter(|_| failsafe).map(|s| format!("{} fehlt", shared.sensors.label(s)));
         let stored = &cfg.data["cooling"]["channels"][&f.id];
         view.fans.push(json!({
             "id": f.id, "port": port(&f.channel), "pump": f.pump, "name": f.name, "header": f.header, "rpm": rpm,
@@ -476,14 +553,31 @@ mod tests {
     }
 
     #[test]
+    fn curves_with_several_sensors() {
+        let s = sensors::Sensors::default();
+        s.push("cpu", "CPU", true, Some(50.0));
+        s.push("gpu", "GPU", true, Some(80.0));
+        assert_eq!(curve_temp(&s, &json!({"sensor": "cpu"})), Some(50.0));
+        assert_eq!(curve_temp(&s, &json!({"sensor": "cpu", "sensors": ["cpu", "gpu"]})), Some(65.0));
+        assert_eq!(curve_temp(&s, &json!({"sensors": ["cpu", "gpu"], "mix": "max"})), Some(80.0));
+        assert_eq!(curve_temp(&s, &json!({"sensors": ["cpu", "liquid"]})), None);
+        assert_eq!(curve_temp(&s, &json!({})), None);
+    }
+
+    #[test]
     fn asus_headers_have_names() {
         let speed = json!({"label": null, "speed_options": {"min_duty": 0, "max_duty": 100, "fixed_enabled": true}});
-        let d = [device(json!({"uid": "N", "name": "nct6798", "system_name": "", "type": "Hwmon", "type_index": 1,
-            "info": {"channels": {"fan2": speed, "fan7": speed}, "temps": {}, "model": null, "temp_min": 0, "temp_max": 100,
-                     "driver_info": {"drv_type": "Kernel", "name": null, "version": null, "locations": []}}}))];
+        let d = [
+            device(json!({"uid": "N", "name": "nct6798", "system_name": "", "type": "Hwmon", "type_index": 1,
+            "info": {"channels": {"fan1": speed, "fan2": speed, "fan7": speed}, "temps": {}, "model": null, "temp_min": 0, "temp_max": 100,
+                     "driver_info": {"drv_type": "Kernel", "name": null, "version": null, "locations": []}}})),
+            nvidia(),
+        ];
         let names = |v| fans(&d, v).iter().map(|f| (f.name.clone(), f.pump)).collect::<Vec<_>>();
-        assert_eq!(names("ASUSTeK COMPUTER INC."), [("AIO-Pumpe".into(), true), ("CPU-Lüfter".into(), false)]);
-        assert_eq!(names("Micro-Star"), [("Mainboard 2".into(), false), ("Mainboard 7".into(), false)]);
+        let asus = [("AIO-Pumpe", true), ("CPU-Lüfter", false), ("GPU-Lüfter 1", false), ("Gehäuselüfter 1", false)];
+        assert_eq!(names("ASUSTeK COMPUTER INC."), asus.map(|(n, p)| (n.to_string(), p)));
+        let other = ["GPU-Lüfter 1", "Mainboard 1", "Mainboard 2", "Mainboard 7"];
+        assert_eq!(names("Micro-Star"), other.map(|n| (n.to_string(), false)));
     }
 
     #[test]
