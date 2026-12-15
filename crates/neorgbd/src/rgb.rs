@@ -115,6 +115,11 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         session.detect()?;
         let mut devs: Vec<Dev> = session.devices()?.into_iter().map(|d| open(d, &wleds)).collect();
         name(&mut devs);
+        let keys: Vec<String> = devs.iter().map(|d| d.key.clone()).collect();
+        for (old, new) in renamed(&shared.cfg.lock().unwrap().data, &keys) {
+            eprintln!("INFO settings of {old} now belong to {new}");
+            shared.change(|c| move_settings(c, &old, &new));
+        }
         prepare(shared, &mut devs);
         eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
@@ -126,6 +131,41 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
     }
     *shared.view.lock().unwrap() = View::default();
     session.shutdown()
+}
+
+/// Settings whose device got a new name in OpenRGB, as `(old key, new key)`.  Without this
+/// an excluded device would be driven again after an update.
+fn renamed(cfg: &Value, present: &[String]) -> Vec<(String, String)> {
+    // "orgb:NAME:IDENTITY"; names have no colon, identities may
+    let split = |k: &str| {
+        let (name, id) = k.strip_prefix("orgb:")?.split_once(':')?;
+        Some((name.to_string(), id.to_string()))
+    };
+    let mut out = vec![];
+    for new in present.iter().filter(|k| cfg["devices"][k.as_str()].is_null()) {
+        // a serial number of zeros identifies nothing
+        let Some((_, id)) = split(new).filter(|(_, id)| id.chars().any(|c| c != '0')) else { continue };
+        let same = |k: &&String| !present.contains(k) && split(k).is_some_and(|(_, i)| i == id);
+        let old: Vec<_> = cfg["devices"].as_object().into_iter().flatten().map(|(k, _)| k).filter(same).collect();
+        if let [old] = old[..] {
+            out.push((old.clone(), new.clone()));
+        }
+    }
+    out
+}
+
+/// Device settings and the effects of its zones; saved effects and profiles stay as they are.
+fn move_settings(cfg: &mut Value, old: &str, new: &str) {
+    if let Some(d) = cfg["devices"].as_object_mut().and_then(|m| m.shift_remove(old)) {
+        cfg["devices"][new] = d;
+    }
+    if let Some(zones) = cfg["lighting"]["zones"].as_object_mut() {
+        let moved: Vec<String> = zones.keys().filter(|z| z.starts_with(&format!("{old}/"))).cloned().collect();
+        for z in moved {
+            let v = zones.shift_remove(&z).unwrap_or_default();
+            zones.insert(format!("{new}{}", &z[old.len()..]), v);
+        }
+    }
 }
 
 fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
@@ -266,6 +306,25 @@ fn blink(shared: &Shared, zone: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_name_keeps_the_settings() {
+        let ram = |name: &str, at: &str| format!("orgb:{name}:I2C: SMBus (/dev/i2c-3), address {at}");
+        let (old, new) = (ram("Corsair Vengeance Pro RGB", "0x5B"), ram("Corsair Vengeance RGB Pro DDR4", "0x5B"));
+        let mut cfg = json!({"devices": {}, "lighting": {"zones": {}}});
+        cfg["devices"][&old] = json!({"disabled": true});
+        cfg["devices"][ram("Corsair Vengeance Pro RGB", "0x59")] = json!({"disabled": false});
+        cfg["lighting"]["zones"][format!("{old}/z0")] = json!({"follow": true});
+        let present = [new.clone(), "orgb:Dock:0000".to_string()];
+        let moves = renamed(&cfg, &present);
+        assert_eq!(moves, [(old.clone(), new.clone())]);
+        move_settings(&mut cfg, &old, &new);
+        assert_eq!(cfg["devices"][&new]["disabled"], true);
+        assert!(cfg["devices"][&old].is_null() && cfg["lighting"]["zones"][format!("{new}/z0")].is_object());
+        assert_eq!(renamed(&cfg, &present), []);
+        // the old name is still around: not a rename
+        assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);
+    }
 
     #[test]
     fn identities_match_the_python_version() {
