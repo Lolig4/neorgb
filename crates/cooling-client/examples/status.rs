@@ -11,10 +11,7 @@ fn main() -> Result<(), cooling_client::Error> {
     let url = std::env::var("CC_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
     let mut client = Client::new(&url);
     let hs = client.handshake()?;
-    println!(
-        "daemon at {url}: handshake={} safe_mode={}",
-        hs.shake, hs.safe_mode
-    );
+    println!("daemon at {url}: handshake={} safe_mode={}", hs.shake, hs.safe_mode);
     if let Ok(t) = std::env::var("CC_TOKEN") {
         client = client.with_token(t);
     } else if let Ok(p) = std::env::var("CC_PASSWORD") {
@@ -24,21 +21,11 @@ fn main() -> Result<(), cooling_client::Error> {
         return Ok(());
     }
     let h = client.health()?;
-    println!(
-        "version {} up {} on {}",
-        h.details.version, h.details.uptime, h.system.name
-    );
+    println!("version {} up {} on {}", h.details.version, h.details.uptime, h.system.name);
 
-    let status: HashMap<_, _> = client
-        .status()?
-        .into_iter()
-        .map(|s| (s.uid.clone(), s))
-        .collect();
+    let status: HashMap<_, _> = client.status()?.into_iter().map(|s| (s.uid.clone(), s)).collect();
     for dev in client.devices()? {
-        println!(
-            "\n{} [{:?}] uid={} driver={}",
-            dev.name, dev.device_type, dev.uid, dev.info.driver_info.drv_type
-        );
+        println!("\n{} [{:?}] uid={} driver={}", dev.name, dev.device_type, dev.uid, dev.info.driver_info.drv_type);
         let latest = status.get(&dev.uid).and_then(|s| s.latest());
         for (name, info) in &dev.info.temps {
             let t = latest.and_then(|s| s.temps.iter().find(|t| &t.name == name));
@@ -55,17 +42,11 @@ fn main() -> Result<(), cooling_client::Error> {
             println!(
                 "  fan  {:<20} duty {:>5} rpm {:>5}  range {}-{}% {}",
                 name,
-                st.and_then(|c| c.duty)
-                    .map_or("n/a".into(), |d| format!("{d:.0}%")),
-                st.and_then(|c| c.rpm)
-                    .map_or("n/a".into(), |r| r.to_string()),
+                st.and_then(|c| c.duty).map_or("n/a".into(), |d| format!("{d:.0}%")),
+                st.and_then(|c| c.rpm).map_or("n/a".into(), |r| r.to_string()),
                 so.min_duty,
                 so.max_duty,
-                if so.fixed_enabled {
-                    "(controllable)"
-                } else {
-                    "(read-only)"
-                },
+                if so.fixed_enabled { "(controllable)" } else { "(read-only)" },
             );
         }
     }

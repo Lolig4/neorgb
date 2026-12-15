@@ -29,10 +29,7 @@ fn devices_with_nvidia_hotspot_and_fans() {
     assert_eq!(gpu.info.driver_info.drv_type, "NVML");
     let temps: Vec<_> = gpu.info.temps.keys().map(String::as_str).collect();
     assert_eq!(temps, ["GPU Temp", "GPU Temp Hotspot", "GPU Temp Memory"]);
-    let fans: Vec<_> = gpu
-        .controllable_channels()
-        .map(|(n, c)| (n, c.speed_options.clone().unwrap()))
-        .collect();
+    let fans: Vec<_> = gpu.controllable_channels().map(|(n, c)| (n, c.speed_options.clone().unwrap())).collect();
     assert_eq!(fans.len(), 1);
     assert_eq!(fans[0].0, "fan1");
     assert_eq!(fans[0].1.min_duty, 30);
@@ -53,17 +50,10 @@ fn status_latest_temps_rpm_duty() {
     let v: Value = serde_json::from_str(include_str!("fixtures/status.json")).unwrap();
     let s: Vec<DeviceStatus> = serde_json::from_value(v["devices"].clone()).unwrap();
     let st = s[0].latest().unwrap();
-    let hot = st
-        .temps
-        .iter()
-        .find(|t| t.name == "GPU Temp Hotspot")
-        .unwrap();
+    let hot = st.temps.iter().find(|t| t.name == "GPU Temp Hotspot").unwrap();
     assert_eq!(hot.temp, 58.3);
     let fan = st.channels.iter().find(|c| c.name == "fan1").unwrap();
-    assert_eq!(
-        (fan.duty, fan.rpm, fan.watts),
-        (Some(35.0), Some(1120), None)
-    );
+    assert_eq!((fan.duty, fan.rpm, fan.watts), (Some(35.0), Some(1120), None));
     assert_eq!(st.channels[1].rpm, None);
 }
 
@@ -73,33 +63,16 @@ fn profiles_roundtrip_every_kind() {
     let ps: Vec<Profile> = serde_json::from_value(v["profiles"].clone()).unwrap();
     assert_eq!(ps.len(), 5);
     assert_eq!(ps[0].kind, ProfileKind::Default);
-    assert_eq!(
-        ps[1].kind,
-        ProfileKind::Fixed {
-            speed_fixed: Some(50)
-        }
-    );
+    assert_eq!(ps[1].kind, ProfileKind::Fixed { speed_fixed: Some(50) });
     match &ps[2].kind {
-        ProfileKind::Graph {
-            speed_profile,
-            temp_source,
-            ..
-        } => {
+        ProfileKind::Graph { speed_profile, temp_source, .. } => {
             assert_eq!(speed_profile.as_ref().unwrap()[2], (80.5, 100));
             assert_eq!(temp_source.as_ref().unwrap().temp_name, "GPU Temp Hotspot");
         }
         k => panic!("{k:?}"),
     }
-    assert!(matches!(
-        &ps[3].kind,
-        ProfileKind::Mix {
-            mix_function_type: Some(MixFunction::Max),
-            ..
-        }
-    ));
-    assert!(
-        matches!(&ps[4].kind, ProfileKind::Overlay { offset_profile: Some(o), .. } if o[1] == (50, -3))
-    );
+    assert!(matches!(&ps[3].kind, ProfileKind::Mix { mix_function_type: Some(MixFunction::Max), .. }));
+    assert!(matches!(&ps[4].kind, ProfileKind::Overlay { offset_profile: Some(o), .. } if o[1] == (50, -3)));
     // Serialization must stay on the wire shape: flat object with p_type discriminator.
     let out = serde_json::to_value(&ps[1]).unwrap();
     assert_eq!(
@@ -119,11 +92,7 @@ fn functions_parse_and_roundtrip() {
     assert_eq!(fs[0].kind, FunctionKind::Identity);
     assert_eq!(
         fs[1].kind,
-        FunctionKind::Standard {
-            deviance: Some(2.0),
-            only_downward: Some(true),
-            response_delay: Some(2)
-        }
+        FunctionKind::Standard { deviance: Some(2.0), only_downward: Some(true), response_delay: Some(2) }
     );
     for f in &fs {
         let back: Function = serde_json::from_value(serde_json::to_value(f).unwrap()).unwrap();

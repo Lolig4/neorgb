@@ -56,6 +56,11 @@ use std::time::Duration;
 pub const ADMIN_USER: &str = "CCAdmin";
 /// Default daemon address.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:11987";
+/// Our own daemon (neorgb-cooling.service). Not the default port, so that it never mixes
+/// with a CoolerControl the user installed separately.
+pub const NEORGB_URL: &str = "http://127.0.0.1:11990";
+/// Access token for our daemon, written by neorgb-cooling-setup, readable by group neorgb.
+pub const NEORGB_TOKEN_FILE: &str = "/var/lib/neorgb/cooling-token";
 
 /// Handle to one daemon. Cheap to clone-by-rebuild; holds a connection pool.
 pub struct Client {
@@ -74,12 +79,7 @@ impl Client {
             .http_status_as_error(false)
             .build()
             .into();
-        Client {
-            base: base_url.trim_end_matches('/').to_string(),
-            agent,
-            token: None,
-            cookie: None,
-        }
+        Client { base: base_url.trim_end_matches('/').to_string(), agent, token: None, cookie: None }
     }
 
     /// Authenticate with an access token (`cc_...`).
@@ -90,31 +90,20 @@ impl Client {
 
     /// Log in with the admin password and keep the session cookie.
     pub fn login(mut self, password: &str) -> Result<Self> {
-        let basic = format!(
-            "Basic {}",
-            base64(format!("{ADMIN_USER}:{password}").as_bytes())
-        );
-        let resp = self
-            .agent
-            .post(&self.url("/login"))
-            .header("Authorization", &basic)
-            .send_empty()
-            .map_err(transport)?;
+        let basic = format!("Basic {}", base64(format!("{ADMIN_USER}:{password}").as_bytes()));
+        let resp =
+            self.agent.post(&self.url("/login")).header("Authorization", &basic).send_empty().map_err(transport)?;
         let cookie = resp
             .headers()
             .get_all("set-cookie")
             .iter()
             .filter_map(|v| v.to_str().ok())
-            .find_map(|v| {
-                v.strip_prefix("cc=")
-                    .map(|rest| format!("cc={}", rest.split(';').next().unwrap_or("")))
-            });
+            .find_map(|v| v.strip_prefix("cc=").map(|rest| format!("cc={}", rest.split(';').next().unwrap_or(""))));
         let (status, body) = status_body(resp)?;
         if !(200..300).contains(&status) {
             return Err(Error::Status { status, body });
         }
-        self.cookie =
-            Some(cookie.ok_or_else(|| Error::Transport("login gave no session cookie".into()))?);
+        self.cookie = Some(cookie.ok_or_else(|| Error::Transport("login gave no session cookie".into()))?);
         Ok(self)
     }
 
@@ -178,11 +167,7 @@ impl Client {
 
     /// `GET /handshake`: unauthenticated reachability check.
     pub fn handshake(&self) -> Result<Handshake> {
-        let mut resp = self
-            .agent
-            .get(&self.url("/handshake"))
-            .call()
-            .map_err(transport)?;
+        let mut resp = self.agent.get(&self.url("/handshake")).call().map_err(transport)?;
         let status = resp.status().as_u16();
         let body = resp.body_mut().read_to_string().map_err(transport)?;
         Ok(serde_json::from_str(&ok_or_status(status, body)?)?)
@@ -193,20 +178,28 @@ impl Client {
         Ok(serde_json::from_str(&self.get_text("/health")?)?)
     }
 
+    /// `POST /set-passwd`: replace the admin password. Ends every session; log in again.
+    pub fn set_password(&self, current: &str, new: &str) -> Result<()> {
+        let mut req = self.agent.post(&self.url("/set-passwd"));
+        if let Some(cookie) = &self.cookie {
+            req = req.header("Cookie", cookie);
+        }
+        let basic = format!("Basic {}", base64(format!("{ADMIN_USER}:{new}").as_bytes()));
+        let body = serde_json::json!({ "current_password": current }).to_string();
+        let resp = req
+            .header("Authorization", &basic)
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(transport)?;
+        let (status, body) = status_body(resp)?;
+        ok_or_status(status, body).map(|_| ())
+    }
+
     /// `POST /tokens` (session required, see [`Client::login`]). The raw token is
     /// returned once. `expires_at` is RFC 3339 or `None` for no expiry.
-    pub fn create_token(
-        &self,
-        label: &str,
-        write_access: bool,
-        expires_at: Option<&str>,
-    ) -> Result<CreatedToken> {
+    pub fn create_token(&self, label: &str, write_access: bool, expires_at: Option<&str>) -> Result<CreatedToken> {
         let body = serde_json::json!({"label": label, "write_access": write_access, "expires_at": expires_at});
-        Ok(serde_json::from_str(&self.send(
-            "POST",
-            "/tokens",
-            Some(body.to_string()),
-        )?)?)
+        Ok(serde_json::from_str(&self.send("POST", "/tokens", Some(body.to_string()))?)?)
     }
 
     // ---- devices / status ---------------------------------------------------------
@@ -242,36 +235,20 @@ impl Client {
     /// channel's `min_duty..=max_duty`; the daemon rejects values outside).
     pub fn set_manual_duty(&self, device_uid: &str, channel: &str, duty: u8) -> Result<()> {
         let body = serde_json::json!({ "speed_fixed": duty }).to_string();
-        self.send(
-            "PUT",
-            &channel_path(device_uid, channel, "manual"),
-            Some(body),
-        )
-        .map(|_| ())
+        self.send("PUT", &channel_path(device_uid, channel, "manual"), Some(body)).map(|_| ())
     }
 
     /// `PUT .../settings/{channel}/profile`: let the daemon drive the channel from a profile.
-    pub fn set_channel_profile(
-        &self,
-        device_uid: &str,
-        channel: &str,
-        profile_uid: &str,
-    ) -> Result<()> {
+    pub fn set_channel_profile(&self, device_uid: &str, channel: &str, profile_uid: &str) -> Result<()> {
         let body = serde_json::json!({ "profile_uid": profile_uid }).to_string();
-        self.send(
-            "PUT",
-            &channel_path(device_uid, channel, "profile"),
-            Some(body),
-        )
-        .map(|_| ())
+        self.send("PUT", &channel_path(device_uid, channel, "profile"), Some(body)).map(|_| ())
     }
 
     /// `PUT .../settings/{channel}/reset`: clear the setting, back to device default.
     /// Note: for most hwmon fans this leaves the last duty in place (no firmware mode
     /// to hand back to); NVIDIA fans return to the driver's automatic curve.
     pub fn reset_channel(&self, device_uid: &str, channel: &str) -> Result<()> {
-        self.send("PUT", &channel_path(device_uid, channel, "reset"), None)
-            .map(|_| ())
+        self.send("PUT", &channel_path(device_uid, channel, "reset"), None).map(|_| ())
     }
 
     // ---- profiles -----------------------------------------------------------------
@@ -284,14 +261,12 @@ impl Client {
 
     /// `POST /profiles`: create. `profile.uid` must be unique (caller-chosen).
     pub fn create_profile(&self, profile: &Profile) -> Result<()> {
-        self.send("POST", "/profiles", Some(serde_json::to_string(profile)?))
-            .map(|_| ())
+        self.send("POST", "/profiles", Some(serde_json::to_string(profile)?)).map(|_| ())
     }
 
     /// `PUT /profiles`: update the profile with the same `uid`.
     pub fn update_profile(&self, profile: &Profile) -> Result<()> {
-        self.send("PUT", "/profiles", Some(serde_json::to_string(profile)?))
-            .map(|_| ())
+        self.send("PUT", "/profiles", Some(serde_json::to_string(profile)?)).map(|_| ())
     }
 
     /// `DELETE /profiles/{uid}`.
@@ -309,14 +284,12 @@ impl Client {
 
     /// `POST /functions`.
     pub fn create_function(&self, f: &Function) -> Result<()> {
-        self.send("POST", "/functions", Some(serde_json::to_string(f)?))
-            .map(|_| ())
+        self.send("POST", "/functions", Some(serde_json::to_string(f)?)).map(|_| ())
     }
 
     /// `PUT /functions`.
     pub fn update_function(&self, f: &Function) -> Result<()> {
-        self.send("PUT", "/functions", Some(serde_json::to_string(f)?))
-            .map(|_| ())
+        self.send("PUT", "/functions", Some(serde_json::to_string(f)?)).map(|_| ())
     }
 
     /// `DELETE /functions/{uid}`.
@@ -326,11 +299,7 @@ impl Client {
 }
 
 fn channel_path(device_uid: &str, channel: &str, action: &str) -> String {
-    format!(
-        "/devices/{}/settings/{}/{action}",
-        enc(device_uid),
-        enc(channel)
-    )
+    format!("/devices/{}/settings/{}/{action}", enc(device_uid), enc(channel))
 }
 
 fn transport(e: ureq::Error) -> Error {
@@ -344,11 +313,7 @@ fn status_body(mut resp: ureq::http::Response<ureq::Body>) -> Result<(u16, Strin
 }
 
 fn ok_or_status(status: u16, body: String) -> Result<String> {
-    if (200..300).contains(&status) {
-        Ok(body)
-    } else {
-        Err(Error::Status { status, body })
-    }
+    if (200..300).contains(&status) { Ok(body) } else { Err(Error::Status { status, body }) }
 }
 
 /// Percent-encode a path segment (RFC 3986 unreserved characters stay).

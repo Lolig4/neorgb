@@ -16,13 +16,7 @@ pub enum Error {
 impl Error {
     /// True for HTTP 401 and 403.
     pub fn is_auth(&self) -> bool {
-        matches!(
-            self,
-            Error::Status {
-                status: 401 | 403,
-                ..
-            }
-        )
+        matches!(self, Error::Status { status: 401 | 403, .. })
     }
 }
 

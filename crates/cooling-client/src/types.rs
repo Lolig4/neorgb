@@ -119,11 +119,7 @@ pub struct Device {
 impl Device {
     /// Channels whose duty can be set, with their names.
     pub fn controllable_channels(&self) -> impl Iterator<Item = (&str, &ChannelInfo)> {
-        self.info
-            .channels
-            .iter()
-            .filter(|(_, c)| c.is_controllable())
-            .map(|(n, c)| (n.as_str(), c))
+        self.info.channels.iter().filter(|(_, c)| c.is_controllable()).map(|(n, c)| (n.as_str(), c))
     }
 }
 
@@ -245,11 +241,7 @@ pub(crate) struct ProfilesDto {
 #[serde(tag = "f_type")]
 pub enum FunctionKind {
     Identity,
-    Standard {
-        deviance: Option<f64>,
-        only_downward: Option<bool>,
-        response_delay: Option<u8>,
-    },
+    Standard { deviance: Option<f64>, only_downward: Option<bool>, response_delay: Option<u8> },
 }
 
 /// A function post-processes a profile's target duty (hysteresis, step limits).
