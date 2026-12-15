@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Property, QLocale, QObject, QProcess, QSettings, QTimer, QTranslator, QUrl, Signal, Slot
@@ -37,6 +38,23 @@ def _version() -> str:
         import re
         m = re.search(r'^version = "(.+)"', (HERE.parent.parent / "pyproject.toml").read_text(), re.M)
         return m.group(1) if m else "?"
+
+
+def _program_files() -> dict[str, tuple]:
+    """Inode and change time of our own files.
+
+    Not the mtime: packages set that to the changelog date, so it stays the
+    same when the same version is built and installed again.
+    """
+    out = {}
+    for f in HERE.parent.rglob("*"):
+        if f.suffix in (".py", ".qml", ".svg") or f.name == "qmldir":
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            out[str(f)] = (st.st_ino, st.st_ctime)
+    return out
 
 
 class Translator(QTranslator):
@@ -367,6 +385,12 @@ class Backend(QObject):
         else:
             self.startDaemon()
 
+    def restart_outdated_daemon(self, installed: float) -> None:
+        """Restart neorgbd if it was started before the files installed at that time."""
+        uptime = self._state.get("uptime")
+        if self._connected and uptime is not None and time.time() - uptime < installed and self._unit_active():
+            subprocess.run(["systemctl", "--user", "--no-block", "restart", UNIT], capture_output=True)
+
     @Slot()
     def stopDaemon(self) -> None:
         """Switch neorgbd off.  It stays enabled, so it comes back on the next login."""
@@ -384,6 +408,7 @@ class Tray(QObject):
     def __init__(self, app: QApplication, backend: Backend, win, icon: QIcon) -> None:
         super().__init__(app)
         self.app, self.backend, self.win = app, backend, win
+        self.files = _program_files()
         self.menu = QMenu()
         self.a_status = QAction(self.menu, enabled=False)
         self.a_show = QAction(self.menu, triggered=self.show_window)
@@ -426,7 +451,22 @@ class Tray(QObject):
         else:
             self.backend.startDaemon()
 
+    def _restart_if_updated(self) -> None:
+        """After an update, replace this process with the new version."""
+        files = _program_files()
+        if not files or files == self.files:
+            return
+        self.backend.restart_outdated_daemon(max(ctime for _, ctime in files.values()))
+        self.icon.hide()
+        try:
+            os.execv(sys.executable, sys.orig_argv)
+        except OSError:          # keep running with the old version
+            self.files = files
+            self.icon.show()
+
     def show_window(self) -> None:
+        if not self.win.isVisible():     # opened again after it was closed to the tray
+            self._restart_if_updated()
         self.win.show()
         self.win.raise_()
         self.win.requestActivate()
