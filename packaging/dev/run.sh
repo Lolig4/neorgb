@@ -5,5 +5,5 @@
 set -eu
 cd "$(dirname "$0")/../.."
 podman image exists neorgb-dev || podman build -t neorgb-dev -f packaging/dev/Containerfile packaging/dev
-exec podman run --rm --security-opt label=disable --tmpfs /sys/class/hwmon -v "$PWD:/src" -w /src \
+exec podman run --rm --security-opt label=disable --tmpfs /sys/class/hwmon:notmpcopyup -v "$PWD:/src" -w /src \
     -v neorgb-cargo:/root/.cargo -e CARGO_TERM_COLOR=never neorgb-dev "$@"
