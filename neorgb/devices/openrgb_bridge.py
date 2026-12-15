@@ -228,6 +228,8 @@ class OpenRGBBridge(threading.Thread):
         self.status = "starting"
         self.error = ""
         self._reload = False
+        self._resized = False          # set by _load when it resized a zone
+        self._resize_restarts = 0      # server restarts since sizes last settled
 
     # ---- interface used by the daemon
     def zones(self) -> list[Zone]:
@@ -319,6 +321,7 @@ class OpenRGBBridge(threading.Thread):
                     self.sdk.resize_zone(c["idx"], zi, int(n))
                     resized = True
         if resized:
+            self._resized = True
             time.sleep(0.5)
             return self._load()
         names: dict[str, int] = {}
@@ -360,6 +363,8 @@ class OpenRGBBridge(threading.Thread):
                 self._connect()
                 time.sleep(2)
                 self._load()
+                if self._restart_after_resize():
+                    continue
                 self.status, self.error = "ok", ""
                 backoff = 2.0
                 last_reload = started = time.monotonic()
@@ -371,6 +376,8 @@ class OpenRGBBridge(threading.Thread):
                     if self._reload or self.sdk.list_changed or (since > 8 and time.monotonic() - started < 60):
                         self.sdk.list_changed = False
                         self._load()
+                        if self._restart_after_resize():
+                            break
                         last_reload = time.monotonic()
                     with self._lock:
                         frames, self._frame = self._frame, None
@@ -394,6 +401,37 @@ class OpenRGBBridge(threading.Thread):
                     self.sdk = None
                 self.stop_evt.wait(backoff)
                 backoff = min(30.0, backoff * 2)
+
+    def _restart_after_resize(self) -> bool:
+        """Restart our private server once after a zone was resized.
+
+        Some controllers (ASUS Aura USB addressable headers) only take a new
+        LED count when OpenRGB sets them up at start; a runtime resize leaves
+        the strip on its hardware effect.  OpenRGB keeps the size in
+        sizes.ors, so the restarted server comes up with it.  At most one
+        restart per change, so a size the server does not keep cannot loop.
+        """
+        resized, self._resized = self._resized, False
+        if not resized:
+            self._resize_restarts = 0
+            return False
+        if not self.cfg.get("spawn", True) or self._resize_restarts >= 1:
+            return False
+        self._resize_restarts += 1
+        log.info("OpenRGB: Zonengröße geändert, starte den Server neu")
+        if self.sdk:
+            self.sdk.close()
+            self.sdk = None
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.proc = None
+        self.status = "starting"
+        return True
 
     def close(self) -> None:
         self.stop_evt.set()
