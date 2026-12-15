@@ -262,6 +262,7 @@ fn state(s: &Shared) -> Value {
                 "status": "disabled", "error": "", "path": "", "zones": [], "fans": []}));
         }
     }
+    devices.sort_by_key(|d| d["status"] == "disabled"); // excluded ones last, the rest keeps its order
     let zones: Vec<_> = view
         .zones
         .iter()
@@ -291,6 +292,17 @@ mod tests {
 
     fn shared() -> std::sync::Arc<Shared> {
         Shared::new(Config::load(std::path::Path::new("/nonexistent")), Default::default())
+    }
+
+    #[test]
+    fn excluded_devices_come_last() {
+        let s = shared();
+        let dev = |key: &str, status: &str| json!({"key": key, "status": status});
+        s.cooling.lock().unwrap().devices = vec![dev("a", "disabled"), dev("c", "ok"), dev("b", "ok")];
+        call(&s, "set_device", &json!({"key": "0", "disabled": true, "name": "RAM"})).unwrap();
+        let state = call(&s, "state", &json!({})).unwrap();
+        let keys: Vec<_> = state["devices"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect();
+        assert_eq!(keys, ["c", "b", "a", "0"]);
     }
 
     #[test]
