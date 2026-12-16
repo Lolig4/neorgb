@@ -46,6 +46,9 @@ pub struct Shared {
     pub mice_scan: AtomicBool,
     /// Zones that blink so the user can find them, and until when.
     pub identify: Mutex<HashMap<String, Instant>>,
+    /// While the LED count of a zone is being set: device key, zone index, count, until when.
+    /// Its first LEDs light green, everything else stays dark.
+    pub count_test: Mutex<Option<(String, u32, u32, Instant)>>,
     pub sensors: sensors::Sensors,
     /// Why a WLED controller does not answer, by device key; empty if it does.
     pub wled_errors: Mutex<HashMap<String, String>>,
@@ -74,6 +77,7 @@ impl Shared {
             mice_orders: Default::default(),
             mice_scan: false.into(),
             identify: Default::default(),
+            count_test: Default::default(),
             sensors,
             wled_errors: Default::default(),
             reload: false.into(),

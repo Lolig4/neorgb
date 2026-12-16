@@ -90,6 +90,17 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let until = Instant::now() + Duration::from_secs_f64(p["seconds"].as_f64().unwrap_or(4.0).clamp(0.0, 60.0));
             s.identify.lock().unwrap().insert(text(p, "zone")?.to_string(), until);
         }
+        "count_test" => {
+            *s.count_test.lock().unwrap() = match p["count"].as_u64() {
+                Some(n) => Some((
+                    text(p, "key")?.into(),
+                    number(p, "zone")? as u32,
+                    n as u32,
+                    Instant::now() + Duration::from_secs(60),
+                )),
+                None => None,
+            };
+        }
         "set_device" => {
             let key = text(p, "key")?;
             s.change(|c| {
@@ -119,6 +130,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 let d = entry(&mut c["devices"], key, json!({}));
                 entry(d, "zone_sizes", json!({}))[zone.to_string()] = json!(size);
             });
+            *s.count_test.lock().unwrap() = None;
             s.reload.store(true, Ordering::Relaxed);
         }
         "rescan" => s.rescan.store(true, Ordering::Relaxed),
@@ -411,7 +423,10 @@ mod tests {
     #[test]
     fn device_calls() {
         let s = shared();
+        call(&s, "count_test", &json!({"key": "k", "zone": 2, "count": 8})).unwrap();
+        assert_eq!(s.count_test.lock().unwrap().as_ref().map(|t| (t.0.as_str(), t.1, t.2)), Some(("k", 2, 8)));
         call(&s, "set_orgb_zone", &json!({"key": "k", "zone": 2, "size": 60})).unwrap();
+        assert!(s.count_test.lock().unwrap().is_none(), "applying ends the test");
         assert!(s.reload.swap(false, Ordering::Relaxed));
         call(&s, "set_device", &json!({"key": "k", "disabled": true, "name": "Board", "restart": false})).unwrap();
         assert!(s.reload.load(Ordering::Relaxed));

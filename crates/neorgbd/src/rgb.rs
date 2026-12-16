@@ -31,6 +31,8 @@ struct Dev<'s> {
     sent: HashMap<u32, Vec<u8>>,
     last_write: Instant,
     wled: Option<Wled>,
+    /// Zone index and LED count from before a count test changed it.
+    trial: Option<(u32, u32)>,
 }
 
 impl Dev<'_> {
@@ -192,7 +194,18 @@ fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
     };
     let label = i.name.clone();
     let last_write = Instant::now() - Duration::from_secs(60);
-    Dev { dev, key, label, disabled: false, direct: false, zones: vec![], sent: HashMap::new(), last_write, wled }
+    Dev {
+        dev,
+        key,
+        label,
+        disabled: false,
+        direct: false,
+        zones: vec![],
+        sent: HashMap::new(),
+        last_write,
+        wled,
+        trial: None,
+    }
 }
 
 /// Number devices that share a name: "X", "X #2", ...
@@ -217,6 +230,9 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
         d.sent.clear();
         if d.disabled {
             continue; // never touch an excluded device
+        }
+        if let Err(e) = end_trial(d) {
+            eprintln!("WARNING {}: {e}", d.label);
         }
         if let Err(e) = take_over(d, &cfg["zone_sizes"]) {
             eprintln!("WARNING {}: {e}", d.label);
@@ -274,7 +290,18 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let fps = num(&light, "fps", 30.0).clamp(5.0, 60.0);
     let master = num(&light, "brightness", 100.0) / 100.0;
     let mut preview = HashMap::new();
+    let test = counting(shared);
     for d in devs.iter_mut().filter(|d| d.direct) {
+        if let Some(t) = &test {
+            test_frame(d, t, &mut preview);
+            continue;
+        }
+        if d.trial.is_some() {
+            if let Err(e) = end_trial(d) {
+                eprintln!("WARNING {}: {e}", d.label);
+            }
+            d.sent.clear();
+        }
         let dev_min = num(shared.cfg.lock().unwrap().device(&d.key), "min_brightness", 0.0);
         let mut changed = false;
         let due = d.last_write.elapsed() >= d.min_interval();
@@ -310,6 +337,78 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     std::thread::sleep(Duration::from_secs_f64(1.0 / fps).saturating_sub(begin.elapsed()));
 }
 
+/// The running count test as (device key, zone index, count), if there is one.
+fn counting(shared: &Shared) -> Option<(String, u32, u32)> {
+    let mut g = shared.count_test.lock().unwrap();
+    match &*g {
+        Some((_, _, _, until)) if *until <= Instant::now() => {
+            *g = None;
+            None
+        }
+        Some((key, zone, n, _)) => Some((key.clone(), *zone, *n)),
+        None => None,
+    }
+}
+
+/// The colours of a zone during a count test: the first `lit` LEDs green, the rest off.
+fn test_colors(leds: u32, lit: u32) -> Vec<u8> {
+    (0..leds).flat_map(|i| if i < lit { [0, 255, 0] } else { [0, 0, 0] }).collect()
+}
+
+/// One frame of a count test: the zone under test gets as many LEDs as it can have, of which
+/// the first `n` light green; all other LEDs of all devices stay dark.
+fn test_frame(d: &mut Dev, (key, zone, n): &(String, u32, u32), preview: &mut HashMap<String, Vec<u8>>) {
+    if d.key == *key
+        && let Some(z) = d.dev.info().zones.iter().find(|z| z.index == *zone).cloned()
+    {
+        // as long as the app allows, so that the LEDs behind the count are switched off too
+        let n = z.leds_max.min(300).max(z.leds_min);
+        if z.resizable() && z.leds_count != n {
+            d.trial.get_or_insert((z.index, z.leds_count));
+            let resized = d
+                .dev
+                .resize_zone(z.index, n)
+                .and_then(|()| d.dev.wait_for_update())
+                .and_then(|()| d.dev.refresh().map(|_| ()));
+            if let Err(e) = resized {
+                eprintln!("WARNING {}: {e}", d.label);
+            }
+            d.sent.clear();
+        }
+    }
+    let mut changed = false;
+    for z in d.dev.info().zones.clone().iter().filter(|z| z.leds_count > 0) {
+        let lit = if d.key == *key && z.index == *zone { *n } else { 0 };
+        let rgb = test_colors(z.leds_count, lit);
+        if d.sent.get(&z.index) != Some(&rgb) {
+            let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
+            match d.dev.set_zone_colors(z.index, &colors) {
+                Ok(()) => changed = true,
+                Err(e) => eprintln!("WARNING {}: {e}", d.label),
+            }
+            d.sent.insert(z.index, rgb.clone());
+        }
+        preview.insert(format!("{}/z{}", d.key, z.index), rgb);
+    }
+    if changed || d.last_write.elapsed() > Duration::from_secs(1) {
+        if let Err(e) = d.dev.update_leds() {
+            eprintln!("WARNING {}: {e}", d.label);
+        }
+        d.last_write = Instant::now();
+    }
+}
+
+/// Give the zone of a count test its old LED count back.
+fn end_trial(d: &mut Dev) -> Result<(), Error> {
+    let Some((zone, count)) = d.trial.take() else { return Ok(()) };
+    if d.dev.info().zones.iter().any(|z| z.index == zone && z.leds_count != count) {
+        d.dev.resize_zone(zone, count)?;
+        d.dev.wait_for_update()?;
+        d.dev.refresh()?;
+    }
+    Ok(())
+}
+
 /// On or off while a zone is being identified, None otherwise.
 fn blink(shared: &Shared, zone: &str) -> Option<bool> {
     let mut g = shared.identify.lock().unwrap();
@@ -342,6 +441,13 @@ mod tests {
         assert_eq!(renamed(&cfg, &present), []);
         // the old name is still around: not a rename
         assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);
+    }
+
+    #[test]
+    fn a_count_test_lights_the_first_leds_green() {
+        assert_eq!(test_colors(3, 2), [0, 255, 0, 0, 255, 0, 0, 0, 0]);
+        assert_eq!(test_colors(2, 0), [0; 6]);
+        assert_eq!(test_colors(2, 5), [0, 255, 0, 0, 255, 0]);
     }
 
     #[test]

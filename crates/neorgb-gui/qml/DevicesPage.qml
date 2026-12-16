@@ -359,6 +359,8 @@ Flickable {
                         from: modelData.min; to: Math.min(modelData.max, 300); value: modelData.count; editable: true
                         height: 34
                         palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
+                        // the first LEDs light green and all others go dark until „Übernehmen“
+                        onValueModified: backend.call("count_test", { key: dev.key, zone: modelData.index, count: value })
                     }
                     NButton { visible: modelData.max > modelData.min; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
                         onClicked: backend.call("set_orgb_zone", { key: dev.key, zone: modelData.index, size: zs.value }) }
