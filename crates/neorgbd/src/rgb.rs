@@ -151,6 +151,9 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
             } else if shared.keymaps.swap(false, Ordering::Relaxed) {
                 place_keys(shared, &mut devs);
             }
+            if shared.sleeping.load(Ordering::Relaxed) {
+                standby(shared, &mut devs);
+            }
             frame(shared, &mut engine, &mut devs);
         }
     }
@@ -350,6 +353,34 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
         d.zones.push((z.index, zone));
     }
     Ok(())
+}
+
+/// Switch all lights off and wait for the PC to wake up again.  The clock stands still in
+/// standby, so the limit only counts when standby does not come about and nobody says so.
+fn standby(shared: &Shared, devs: &mut [Dev]) {
+    let begin = Instant::now();
+    for d in devs.iter_mut().filter(|d| d.direct) {
+        for z in d.dev.info().zones.clone() {
+            let black = vec![Color::new(0, 0, 0); z.leds_count as usize];
+            if let Err(e) = d.dev.set_zone_colors(z.index, &black) {
+                eprintln!("WARNING {}: {e}", d.label);
+            }
+        }
+        if let Err(e) = d.dev.update_leds() {
+            eprintln!("WARNING {}: {e}", d.label);
+        }
+        d.sent.clear(); // all colours anew afterwards
+    }
+    for d in devs.iter().filter(|d| d.direct) {
+        let _ = d.dev.wait_for_update();
+    }
+    // the mouse and its dock write from a queue of their own
+    std::thread::sleep(Duration::from_millis(400));
+    shared.dark.store(true, Ordering::Relaxed);
+    while shared.sleeping.load(Ordering::Relaxed) && !shared.stopping() && begin.elapsed() < Duration::from_secs(30) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    shared.sleeping.store(false, Ordering::Relaxed);
 }
 
 /// Render one frame, hand it to the devices and wait for the next one.

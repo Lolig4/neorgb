@@ -19,6 +19,7 @@ pub mod mouse;
 pub mod rgb;
 pub mod screen;
 pub mod sensors;
+pub mod sleep;
 pub mod watch;
 pub mod wled;
 
@@ -73,6 +74,9 @@ pub struct Shared {
     pub keymaps: AtomicBool,
     /// Fan settings or curves changed.
     pub cooling_changed: AtomicBool,
+    /// The PC is about to sleep: lights off.  `dark` answers that they are.
+    pub sleeping: AtomicBool,
+    pub dark: AtomicBool,
     /// Look for devices again.
     pub rescan: AtomicBool,
     pub stop: Arc<AtomicBool>,
@@ -101,6 +105,8 @@ impl Shared {
             reload: false.into(),
             keymaps: false.into(),
             cooling_changed: false.into(),
+            sleeping: false.into(),
+            dark: false.into(),
             rescan: false.into(),
             stop: Default::default(),
             started: Instant::now(),
