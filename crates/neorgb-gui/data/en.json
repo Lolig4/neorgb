@@ -492,5 +492,12 @@
  "Ring, eigene Anzahl": "Ring, any count",
  "LED-Streifen": "LED strip",
  "Scrollen": "Scrolling",
- "100 % scrollt das Mausrad so weit wie in anderen Programmen, nach den Einstellungen des Systems.": "At 100 % the mouse wheel scrolls as far as in other programs, following the system's settings."
+ "100 % scrollt das Mausrad so weit wie in anderen Programmen, nach den Einstellungen des Systems.": "At 100 % the mouse wheel scrolls as far as in other programs, following the system's settings.",
+ "Einstellungen für %1": "Settings for %1",
+ "Variante": "Look",
+ "Fließend": "Flowing",
+ "Ganz aus": "Fully dark",
+ "Dunkelste Stelle": "Darkest point",
+ "Farbübergang": "Colour transition",
+ "Allgemein": "General"
 }

@@ -225,7 +225,9 @@
    "name": "Atmen",
    "params": [
     "colors",
-    "speed"
+    "speed",
+    "dark",
+    "blend"
    ]
   },
   "spectrum": {

@@ -250,9 +250,19 @@ Flickable {
                     }
                 }
 
+                // what only this effect has, then what every effect has
+                SectionLabel { visible: ownSettings.visible; text: qsTr("Einstellungen für %1").arg(qsTr((page.effects[page.spec.effect] || { name: "" }).name)) }
                 GridLayout {
+                    id: ownSettings
+                    visible: page.params.some(function (p) { return p.indexOf("colors") !== 0 })
                     width: Math.min(parent.width, 720)
                     columns: 2; columnSpacing: 24; rowSpacing: 10
+                    Text { visible: page.has("dark"); text: qsTr("Variante"); color: Theme.muted; font.pixelSize: 13 }
+                    Row { id: looks; visible: page.has("dark"); spacing: 8
+                        readonly property real dark: page.spec.dark === undefined ? 12 : page.spec.dark
+                        readonly property real blend: page.spec.blend === undefined ? 100 : page.spec.blend
+                        Chip { text: qsTr("Fließend"); selected: looks.dark === 12 && looks.blend === 100; onClicked: page.apply({ dark: 12, blend: 100 }) }
+                        Chip { text: qsTr("Ganz aus"); selected: looks.dark === 0 && looks.blend === 0; onClicked: page.apply({ dark: 0, blend: 0 }) } }
                     Text { visible: page.has("screen_area"); text: qsTr("Bildbereich"); color: Theme.muted; font.pixelSize: 13 }
                     Row { visible: page.has("screen_area"); spacing: 8
                         Chip { text: qsTr("Rand rundum"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
@@ -274,6 +284,12 @@ Flickable {
                     Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Reaktion") : qsTr("Geschwindigkeit"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
                         onPressedChanged: if (!pressed) page.apply({ speed: Math.round(value) }) }
+                    Text { visible: page.has("dark"); text: qsTr("Dunkelste Stelle"); color: Theme.muted; font.pixelSize: 13 }
+                    NSlider { visible: page.has("dark"); Layout.fillWidth: true; from: 0; to: 80; stepSize: 1; suffix: " %"; set: looks.dark
+                        onPressedChanged: if (!pressed) page.apply({ dark: Math.round(value) }) }
+                    Text { visible: page.has("blend"); text: qsTr("Farbübergang"); color: Theme.muted; font.pixelSize: 13 }
+                    NSlider { visible: page.has("blend"); Layout.fillWidth: true; from: 0; to: 100; stepSize: 5; suffix: " %"; set: looks.blend
+                        onPressedChanged: if (!pressed) page.apply({ blend: Math.round(value) }) }
                     Text { visible: page.has("scale"); text: qsTr("Wiederholungen"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("scale"); Layout.fillWidth: true; from: 0.25; to: 4; stepSize: 0.25; decimals: 2; suffix: "×"; set: page.spec.scale || 1
                         onPressedChanged: if (!pressed) page.apply({ scale: value }) }
@@ -305,6 +321,13 @@ Flickable {
                         onPressedChanged: if (!pressed) page.apply({ temp_high: Math.round(value) }) }
                     Text { visible: page.has("reverse"); text: qsTr("Richtung umkehren"); color: Theme.muted; font.pixelSize: 13 }
                     NSwitch { visible: page.has("reverse"); checked: !!page.spec.reverse; onToggled: page.apply({ reverse: checked }) }
+                }
+                SectionLabel { visible: common.visible; text: qsTr("Allgemein") }
+                GridLayout {
+                    id: common
+                    visible: page.spec.effect !== "off"
+                    width: Math.min(parent.width, 720)
+                    columns: 2; columnSpacing: 24; rowSpacing: 10
                     Text { text: qsTr("Helligkeit dieses Effekts"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
                     NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.brightness === undefined ? 100 : page.spec.brightness
                         onPressedChanged: if (!pressed) page.apply({ brightness: Math.round(value) }) }

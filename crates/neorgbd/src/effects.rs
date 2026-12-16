@@ -3,7 +3,7 @@
 //! Every effect renders one zone (a chain of LEDs) into R,G,B bytes.  A zone may
 //! be split into segments (one per fan or strip) so ring effects run on each fan
 //! separately.  tests/effects.json holds frames of the Python version; both have
-//! to produce the same bytes, except where breathing changes its colour: that jumped there.
+//! to produce the same bytes, except for breathing: it was too coarse in the dark there.
 
 use crate::components::Part;
 use crate::keyboard::{Grid, Key};
@@ -95,20 +95,27 @@ fn hue(h: f64) -> Rgb {
     c.map(|v| v * 255.0)
 }
 
-/// One colour per breath.  They blend into each other while it is dark: the light never goes
-/// out completely, so a sudden change would show.
-fn breath_color(colors: &[Rgb], cycle: f64) -> Rgb {
-    /// Part of a breath, on either side of its darkest point, in which the colours blend.
-    const BLEND: f64 = 0.2;
+/// One colour per breath.  `blend` (0..0.5) is the part of a breath on either side of its
+/// darkest point in which one colour turns into the next.
+fn breath_color(colors: &[Rgb], cycle: f64, blend: f64) -> Rgb {
     let (n, i, at) = (colors.len(), cycle as usize, cycle.rem_euclid(1.0));
-    let (from, to, f) = if at < BLEND {
-        (i + n - 1, i, 0.5 + at / BLEND / 2.0)
-    } else if at > 1.0 - BLEND {
-        (i, i + 1, (at - 1.0 + BLEND) / BLEND / 2.0)
+    let (from, to, f) = if at < blend {
+        (i + n - 1, i, 0.5 + at / blend / 2.0)
+    } else if at > 1.0 - blend {
+        (i, i + 1, (at - 1.0 + blend) / blend / 2.0)
     } else {
         return colors[i % n];
     };
     mix(colors[from % n], colors[to % n], f * f * (3.0 - 2.0 * f))
+}
+
+/// `v` as a byte that is right on average: dark light has so few levels that each one shows
+/// as a step.  In between, neighbouring LEDs and frames take turns between two levels.
+/// Quarters are enough, and finer ones would flicker slowly.  The golden ratio keeps the
+/// turns even, also for a device that skips every other frame.
+fn dithered(v: f64, led: usize, tick: usize) -> u8 {
+    let turn = ((tick as f64 + led as f64 * 3.0) * 0.618_033_988_75).fract();
+    ((v * 4.0).round() / 4.0 + turn) as u8
 }
 
 /// Smooth cyclic gradient through the colours.
@@ -302,6 +309,9 @@ pub struct Engine {
     twinkle: HashMap<String, Twinkle>,
     follow: HashMap<String, Follow>,
     samples: Samples,
+    /// Time and number of the current frame.
+    now: f64,
+    tick: usize,
     /// Where each zone sits on the screen, for screen_area "layout" (see [`resolve_screen_layout`]).
     pub layout: Map<String, Value>,
     /// Latest screen thumbnail; None while there is no capture.
@@ -314,6 +324,8 @@ impl Default for Engine {
             twinkle: HashMap::new(),
             follow: HashMap::new(),
             samples: Samples::default(),
+            now: f64::NAN,
+            tick: 0,
             layout: Map::new(),
             frames: Box::new(|| None),
         }
@@ -345,9 +357,12 @@ impl Engine {
         let px: Vec<Rgb> = match effect {
             "breathing" => {
                 let cycle = t / period(spec, 8.0, 1.5);
-                let c = breath_color(&colors, cycle);
+                // how dark it gets, and how long the colours take to change, both in percent
+                let dark = num(spec, "dark", 12.0).clamp(0.0, 100.0) / 100.0;
+                let blend = num(spec, "blend", 100.0).clamp(0.0, 100.0) / 200.0;
+                let c = breath_color(&colors, cycle, blend);
                 let v = (1.0 - (cycle.rem_euclid(1.0) * 2.0 * PI).cos()) / 2.0;
-                let v = 0.03 + 0.97 * v * v;
+                let v = dark + (1.0 - dark) * v.powf(1.1);
                 vec![c.map(|x| x * v); n]
             }
             "spectrum" => vec![hue(t / period(spec, 40.0, 3.0)); n],
@@ -397,7 +412,16 @@ impl Engine {
         };
 
         let brightness = (num(spec, "brightness", 100.0).clamp(0.0, 100.0) / 100.0).powi(2); // perceptual
-        let mut out: Vec<u8> = px.iter().flatten().map(|v| (v * brightness + 0.5) as u8).collect();
+        if t != self.now {
+            (self.now, self.tick) = (t, self.tick.wrapping_add(1));
+        }
+        let tick = self.tick;
+        let mut out: Vec<u8> = if effect == "breathing" {
+            let led = |(i, c): (usize, &Rgb)| c.map(|v| dithered(v * brightness, i, tick));
+            px.iter().enumerate().flat_map(led).collect()
+        } else {
+            px.iter().flatten().map(|v| (v * brightness + 0.5) as u8).collect()
+        };
         out.resize(n * 3, 0);
         let floor = num(spec, "min_brightness", 0.0).clamp(0.0, 100.0) / 100.0;
         if floor > 0.0 {
@@ -588,8 +612,7 @@ mod tests {
     fn same_frames_as_the_python_version() {
         let cases: Vec<Value> = serde_json::from_str(include_str!("../tests/effects.json")).unwrap();
         assert!(cases.len() > 400);
-        let blends = |c: &&Value| c["spec"]["effect"] == "breathing" && c["spec"]["colors"][1].is_string();
-        for c in cases.iter().filter(|c| !blends(c)) {
+        for c in cases.iter().filter(|c| c["spec"]["effect"] != "breathing") {
             let z = &c["zone"];
             let zone = zone(
                 z["leds"].as_u64().unwrap() as usize,
@@ -638,18 +661,31 @@ mod tests {
     }
 
     #[test]
-    fn breathing_changes_its_colour_without_a_jump() {
+    fn breathing_is_smooth_in_the_dark() {
         let z = zone(1, vec![], "linear");
-        // the darkest part of each breath, and how far one frame may be from the next there; with
-        // a minimum brightness the few dark levels are stretched, so the steps are larger
-        for (floor, level, most) in [(0, 12, 1), (40, 45, 12)] {
-            let spec = json!({"effect": "breathing", "speed": 60, "min_brightness": floor,
-                              "colors": ["#00e5ff", "#7c4dff", "#ff0000"]});
+        let run = |more: Value| -> Vec<Vec<u8>> {
+            let mut spec = json!({"effect": "breathing", "speed": 40, "colors": ["#00e5ff", "#7c4dff"]});
+            spec.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let mut e = Engine::default();
-            let frames: Vec<_> = (0..1200).map(|i| e.render(&z, &spec, f64::from(i) / 60.0, &|_| None)).collect();
-            let step = |w: &[Vec<u8>]| w[0].iter().zip(&w[1]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-            let dark = frames.windows(2).filter(|w| w[0].iter().max() < Some(&level)).map(step).max();
-            assert!(dark.is_some() && dark <= Some(most), "{floor}: {dark:?}");
+            (0..1200).map(|i| e.render(&z, &spec, f64::from(i) / 60.0, &|_| None)).collect()
+        };
+        let top = |f: &Vec<u8>| *f.iter().max().unwrap();
+        // the two looks the app offers: never quite dark, or out for the change of colour
+        let (flowing, out) = (run(json!({})), run(json!({"dark": 0, "blend": 0})));
+        assert!(flowing.iter().map(top).min() >= Some(20));
+        assert_eq!(out.iter().map(top).min(), Some(0));
+        for frames in [flowing, out] {
+            let jump = frames.windows(2).flat_map(|w| [0, 1, 2].map(|i| w[0][i].abs_diff(w[1][i]))).max();
+            assert!(jump <= Some(8), "{jump:?}");
+            // it never stands still for long while there is light
+            let still =
+                frames.windows(8).filter(|w| top(&w[0]) > 3 && top(&w[0]) < 200 && w.iter().all(|f| *f == w[0]));
+            assert_eq!(still.count(), 0);
+        }
+        // right on average, also if only every other frame arrives
+        for step in [1, 2] {
+            let sum: usize = (0..400).map(|i| usize::from(dithered(8.25, 0, i * step))).sum();
+            assert!((3290..=3310).contains(&sum), "{sum}");
         }
     }
 
