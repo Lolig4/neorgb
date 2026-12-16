@@ -2,6 +2,8 @@ import QtQuick
 
 // Qt's own wheel scrolling in a Flickable moves only a few pixels per notch.
 // This glides a fixed, comfortable step per notch and follows touchpads 1:1.
+// On Wayland a mouse wheel reports a small pixelDelta too, so wheel and touchpad
+// are told apart by the scroll phase: only touchpad gestures have one.
 WheelHandler {
     id: wh
     required property Flickable flick
@@ -14,7 +16,7 @@ WheelHandler {
     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     onWheel: function (ev) {
         var lo = flick.originY, hi = Math.max(lo, lo + flick.contentHeight - flick.height)
-        var touch = ev.pixelDelta.y !== 0
+        var touch = ev.phase !== Qt.NoScrollPhase && ev.pixelDelta.y !== 0
         var from = glide.running ? goal : flick.contentY     // fast notches add up
         goal = Math.max(lo, Math.min(hi, from - (touch ? ev.pixelDelta.y : ev.angleDelta.y / 120 * step)))
         glide.stop()
