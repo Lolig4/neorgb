@@ -107,6 +107,8 @@ fn look(shared: &Shared, session: &Session, mice: &mut Vec<Known>) {
 fn describe(m: &Known) -> Value {
     let mut d = m.mouse.describe();
     d["names"] = json!(button_names(m.mouse.ids()));
+    let (vendor, product) = m.mouse.ids();
+    d["ids"] = json!(format!("{vendor:04x}:{product:04x}"));
     d["node"] = json!(m.mouse.node);
     d["error"] = Value::Null;
     d
@@ -186,6 +188,10 @@ pub fn devices(mice: &Map<String, Value>, devices: &[Value]) -> Vec<Value> {
     .collect()
 }
 
+fn is_kone_xp_air(ids: (u32, u32)) -> bool {
+    matches!(ids, (0x1e7d, 0x2cb6) | (0x10f5, 0x5017))
+}
+
 /// Names of the buttons where we know them; the others are counted.
 fn button_names(ids: (u32, u32)) -> Vec<String> {
     const KONE_XP_AIR: [&str; 15] = [
@@ -205,13 +211,11 @@ fn button_names(ids: (u32, u32)) -> Vec<String> {
         "Easy-Shift-Taste",
         "Profiltaste",
     ];
-    match ids {
-        (0x1e7d, 0x2cb6) | (0x10f5, 0x5017) => {
-            let shifted = KONE_XP_AIR.iter().map(|n| format!("Easy-Shift + {n}"));
-            KONE_XP_AIR.iter().map(|n| n.to_string()).chain(shifted).collect()
-        }
-        _ => vec![],
+    if !is_kone_xp_air(ids) {
+        return vec![];
     }
+    let shifted = KONE_XP_AIR.iter().map(|n| format!("Easy-Shift + {n}"));
+    KONE_XP_AIR.iter().map(|n| n.to_string()).chain(shifted).collect()
 }
 
 #[cfg(test)]
