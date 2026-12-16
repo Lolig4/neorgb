@@ -1,11 +1,11 @@
 # Builds the .deb, .rpm and Arch package with the same script as on a developer's
-# machine (cargo xtask package).  Publishing a release attaches them to it;
-# a manual run only leaves them as artifacts.
+# machine (cargo xtask package).  Pushing a tag vX.Y.Z publishes a release with them
+# once all three are built; a manual run on a branch only leaves them as artifacts.
 name: Packages
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -27,9 +27,9 @@ jobs:
         with:
           submodules: true
       - name: The tag and all package files agree on the version
-        if: github.event_name == 'release'
+        if: github.ref_type == 'tag'
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: cargo xtask check-version "$TAG"
       - uses: actions/cache/restore@v6
         with:
@@ -53,22 +53,29 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  attach:
-    if: github.event_name == 'release'
+  release:
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: packages
           merge-multiple: true
-      - name: Attach the packages and their checksums to the release
+      - name: Publish the release with the packages and their checksums
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
+          # the notes are the newest entry of the Debian changelog
+          awk 'NR > 1 && /^ -- / { exit } /^  \* / { sub(/^  \* /, "- "); print }' packaging/debian/changelog > notes.md
           cd packages
           sha256sum * > SHA256SUMS
-          gh release upload "$TAG" * --clobber --repo "$GITHUB_REPOSITORY"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" * --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" * --title "NeoRGB ${TAG#v}" --notes-file ../notes.md --verify-tag --repo "$GITHUB_REPOSITORY"
+          fi

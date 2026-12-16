@@ -85,8 +85,8 @@ hidapi-devel mbedtls-devel libevdev-devel glib2-devel libdrm-devel protobuf-deve
 Package builds cache compiler results with sccache (volumes `neorgb-cache-*`). So does
 `--local` if `sccache` is installed.
 
-On every GitHub release, `.github/workflows/packages.yml` builds the packages and attaches
-them. Our own drivers and changes go into the `neorgb` branch of the forks of
+Pushing a tag such as `v1.2.0` starts `.github/workflows/packages.yml`: it builds the
+packages and then publishes the release with them, notes from `packaging/debian/changelog`. Our own drivers and changes go into the `neorgb` branch of the forks of
 [OpenRGB](https://github.com/Lolig4/OpenRGB/tree/neorgb),
 [libratbag](https://github.com/Lolig4/libratbag/tree/neorgb) and
 [CoolerControl](https://github.com/Lolig4/coolercontrol/tree/neorgb).
