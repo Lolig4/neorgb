@@ -15,6 +15,8 @@ HeatStats 1.0 HeatStats.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
 MouseSettings 1.0 MouseSettings.qml
+MouseButtons 1.0 MouseButtons.qml
+MousePicture 1.0 MousePicture.qml
 SensorPicker 1.0 SensorPicker.qml
 SensorTag 1.0 SensorTag.qml
 LedPreview 1.0 LedPreview.qml

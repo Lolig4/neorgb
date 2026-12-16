@@ -12,7 +12,6 @@ Column {
     readonly property int at: mouse.profile || 0
     readonly property var profile: (mouse.profiles || [])[at] || ({})
     readonly property var steps: profile.resolutions || []
-    property bool showButtons: false
     spacing: 14
     function set(patch) { patch.key = key; if (patch.profile === undefined) patch.profile = at; backend.call("set_mouse", patch) }
 
@@ -33,6 +32,8 @@ Column {
             [qsTr("Strg"), qsTr("Umschalt"), "Alt", "Super", "Esc", "Tab", qsTr("Leertaste"), "Enter", qsTr("Rücktaste"), qsTr("Entf"), qsTr("Einfg"), qsTr("Pos1"), qsTr("Ende"), qsTr("Bild hoch"), qsTr("Bild runter"), "↑", "↓", "←", "→"])
         row([30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44], "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))
         row([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "1234567890".split(""))
+        // what these type depends on the keyboard layout
+        row([26, 39, 40, 12, 13, 27, 43, 41, 86, 51, 52, 53], [qsTr("Ü"), qsTr("Ö"), qsTr("Ä"), qsTr("ß"), qsTr("´"), qsTr("+"), qsTr("#"), qsTr("^"), qsTr("<"), ",", ".", qsTr("-")])
         row([59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88], ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"])
         return out
     }
@@ -147,36 +148,8 @@ Column {
         onClosed: if (changed) ms.set({ led: led, color: current.toString() })
     }
 
-    Column {
-        visible: (ms.profile.buttons || []).length > 0
-        width: parent.width; spacing: 10
-        Chip { height: 32; radius: 9; text: ms.showButtons ? qsTr("Tastenbelegung ausblenden") : qsTr("Tastenbelegung"); onClicked: ms.showButtons = !ms.showButtons }
-        Loader {
-            width: parent.width; active: ms.showButtons; visible: active
-            sourceComponent: GridLayout {
-                columns: Math.max(1, Math.floor(width / 400)); columnSpacing: 24; rowSpacing: 8
-                Repeater {
-                    model: (ms.profile.buttons || []).length
-                    RowLayout {
-                        id: line
-                        readonly property string action: ((ms.profile.buttons || [])[index] || {}).action || "unknown"
-                        // by the action only: other changes must not close an open list
-                        property var list: ms.actions((ms.profile.buttons || [])[index] || ({}))
-                        onActionChanged: list = ms.actions((ms.profile.buttons || [])[index] || ({}))
-                        Layout.fillWidth: true; spacing: 10
-                        Text { Layout.preferredWidth: 180; text: qsTr((ms.mouse.names || [])[index] || "") || qsTr("Taste %1").arg(index + 1); color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight }
-                        NCombo {
-                            Layout.preferredWidth: 200
-                            model: line.list; textRole: "name"
-                            section: function (i) { return line.list[i] ? line.list[i].group : "" }
-                            currentIndex: line.list.map(function (o) { return o.id }).indexOf(line.action)
-                            onActivated: function (i) { if (line.list[i].id !== line.action) ms.set({ button: index, action: line.list[i].id }) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    Chip { visible: (ms.profile.buttons || []).length > 0; height: 32; radius: 9; text: qsTr("Tastenbelegung"); onClicked: assignment.open() }
+    MouseButtons { id: assignment; settings: ms }
 
     RowLayout {
         width: parent.width; spacing: 12

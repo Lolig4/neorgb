@@ -253,6 +253,18 @@ extern "C" int neorgb_run(int argc, char **argv)
     QString params = sent.evaluate().toString();
     if (params != R"({"curve":{"points":[[1,2]]},"fan":"a"})")
         qml << "Parameter kommen nicht an: '" + params + "'";
+    // the button window, which only opens for a mouse: one with a drawing, one without
+    problems.clear();
+    for (const char *ids : {"046d:c24a", "0000:0000"}) {
+        QQmlComponent mouse(&engine);
+        mouse.setData(QByteArray(R"(import "qrc:/qml"
+            MouseSettings { mouse: ({ name: "Test", ids: ")") + ids + R"(", profile: 0, profiles: [{ buttons: [
+                { action: "button:1", can: { button: true } }, { action: "key:30", can: { key: true } }] }] }) })", QUrl());
+        std::unique_ptr<QObject> made(mouse.create(engine.rootContext()));
+        if (!made)
+            qml << mouse.errorString();
+    }
+    qml << problems;
     for (const QString &p : qml)
         printf("QML: %s\n", p.toUtf8().constData());
     if (!qml.isEmpty()) {
