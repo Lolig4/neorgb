@@ -127,6 +127,7 @@ pub mod ffi {
         pub fn orgb_set_zone_colors(d: orgb_dev, zone: u32, colors: *const u32, n: usize) -> c_int;
         pub fn orgb_update_leds(d: orgb_dev) -> c_int;
         pub fn orgb_wait_update(d: orgb_dev) -> c_int;
+        pub fn orgb_battery(d: orgb_dev, percent: *mut c_int, charging: *mut c_int) -> c_int;
         pub fn orgb_resize_zone(d: orgb_dev, zone: u32, new_size: u32) -> c_int;
     }
 }
@@ -936,6 +937,14 @@ impl Device<'_> {
     pub fn wait_for_update(&self) -> Result<()> {
         // SAFETY: handle validated by the shim.
         check(unsafe { ffi::orgb_wait_update(self.handle) })
+    }
+
+    /// Charge in percent and whether it is charging; `None` without a battery or a reading.
+    pub fn battery(&self) -> Result<Option<(u8, bool)>> {
+        let (mut percent, mut charging) = (-1, 0);
+        // SAFETY: handle validated by the shim, both pointers are valid for the call.
+        check(unsafe { ffi::orgb_battery(self.handle, &mut percent, &mut charging) })?;
+        Ok(u8::try_from(percent).ok().map(|p| (p, charging != 0)))
     }
 
     /// Changes the LED count of a resizable zone, within the zone's `leds_min..=leds_max`.

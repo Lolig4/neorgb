@@ -107,6 +107,9 @@ int         orgb_update_leds(orgb_dev d);
  * device-list lock meanwhile, so detection/hotplug registration waits too. */
 int         orgb_wait_update(orgb_dev d);
 
+/* Charge in percent, -1 for a device without a battery or while it is not known. */
+int         orgb_battery(orgb_dev d, int *percent, int *charging);
+
 int         orgb_resize_zone(orgb_dev d, uint32_t zone, uint32_t new_size);
 
 #ifdef __cplusplus

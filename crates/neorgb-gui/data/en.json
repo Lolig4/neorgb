@@ -274,5 +274,7 @@
  "Durchschnitt von %1": "average of %1",
  "kein Sensor": "no sensor",
  "Ohne Sensor regelt das BIOS oder die Grafikkarte.": "Without a sensor, the BIOS or the graphics card is in control.",
- "Kurve ohne Sensor: regelt sich selbst": "Curve without a sensor: controls itself"
+ "Kurve ohne Sensor: regelt sich selbst": "Curve without a sensor: controls itself",
+ "Akku %1 %": "Battery %1 %",
+ "Akku %1 %, lädt": "Battery %1 %, charging"
 }

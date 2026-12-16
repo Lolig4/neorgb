@@ -91,11 +91,12 @@ Flickable {
                 id: dc
                 property var dev: modelData
                 property bool off: dev.status === "disabled"
+                readonly property var charge: win.battery(dev.key)
                 Layout.fillWidth: true
                 opacity: off ? 0.6 : 1
                 title: qsTr(dev.name)
                 subtitle: off ? qsTr("Ausgeschlossen: NeoRGB fasst dieses Gerät nicht an")
-                              : [dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
+                              : [charge ? (charge.charging ? qsTr("Akku %1 %, lädt") : qsTr("Akku %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [

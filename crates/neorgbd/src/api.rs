@@ -297,8 +297,12 @@ fn state(s: &Shared) -> Value {
         .collect();
     let effects = &BUILTIN["effects"];
     let screen = s.screen.status();
+    let charge = |(k, (percent, charging)): (&String, &(u8, bool))| {
+        (k.clone(), json!({"percent": percent, "charging": charging}))
+    };
+    let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
     json!({
-        "devices": devices, "fans": fans,
+        "batteries": batteries, "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error},
@@ -314,6 +318,15 @@ mod tests {
 
     fn shared() -> std::sync::Arc<Shared> {
         Shared::new(Config::load(std::path::Path::new("/nonexistent")), Default::default())
+    }
+
+    #[test]
+    fn batteries_are_listed_by_device() {
+        let s = shared();
+        assert_eq!(call(&s, "state", &json!({})).unwrap()["batteries"], json!({}));
+        s.batteries.lock().unwrap().insert("mouse".into(), (80, true));
+        let state = call(&s, "state", &json!({})).unwrap();
+        assert_eq!(state["batteries"], json!({"mouse": {"percent": 80, "charging": true}}));
     }
 
     #[test]

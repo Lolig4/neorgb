@@ -25,6 +25,8 @@ ApplicationWindow {
     }
     // the sensors to choose from: no second name for the same reading, unless that one is in use
     function sensorChoices(used) { var u = [].concat(used); return (st.sensor_list || []).filter(function (s) { return !s.alias || u.indexOf(s.id) >= 0 }) }
+    function battery(key) { return (st.batteries || {})[key] || null }
+    readonly property var batteryDevices: (st.devices || []).filter(function (d) { return !!win.battery(d.key) })
     readonly property bool hasLiquid: (st.sensor_list || []).some(function (s) { return s.id === "liquid" })
     function sensorGroup(g) { return g === "combined" ? qsTr("Zusammengefasst") : qsTr("Einzelne Sensoren") }
     function sensorLabel(id) {
@@ -68,6 +70,16 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom; anchors.bottomMargin: 18
                 x: 22; spacing: 8
                 width: parent.width - 44
+                Repeater {
+                    model: win.batteryDevices
+                    Row {
+                        readonly property var charge: win.battery(modelData.key) || ({ percent: 0 })
+                        width: parent.width
+                        Text { text: modelData.name; color: Theme.muted; font.pixelSize: 12; width: parent.width - 60; elide: Text.ElideRight }
+                        Text { text: (parent.charge.charging ? "⚡ " : "") + parent.charge.percent + " %"; width: 60; horizontalAlignment: Text.AlignRight
+                            color: parent.charge.charging || parent.charge.percent > 20 ? Theme.good : Theme.bad; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    }
+                }
                 Repeater {
                     model: (win.hasLiquid ? [["liquid", qsTr("Wasser")]] : []).concat([["cpu", "CPU"], ["gpu", "GPU"]])
                     Row {

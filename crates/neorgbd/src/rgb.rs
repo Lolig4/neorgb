@@ -130,6 +130,8 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
             if looked.elapsed() >= Duration::from_secs(1) {
                 looked = Instant::now();
+                let charge = |d: &Dev| Some((d.key.clone(), d.dev.battery().ok()??));
+                *shared.batteries.lock().unwrap() = devs.iter().filter(|d| d.direct).filter_map(charge).collect();
                 if watch.look(watch::uptime(), looked, watch::nodes()) {
                     eprintln!("INFO standby or a change of devices: looking for devices again");
                     break;
@@ -142,6 +144,7 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         }
     }
     *shared.view.lock().unwrap() = View::default();
+    shared.batteries.lock().unwrap().clear();
     session.shutdown()
 }
 

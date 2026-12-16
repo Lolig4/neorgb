@@ -36,6 +36,8 @@ pub struct Shared {
     pub cooling: Mutex<cooling::View>,
     /// Last frame of each zone, for the preview in the app.
     pub preview: Mutex<HashMap<String, Vec<u8>>>,
+    /// Charge in percent and whether it is charging, by device key.
+    pub batteries: Mutex<HashMap<String, (u8, bool)>>,
     /// Zones that blink so the user can find them, and until when.
     pub identify: Mutex<HashMap<String, Instant>>,
     pub sensors: sensors::Sensors,
@@ -61,6 +63,7 @@ impl Shared {
             view: Default::default(),
             cooling: Default::default(),
             preview: Default::default(),
+            batteries: Default::default(),
             identify: Default::default(),
             sensors,
             wled_errors: Default::default(),

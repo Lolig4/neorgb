@@ -30,6 +30,7 @@
 #include <nlohmann/json.hpp>
 
 #define private public
+#include "RGBController_RoccatKoneXPAir.h"
 #include "DetectionManager.h"
 #undef private
 
@@ -764,6 +765,19 @@ int orgb_wait_update(orgb_dev d)
     REQUIRE_RUNNING()
     WITH_DEVICE(d, c)
     c->WaitForDeviceUpdate();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
+int orgb_battery(orgb_dev d, int *percent, int *charging)
+{
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    bool plugged = false;
+    auto *mouse = dynamic_cast<RGBController_RoccatKoneXPAir *>(c);
+    *percent  = mouse ? mouse->GetBattery(&plugged) : -1;
+    *charging = plugged;
     return ORGB_OK;
     ORGB_GUARD_END
 }

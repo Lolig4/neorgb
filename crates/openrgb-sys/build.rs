@@ -347,7 +347,9 @@ fn main() {
     let cc = tool("CC", "cc");
     let ar = tool("AR", "ar");
     // sccache works for C++ too; the cc crate uses it from this variable the same way
-    let wrapper = std::env::var("RUSTC_WRAPPER").ok().filter(|w| w.ends_with("sccache"));
+    let wrapper = std::env::var("RUSTC_WRAPPER")
+        .ok()
+        .filter(|w| w.ends_with("sccache"));
 
     let mut cxx_flags = vec!["-std=gnu++17".to_string()];
     cxx_flags.extend(common.iter().cloned());
