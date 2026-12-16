@@ -41,13 +41,13 @@ struct Dev<'s> {
 
 impl Dev<'_> {
     /// Memory sits on the slow SMBus next to its SPD chips, and its controllers have
-    /// locked up under fast traffic: write there about 15 times a second and only what changed.
+    /// locked up before: write there at most 60 times a second and only what changed.
     fn is_ram(&self) -> bool {
         self.dev.info().device_type == DeviceType::Dram
     }
 
     fn min_interval(&self) -> Duration {
-        Duration::from_millis(if self.is_ram() { 60 } else { 0 })
+        Duration::from_millis(if self.is_ram() { 15 } else { 0 })
     }
 
     fn describe(&self) -> Value {
