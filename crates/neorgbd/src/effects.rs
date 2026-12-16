@@ -5,6 +5,7 @@
 //! separately.  tests/effects.json holds frames of the Python version; both have
 //! to produce the same bytes.
 
+use crate::components::Part;
 use crate::keyboard::{Grid, Key};
 use crate::screen::{self, Capture, Frame};
 use serde_json::{Map, Value, json};
@@ -32,6 +33,8 @@ pub struct Zone {
     pub keys: Vec<Option<Key>>,
     pub kbsize: [f64; 2],
     pub kblayout: String,
+    /// Addressable headers: what hangs on them, one part per segment; empty if not set up.
+    pub parts: Vec<Part>,
 }
 
 impl Zone {
@@ -124,12 +127,31 @@ fn period(spec: &Value, slow: f64, fast: f64) -> f64 {
 //   strip:    {"x0", "y0", "x1", "y1"} first and last LED
 //   keyboard: {"x", "y", "w", "h"?}    centre, width and, once stretched, height; without
 //                                      "h" the keys keep their proportions
+//   shape:    {"x", "y", "w", "h"?}    an own part (panel, double ring ...), like a keyboard
+// A header set up part by part has one item per part, each of the part's kind.
 
 /// The screen's width over its height.
 pub const ASPECT: f64 = 16.0 / 9.0;
 
 fn round4(v: f64) -> Value {
     json!((v * 1e4).round() / 1e4)
+}
+
+impl Zone {
+    /// How segment `s` is placed: "ring", "linear", "matrix" (the whole keyboard) or
+    /// "custom" (an own part in its box).
+    pub fn seg_kind(&self, s: usize) -> &'static str {
+        match self.parts.get(s) {
+            Some(p) => p.kind,
+            None if self.kind == "ring" || self.kind == "matrix" => self.kind,
+            None => "linear",
+        }
+    }
+
+    /// The proportions of a box-shaped segment: the keys of a keyboard, the box of a part.
+    fn seg_size(&self, s: usize) -> [f64; 2] {
+        self.parts.get(s).map_or(self.kbsize, |p| p.size)
+    }
 }
 
 /// Every segment of every zone in a grid, so nothing overlaps before the user arranges it.
@@ -142,12 +164,12 @@ pub fn default_screen_layout(zones: &[Zone]) -> Map<String, Value> {
     let cols = ((items.len() as f64 * ASPECT).sqrt().ceil() as usize).max(1);
     let rows = items.len().div_ceil(cols);
     let (cw, ch) = (1.0 / cols as f64, 1.0 / rows as f64);
-    for (k, (z, _)) in items.into_iter().enumerate() {
+    for (k, (z, s)) in items.into_iter().enumerate() {
         let (cx, cy) = (((k % cols) as f64 + 0.5) * cw, ((k / cols) as f64 + 0.5) * ch);
-        let it = match z.kind {
+        let it = match z.seg_kind(s) {
             "ring" => json!({"x": round4(cx), "y": round4(cy), "r": round4((cw * ASPECT).min(ch) * 0.35), "rot": 0}),
-            "matrix" => {
-                let [kw, kh] = z.kbsize;
+            "matrix" | "custom" => {
+                let [kw, kh] = z.seg_size(s);
                 json!({"x": round4(cx), "y": round4(cy), "w": round4((cw * 0.9).min(ch * 0.9 / ASPECT * kw / kh))})
             }
             _ => json!({"x0": round4(cx - cw * 0.4), "y0": round4(cy), "x1": round4(cx + cw * 0.4), "y1": round4(cy)}),
@@ -164,15 +186,15 @@ pub fn resolve_screen_layout(zones: &[Zone], stored: &Value) -> Map<String, Valu
     let mut dflt = default_screen_layout(zones);
     let mut out = Map::new();
     for z in zones {
-        let want = match z.kind {
+        let want = |s| match z.seg_kind(s) {
             "ring" => "r",
-            "matrix" => "w",
+            "matrix" | "custom" => "w",
             _ => "x0",
         };
         let mine = stored[&z.id].as_array();
         let items = dflt.remove(&z.id).unwrap_or_default();
         let items = items.as_array().into_iter().flatten().enumerate().map(|(i, d)| {
-            let own = mine.and_then(|m| m.get(i)).filter(|it| it.get(want).is_some_and(Value::is_number));
+            let own = mine.and_then(|m| m.get(i)).filter(|it| it.get(want(i)).is_some_and(Value::is_number));
             own.unwrap_or(d).clone()
         });
         out.insert(z.id.clone(), items.collect());
@@ -206,7 +228,18 @@ pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f
     }
     for (s, size) in zone.segs().into_iter().enumerate() {
         let it = items.get(s);
-        if zone.kind == "ring" {
+        let kind = zone.seg_kind(s);
+        if kind == "custom" {
+            // an own part: its LEDs where they sit in its box
+            let [pw, ph] = zone.seg_size(s);
+            let w = get(it, "w", 0.3);
+            let h = Some(get(it, "h", 0.0)).filter(|h| *h > 0.0).unwrap_or(w * ASPECT * ph / pw);
+            let (x0, y0) = (get(it, "x", 0.5) - w / 2.0, get(it, "y", 0.5) - h / 2.0);
+            let spot = (h / ph).min(w * ASPECT / pw) * 0.5; // half an LED's cell, of the height
+            for p in &zone.parts[s].points {
+                pts.push((x0 + p[0] * w, y0 + p[1] * h, spot.max(0.015)));
+            }
+        } else if kind == "ring" {
             let (x, y) = (get(it, "x", 0.5), get(it, "y", 0.5));
             let r = get(it, "r", 0.15).max(0.01);
             let rot = get(it, "rot", 0.0).to_radians();
@@ -640,6 +673,29 @@ mod tests {
         );
         assert!(bad["fans"][0]["r"].is_number());
         assert_eq!(Engine::default().render(&fans, &spec, 0.0, &|_| None).len(), 48, "no screen: dark, no crash");
+    }
+
+    #[test]
+    fn a_mixed_chain_places_each_part_by_its_kind() {
+        let light =
+            json!({"components": [{"id": "panel", "name": "Panel", "shape": {"type": "grid", "w": 2, "h": 1}}]});
+        let items = json!([{"component": "fan_8"}, {"component": "strip", "leds": 4}, {"component": "panel"}]);
+        let parts = crate::components::chain(&items, &light).unwrap();
+        let z = Zone { segments: vec![8, 4, 2], parts, ..zone(14, vec![], "linear") };
+        let dflt = resolve_screen_layout(std::slice::from_ref(&z), &Value::Null);
+        let kinds: Vec<bool> = ["r", "x0", "w"].iter().enumerate().map(|(i, k)| dflt["z"][i][k].is_number()).collect();
+        assert_eq!(kinds, [true, true, true], "a ring, a strip and a box");
+        // the fan on the left, the strip on the right, the panel across the middle: red | blue
+        let mut e = halves();
+        e.layout = serde_json::from_value(json!({"z": [{"x": 0.2, "y": 0.5, "r": 0.1, "rot": 0},
+            {"x0": 0.7, "y0": 0.5, "x1": 0.9, "y1": 0.5}, {"x": 0.5, "y": 0.5, "w": 0.6}]}))
+        .unwrap();
+        let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
+        let out = settled(&mut e, &z, &spec);
+        let red = |i: usize| out[i * 3] > 200 && out[i * 3 + 2] < 50;
+        let blue = |i: usize| out[i * 3 + 2] > 200 && out[i * 3] < 50;
+        assert!((0..8).all(red) && (8..12).all(blue), "the fan red, the strip blue");
+        assert!(red(12) && blue(13), "the panel's left LED red, its right one blue");
     }
 
     #[test]

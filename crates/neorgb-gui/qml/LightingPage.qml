@@ -114,6 +114,7 @@ Flickable {
             Layout.fillWidth: true
             title: qsTr("Zonen")
             subtitle: qsTr("Klick auf eine Zone, um ihr einen eigenen Effekt zu geben")
+            header: [ NButton { text: qsTr("Layouts …"); onClicked: win.page = 7 } ]
             Column {
                 width: parent.width
                 spacing: 12
@@ -125,7 +126,9 @@ Flickable {
                         Rectangle {
                             property bool sel: page.target === modelData.id
                             width: modelData.kind === "ring" ? 150 : 300
-                            height: 100 + (modelData.kind === "ring" || modelData.kind === "matrix" ? 0 : -30)
+                            readonly property bool tall: modelData.kind === "ring" || modelData.kind === "matrix"
+                                || (modelData.parts || []).some(function (p) { return p.kind !== "linear" })
+                            height: tall ? 100 : 70
                             radius: 12
                             color: sel ? Theme.cardHi : Theme.panel
                             border.color: sel ? Theme.accent : Theme.line
@@ -139,7 +142,7 @@ Flickable {
                                     Text { text: modelData.cfg.follow === false ? qsTr("eigen") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
                                 }
                                 LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
-                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1] }
+                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1]; parts: modelData.parts || null }
                             }
                         }
                     }

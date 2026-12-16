@@ -38,6 +38,8 @@ class Store : public QObject {
     Q_PROPERTY(QVariant screen_layout READ get_screen_layout NOTIFY screen_layoutChanged)
     Q_PROPERTY(QVariant kb_layouts READ get_kb_layouts NOTIFY kb_layoutsChanged)
     Q_PROPERTY(QVariant ha READ get_ha NOTIFY haChanged)
+    Q_PROPERTY(QVariant components READ get_components NOTIFY componentsChanged)
+    Q_PROPERTY(QVariant case_slots READ get_case_slots NOTIFY case_slotsChanged)
 public:
     using QObject::QObject;
     void set(const QString &key, const QVariant &value);
@@ -61,6 +63,8 @@ public:
     QVariant get_screen_layout() const { return d.value("screen_layout"); }
     QVariant get_kb_layouts() const { return d.value("kb_layouts"); }
     QVariant get_ha() const { return d.value("ha"); }
+    QVariant get_components() const { return d.value("components"); }
+    QVariant get_case_slots() const { return d.value("case_slots"); }
 signals:
     void devicesChanged();
     void fansChanged();
@@ -82,6 +86,8 @@ signals:
     void screen_layoutChanged();
     void kb_layoutsChanged();
     void haChanged();
+    void componentsChanged();
+    void case_slotsChanged();
 private:
     QVariantMap d;
 };

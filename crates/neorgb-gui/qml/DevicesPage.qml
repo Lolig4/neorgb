@@ -415,12 +415,16 @@ Flickable {
             Repeater {
                 model: dev.orgb_zones || []
                 Row {
+                    id: zrow
                     spacing: 12
+                    // set up part by part under Lighting → Layouts: the count comes from there
+                    readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || []
                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: 220; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                     Text { text: modelData.count + " LEDs"; color: modelData.count ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 80; anchors.verticalCenter: parent.verticalCenter }
+                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 Teile · unter Layouts").arg(zrow.chain.length); onClicked: page.win.page = 7 }
                     SpinBox {
                         id: zs
-                        visible: modelData.max > modelData.min
+                        visible: modelData.max > modelData.min && !zrow.chain.length
                         from: modelData.min; to: Math.min(modelData.max, 300); value: modelData.count; editable: true
                         height: 34
                         palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
@@ -446,9 +450,9 @@ Flickable {
                             }
                         }
                     }
-                    NButton { visible: modelData.max > modelData.min; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
+                    NButton { visible: zs.visible; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
                         onClicked: backend.call("set_orgb_zone", { key: dev.key, zone: modelData.index, size: zs.value }) }
-                    Text { visible: modelData.max > modelData.min && modelData.count === 0; text: qsTr("ARGB-Anschluss: Anzahl der LEDs eintragen"); color: Theme.faint; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                    Text { visible: zs.visible && modelData.count === 0; text: qsTr("ARGB-Anschluss: Anzahl der LEDs eintragen oder unter Beleuchtung → Layouts Teile eintragen"); color: Theme.faint; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
         }

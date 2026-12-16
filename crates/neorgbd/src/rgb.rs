@@ -1,5 +1,6 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
+use crate::components;
 use crate::effects::{Engine, Zone, num, resolve_screen_layout};
 use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
@@ -184,6 +185,13 @@ fn move_settings(cfg: &mut Value, old: &str, new: &str) {
     if let Some(d) = cfg["devices"].as_object_mut().and_then(|m| m.shift_remove(old)) {
         cfg["devices"][new] = d;
     }
+    // the fans on case places
+    let zone = |z: &str| z.strip_prefix(old).filter(|r| r.starts_with('/')).map(|r| format!("{new}{r}"));
+    for (_, place) in cfg["lighting"]["case"].as_object_mut().into_iter().flatten() {
+        if let Some(z) = place["zone"].as_str().and_then(zone) {
+            place["zone"] = json!(z);
+        }
+    }
     // everything kept per zone: effects, keys, places on the screen
     for part in ["zones", "keymaps", "screen_layout"] {
         let Some(zones) = cfg["lighting"][part].as_object_mut() else { continue };
@@ -247,7 +255,7 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
         if let Err(e) = end_trial(d) {
             eprintln!("WARNING {}: {e}", d.label);
         }
-        if let Err(e) = take_over(d, &cfg["zone_sizes"], &light) {
+        if let Err(e) = take_over(d, &cfg, &light) {
             eprintln!("WARNING {}: {e}", d.label);
         }
     }
@@ -261,6 +269,19 @@ fn publish(shared: &Shared, devs: &[Dev]) {
     let mut view = shared.view.lock().unwrap();
     view.devices = devs.iter().map(Dev::describe).collect();
     view.zones = devs.iter().flat_map(|d| d.zones.iter().map(|(_, z)| z.clone())).collect();
+}
+
+/// A zone made of parts: one segment each; a ring zone only if all of them are fans.
+fn apply_parts(zone: &mut Zone, parts: Vec<components::Part>) {
+    zone.segments = parts.iter().map(components::Part::leds).collect();
+    zone.kind = if parts.iter().all(|p| p.kind == "ring") {
+        "ring"
+    } else if zone.leds == 1 {
+        "single"
+    } else {
+        "linear"
+    };
+    zone.parts = parts;
 }
 
 /// Where the keys of each keyboard sit, after the user changed it.
@@ -277,7 +298,8 @@ fn keys(z: &mut Zone, light: &Value) {
     (z.keys, z.kbsize, z.kblayout) = (map.keys, map.size, map.layout);
 }
 
-fn take_over(d: &mut Dev, sizes: &Value, light: &Value) -> Result<(), Error> {
+fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
+    let sizes = &cfg["zone_sizes"];
     let mut resized = false;
     for z in d.dev.info().zones.clone() {
         let want = sizes[z.index.to_string()].as_u64().map(|n| n as u32);
@@ -324,6 +346,13 @@ fn take_over(d: &mut Dev, sizes: &Value, light: &Value) -> Result<(), Error> {
         if keyboard {
             (zone.names, zone.grid) = (names, grid);
             keys(&mut zone, light);
+        } else if let Some(parts) = components::chain(&cfg["chains"][z.index.to_string()], light) {
+            // what hangs on the header, if it still matches the LED count
+            if parts.iter().map(components::Part::leds).sum::<usize>() == leds {
+                apply_parts(&mut zone, parts);
+            } else {
+                eprintln!("WARNING {}: the parts do not add up to {leds} LEDs, left out", zone.name);
+            }
         }
         d.zones.push((z.index, zone));
     }
@@ -394,27 +423,47 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     std::thread::sleep(Duration::from_secs_f64(1.0 / fps).saturating_sub(begin.elapsed()));
 }
 
-/// The running count test as (device key, zone index, count), if there is one.
-fn counting(shared: &Shared) -> Option<(String, u32, u32)> {
+/// The running count test as (device key, zone index, LEDs per part), if there is one.
+fn counting(shared: &Shared) -> Option<(String, u32, Vec<u32>)> {
     let mut g = shared.count_test.lock().unwrap();
     match &*g {
         Some((_, _, _, until)) if *until <= Instant::now() => {
             *g = None;
             None
         }
-        Some((key, zone, n, _)) => Some((key.clone(), *zone, *n)),
+        Some((key, zone, parts, _)) => Some((key.clone(), *zone, parts.clone())),
         None => None,
     }
 }
 
-/// The colours of a zone during a count test: the first `lit` LEDs green, the rest off.
-fn test_colors(leds: u32, lit: u32) -> Vec<u8> {
-    (0..leds).flat_map(|i| if i < lit { [0, 255, 0] } else { [0, 0, 0] }).collect()
+/// One colour per part: green first, then as the app lists them.
+pub const PART_COLORS: [[u8; 3]; 8] = [
+    [0, 255, 0],
+    [255, 0, 0],
+    [0, 60, 255],
+    [255, 200, 0],
+    [220, 0, 255],
+    [0, 230, 230],
+    [255, 255, 255],
+    [255, 80, 0],
+];
+
+/// The colours of a zone during a test: each part in its colour, the LEDs behind them off.
+fn test_colors(leds: u32, parts: &[u32]) -> Vec<u8> {
+    let mut out = vec![0; leds as usize * 3];
+    let mut at = 0usize;
+    for (i, n) in parts.iter().enumerate() {
+        for led in at..(at + *n as usize).min(leds as usize) {
+            out[led * 3..led * 3 + 3].copy_from_slice(&PART_COLORS[i % PART_COLORS.len()]);
+        }
+        at += *n as usize;
+    }
+    out
 }
 
 /// One frame of a count test: the zone under test gets as many LEDs as it can have, of which
-/// the first `n` light green; all other LEDs of all devices stay dark.
-fn test_frame(d: &mut Dev, (key, zone, n): &(String, u32, u32), preview: &mut HashMap<String, Vec<u8>>) {
+/// the counted ones light up; all other LEDs of all devices stay dark.
+fn test_frame(d: &mut Dev, (key, zone, parts): &(String, u32, Vec<u32>), preview: &mut HashMap<String, Vec<u8>>) {
     if d.key == *key
         && let Some(z) = d.dev.info().zones.iter().find(|z| z.index == *zone).cloned()
     {
@@ -435,7 +484,7 @@ fn test_frame(d: &mut Dev, (key, zone, n): &(String, u32, u32), preview: &mut Ha
     }
     let mut changed = false;
     for z in d.dev.info().zones.clone().iter().filter(|z| z.leds_count > 0) {
-        let lit = if d.key == *key && z.index == *zone { *n } else { 0 };
+        let lit = if d.key == *key && z.index == *zone { parts.as_slice() } else { &[] };
         let rgb = test_colors(z.leds_count, lit);
         if d.sent.get(&z.index) != Some(&rgb) {
             let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
@@ -517,12 +566,14 @@ mod tests {
         cfg["devices"][&old] = json!({"disabled": true});
         cfg["devices"][ram("Corsair Vengeance Pro RGB", "0x59")] = json!({"disabled": false});
         cfg["lighting"]["zones"][format!("{old}/z0")] = json!({"follow": true});
+        cfg["lighting"]["case"] = json!({"front_1": {"zone": format!("{old}/z0"), "part": 0}});
         let present = [new.clone(), "orgb:Dock:0000".to_string()];
         let moves = renamed(&cfg, &present);
         assert_eq!(moves, [(old.clone(), new.clone())]);
         move_settings(&mut cfg, &old, &new);
         assert_eq!(cfg["devices"][&new]["disabled"], true);
         assert!(cfg["devices"][&old].is_null() && cfg["lighting"]["zones"][format!("{new}/z0")].is_object());
+        assert_eq!(cfg["lighting"]["case"]["front_1"]["zone"], format!("{new}/z0"));
         assert_eq!(renamed(&cfg, &present), []);
         // the old name is still around: not a rename
         assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);
@@ -530,9 +581,10 @@ mod tests {
 
     #[test]
     fn a_count_test_lights_the_first_leds_green() {
-        assert_eq!(test_colors(3, 2), [0, 255, 0, 0, 255, 0, 0, 0, 0]);
-        assert_eq!(test_colors(2, 0), [0; 6]);
-        assert_eq!(test_colors(2, 5), [0, 255, 0, 0, 255, 0]);
+        assert_eq!(test_colors(3, &[2]), [0, 255, 0, 0, 255, 0, 0, 0, 0]);
+        assert_eq!(test_colors(2, &[]), [0; 6]);
+        assert_eq!(test_colors(2, &[5]), [0, 255, 0, 0, 255, 0]);
+        assert_eq!(test_colors(4, &[1, 2]), [0, 255, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0], "each part its colour");
     }
 
     #[test]

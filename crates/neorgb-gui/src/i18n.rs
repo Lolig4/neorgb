@@ -152,6 +152,9 @@ mod tests {
         }
         names.extend(b["presets"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()));
         names.extend(b["kb_layouts"].as_object().unwrap().values().map(|v| v.as_str().unwrap().to_string()));
+        for part in ["components", "case_slots"] {
+            names.extend(b[part].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()));
+        }
         assert!(names.len() > 10);
         let missing: Vec<_> = names.iter().filter(|n| !EN.contains_key(n.as_str())).collect();
         assert!(missing.is_empty(), "{missing:?}");

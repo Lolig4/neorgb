@@ -12,7 +12,7 @@ Flickable {
     WheelScroll { flick: page }
     ScrollBar.vertical: ScrollBar {}
 
-    function tileWidth(z) { return z.kind === "ring" ? 120 : 260 }
+    function tileWidth(z) { return z.kind === "ring" && (z.parts || []).length < 2 ? 120 : 260 }
     // [{name, prefix, zones}] in the order of the zones; prefix is how the zone names begin
     function zoneGroups() {
         var out = [], at = {}, devs = st.devices || [], zones = st.zones || []
@@ -164,7 +164,7 @@ Flickable {
                                             ToolTip.visible: nameHover.hovered && zoneName.truncated; ToolTip.text: zoneName.text
                                         }
                                         LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
-                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1] }
+                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1]; parts: modelData.parts || null }
                                     }
                                 }
                             }

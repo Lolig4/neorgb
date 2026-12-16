@@ -2,7 +2,7 @@ import QtQuick
 import "."
 
 // Draws the live colours of one zone: fans/pumps as rings, strips as a bar,
-// keyboards key by key.
+// keyboards key by key, a header with parts set up part by part.
 Canvas {
     id: cv
     property string hex: ""
@@ -12,12 +12,16 @@ Canvas {
     property var keys: null          // keyboards: [x, y, w, h] per LED, in key units
     property var kbsize: [1, 1]
     readonly property bool keyboard: kind === "matrix" && !!keys && keys.some(function (k) { return !!k })
-    implicitHeight: kind === "ring" || keyboard ? 64 : 22
+    property var parts: null         // what hangs on a header: [{kind, points, size, leds}]
+    // drawn part by part when there is more than strips on it
+    readonly property bool mixed: !!parts && parts.length > 0 && parts.some(function (p) { return p.kind !== "linear" })
+    implicitHeight: kind === "ring" || keyboard || mixed ? 64 : 22
     // hidden pages stay alive in the StackLayout: only paint what is on screen
     onHexChanged: if (visible) requestPaint()
     onWidthChanged: if (visible) requestPaint()
     onVisibleChanged: if (visible) requestPaint()
     onKeysChanged: if (visible) requestPaint()
+    onPartsChanged: if (visible) requestPaint()
     renderStrategy: Canvas.Cooperative
     function col(i, a) {
         var o = i * 6
@@ -31,7 +35,35 @@ Canvas {
         var c = getContext("2d"); c.reset()
         var n = leds, segs = (segments && segments.length) ? segments : [n]
         if (!n) return
-        if (keyboard) {
+        if (mixed) {
+            // natural widths: rings and shapes as boxes of their proportions, strips by their length
+            var gap = 10, hh = height - 6, widths = parts.map(function (p) {
+                return p.kind === "linear" ? Math.max(40, p.leds * 6) : hh * p.size[0] / p.size[1] })
+            var total = widths.reduce(function (a, b) { return a + b }, 0) + gap * (parts.length - 1)
+            var f = Math.min(1, width / total), x0 = 0, first = 0
+            for (var pi = 0; pi < parts.length; pi++) {
+                var pt = parts[pi], pw = widths[pi] * f, ph = pt.kind === "linear" ? 14 * Math.max(f, 0.6) : hh * f
+                var py = (height - ph) / 2
+                if (pt.kind === "linear") {
+                    var lw = pw / pt.leds
+                    for (var li = 0; li < pt.leds; li++) {
+                        c.fillStyle = col(first + li)
+                        c.fillRect(x0 + li * lw, py, Math.max(1, lw - (lw > 4 ? 1.5 : 0)), ph)
+                    }
+                } else {
+                    if (pt.kind === "ring") {
+                        c.strokeStyle = "#1f2431"; c.lineWidth = Math.max(2, 5 * f)
+                        c.beginPath(); c.arc(x0 + pw / 2, py + ph / 2, Math.min(pw, ph) * 0.42, 0, Math.PI * 2); c.stroke()
+                    }
+                    var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
+                    for (var di = 0; di < pt.points.length; di++) {
+                        c.fillStyle = col(first + di)
+                        c.beginPath(); c.arc(x0 + pt.points[di][0] * pw, py + pt.points[di][1] * ph, dot, 0, Math.PI * 2); c.fill()
+                    }
+                }
+                x0 += pw + gap * f; first += pt.leds
+            }
+        } else if (keyboard) {
             var u = Math.min(width / kbsize[0], height / kbsize[1])
             for (var k = 0; k < keys.length; k++) {
                 var kk = keys[k]

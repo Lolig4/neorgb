@@ -47,44 +47,58 @@ Item {
     }
     Timer { id: wheelDone; interval: 350; onTriggered: ed.send() }
 
-    // keyboard rectangle in pixels: [left, top, width, height, px per key unit across, down]
-    // "h" is only set once the keyboard was stretched; without it the key proportions hold
-    function kbRect(z, it) {
-        var kw = z.kbsize[0], kh = z.kbsize[1], w = it.w * width, h = it.h ? it.h * height : w * kh / kw
+    // how segment s is placed: "ring", "linear", "matrix" (a keyboard) or "custom" (an own part
+    // in its box); a header set up part by part has the kind of each part
+    function segKind(z, s) { return z.parts && z.parts[s] ? z.parts[s].kind : (z.kind === "ring" || z.kind === "matrix" ? z.kind : "linear") }
+    function boxy(z, s) { var k = segKind(z, s); return k === "matrix" || k === "custom" }
+    // box of a keyboard or own part in pixels: [left, top, width, height, px per unit across, down];
+    // "h" is only set once it was stretched, without it the proportions hold
+    function rectOf(z, s, it) {
+        var sz = z.parts && z.parts[s] ? z.parts[s].size : z.kbsize
+        var kw = sz[0], kh = sz[1], w = it.w * width, h = it.h ? it.h * height : w * kh / kw
         return [it.x * width - w / 2, it.y * height - h / 2, w, h, w / kw, h / kh]
     }
     function segsOf(z) { return (z.segments && z.segments.length) ? z.segments : [z.leds] }
     function zoneOf(id) { for (var i = 0; i < zones.length; i++) if (zones[i].id === id) return zones[i]; return null }
     // on the picture the zone's own part of the name ("Header 2") with the device small above
-    // it, both cut to the room there; the full name shows in the bar at the top for the one
-    // under the mouse or last touched
-    function nameParts(z) { var n = qsTr(z.name), i = n.lastIndexOf(" · "); return i >= 0 ? [n.substr(0, i), n.substr(i + 3)] : ["", n] }
-    function label(c, z, extra, x, y, room, sel) {
-        var p = nameParts(z)
+    // it, both cut to the room there; a part of a header shows its own name below the header's.
+    // The full name shows in the bar at the top for the one under the mouse or last touched
+    function nameParts(z, s) {
+        if (z.parts && z.parts[s]) return [qsTr(z.name), partName(z, s)]
+        var n = qsTr(z.name), i = n.lastIndexOf(" · "), extra = s >= 0 && segsOf(z).length > 1 ? " " + (s + 1) : ""
+        return i >= 0 ? [n.substr(0, i), n.substr(i + 3) + extra] : ["", n + extra]
+    }
+    function partName(z, s) { return (s + 1) + ". " + qsTr(z.parts[s].name) }
+    function label(c, z, s, x, y, room, sel) {
+        var p = nameParts(z, s)
         c.textAlign = "center"
         if (p[0]) {
             c.font = "10px sans-serif"; c.fillStyle = "rgba(255,255,255,0.5)"
             c.fillText(fit(c, p[0], room), x, y - 13)
         }
         c.font = "11px sans-serif"; c.fillStyle = sel ? Theme.text : "rgba(255,255,255,0.8)"
-        c.fillText(fit(c, p[1] + extra, room), x, y)
+        c.fillText(fit(c, p[1], room), x, y)
     }
     function fit(c, text, room) {
         if (c.measureText(text).width <= room) return text
         while (text.length > 1 && c.measureText(text + "…").width > room) text = text.substr(0, text.length - 1)
         return text + "…"
     }
-    function segLabel(z, s) { return segsOf(z).length > 1 ? " " + (s + 1) : "" }
     readonly property string caption: {
         var h = over ? over : (hot ? { zone: hot, seg: -1 } : null), z = h ? zoneOf(h.zone) : null
-        return z ? qsTr(z.name) + (h.seg >= 0 ? segLabel(z, h.seg) : "") : ""
+        if (!z) return ""
+        if (h.seg >= 0 && z.parts && z.parts[h.seg]) return qsTr(z.name) + " · " + partName(z, h.seg)
+        return qsTr(z.name) + (h.seg >= 0 && segsOf(z).length > 1 ? " " + (h.seg + 1) : "")
     }
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)) }
 
     // LED positions in pixels, the same maths as layout_points() in neorgbd/src/effects.rs
     function points(z, s, it) {
-        var size = segsOf(z)[s], pts = [], W = width, H = height, rev = !!reversed[z.id]
-        if (z.kind === "ring") {
+        var size = segsOf(z)[s], pts = [], W = width, H = height, rev = !!reversed[z.id], kind = segKind(z, s)
+        if (kind === "custom") {
+            var b = rectOf(z, s, it), p = z.parts[s].points
+            for (var q = 0; q < p.length; q++) pts.push([b[0] + p[q][0] * b[2], b[1] + p[q][1] * b[3]])
+        } else if (kind === "ring") {
             for (var i = 0; i < size; i++) {
                 var a = it.rot * Math.PI / 180 + (i / size) * 2 * Math.PI * (rev ? -1 : 1)
                 pts.push([it.x * W + it.r * H * Math.sin(a), it.y * H - it.r * H * Math.cos(a)])
@@ -112,12 +126,12 @@ Item {
             var z = order[zi], items = work[z.id] || []
             for (var s = items.length - 1; s >= 0; s--) {
                 var it = items[s]
-                if (z.kind === "matrix") {
-                    var kr = kbRect(z, it), cx = [kr[0], kr[0] + kr[2]], cy = [kr[1], kr[1] + kr[3]]
+                if (boxy(z, s)) {
+                    var kr = rectOf(z, s, it), cx = [kr[0], kr[0] + kr[2]], cy = [kr[1], kr[1] + kr[3]]
                     for (var ci = 0; ci < 4; ci++)       // corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right
                         if (Math.hypot(mx - cx[ci % 2], my - cy[ci >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + ci }
                     if (mx >= kr[0] && mx <= kr[0] + kr[2] && my >= kr[1] && my <= kr[1] + kr[3]) return { zone: z.id, seg: s, part: "move" }
-                } else if (z.kind === "ring") {
+                } else if (segKind(z, s) === "ring") {
                     if (Math.hypot(mx - it.x * W, my - it.y * H) < it.r * H + 10) return { zone: z.id, seg: s, part: "move" }
                 } else {
                     var ax = it.x0 * W, ay = it.y0 * H, bx = it.x1 * W, by = it.y1 * H
@@ -169,7 +183,7 @@ Item {
                 var segs = ed.segsOf(z), sel = z.id === (ed.hot || ed.selected)
                 var line = sel ? Theme.accent : "rgba(255,255,255,0.35)"
                 if (z.kind === "matrix" && items.length && z.keys) {
-                    var kr = ed.kbRect(z, items[0]), u = kr[4], v = kr[5]
+                    var kr = ed.rectOf(z, 0, items[0]), u = kr[4], v = kr[5]
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
                     c.fillStyle = "rgba(10,12,18,0.35)"
                     c.fillRect(kr[0] - 4, kr[1] - 4, kr[2] + 8, kr[3] + 8)
@@ -185,14 +199,24 @@ Item {
                     c.fillStyle = line                    // corner handles
                     for (var ci = 0; ci < 4; ci++)
                         c.fillRect(kr[0] - 4 + (ci % 2) * (kr[2] + 8) - 5, kr[1] - 4 + (ci >> 1) * (kr[3] + 8) - 5, 10, 10)
-                    ed.label(c, z, "", kr[0] + kr[2] / 2, kr[1] - 9, Math.max(60, kr[2]), sel)
+                    ed.label(c, z, -1, kr[0] + kr[2] / 2, kr[1] - 9, Math.max(60, kr[2]), sel)
                     continue
                 }
                 for (var s = 0; s < items.length && s < segs.length; s++) {
                     var it = items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
-                    var lx, ly, room
+                    var lx, ly, room, kind = ed.segKind(z, s)
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
-                    if (z.kind === "ring") {
+                    if (kind === "custom") {      // an own part: its box with corner handles
+                        var pr = ed.rectOf(z, s, it)
+                        c.globalAlpha = 0.7
+                        c.strokeRect(pr[0] - 4, pr[1] - 4, pr[2] + 8, pr[3] + 8)
+                        c.globalAlpha = 1
+                        c.fillStyle = line
+                        for (var pc = 0; pc < 4; pc++)
+                            c.fillRect(pr[0] - 4 + (pc % 2) * (pr[2] + 8) - 5, pr[1] - 4 + (pc >> 1) * (pr[3] + 8) - 5, 10, 10)
+                        lx = pr[0] + pr[2] / 2; ly = pr[1] - 9; room = Math.max(60, pr[2])
+                        dot = Math.max(2, Math.min(5, Math.min(pr[4], pr[5]) * 0.35))
+                    } else if (kind === "ring") {
                         var cx = it.x * width, cy = it.y * height, r = it.r * height
                         c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
                         lx = cx; ly = cy + 10; room = Math.max(60, 2 * r + 20)
@@ -208,11 +232,11 @@ Item {
                         c.fillStyle = ed.col(hex, idx + i)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
                     }
-                    if (z.kind === "ring" && pts.length) {      // LED 1 marked
+                    if (kind === "ring" && pts.length) {      // LED 1 marked
                         c.strokeStyle = "#ffffff"; c.lineWidth = 1.5
                         c.beginPath(); c.arc(pts[0][0], pts[0][1], dot + 3, 0, Math.PI * 2); c.stroke()
                     }
-                    ed.label(c, z, ed.segLabel(z, s), lx, ly, room, sel)
+                    ed.label(c, z, s, lx, ly, room, sel)
                     idx += segs[s]
                 }
             }
@@ -230,7 +254,7 @@ Item {
             var d = ed.drag, it = ed.work[d.zone][d.seg], o = d.orig
             var dx = (m.x - d.sx) / ed.width, dy = (m.y - d.sy) / ed.height
             if (d.part[0] === "c") {                // stretch a keyboard by one corner, the opposite one stays
-                var r0 = ed.kbRect(ed.zoneOf(d.zone), o), ci = parseInt(d.part[1])
+                var r0 = ed.rectOf(ed.zoneOf(d.zone), d.seg, o), ci = parseInt(d.part[1])
                 var l = r0[0] / ed.width, t = r0[1] / ed.height, rr = (r0[0] + r0[2]) / ed.width, b = (r0[1] + r0[3]) / ed.height
                 if (ci % 2) rr = ed.clamp(rr + dx, l + 0.05, 1.2); else l = ed.clamp(l + dx, -0.2, rr - 0.05)
                 if (ci >> 1) b = ed.clamp(b + dy, t + 0.05, 1.2); else t = ed.clamp(t + dy, -0.2, b - 0.05)

@@ -7,6 +7,7 @@
 //! hardware.
 
 pub mod api;
+pub mod components;
 pub mod config;
 pub mod cooling;
 pub mod effects;
@@ -38,6 +39,10 @@ pub struct View {
 /// lets those shine white while the rest stays dark.
 pub type Identify = (Instant, Option<Vec<usize>>);
 
+/// Device key, zone index, LEDs per part, until when.  The parts light up one after the
+/// other in their own colour, the first one green; everything else stays dark.
+pub type CountTest = (String, u32, Vec<u32>, Instant);
+
 pub struct Shared {
     pub cfg: Mutex<config::Config>,
     pub view: Mutex<View>,
@@ -53,9 +58,8 @@ pub struct Shared {
     pub mice_scan: AtomicBool,
     /// Zones that light up so the user can find them, by zone id.
     pub identify: Mutex<HashMap<String, Identify>>,
-    /// While the LED count of a zone is being set: device key, zone index, count, until when.
-    /// Its first LEDs light green, everything else stays dark.
-    pub count_test: Mutex<Option<(String, u32, u32, Instant)>>,
+    /// While the LEDs of a zone are being counted or its parts checked.
+    pub count_test: Mutex<Option<CountTest>>,
     pub sensors: sensors::Sensors,
     /// Why a WLED controller does not answer, by device key; empty if it does.
     pub wled_errors: Mutex<HashMap<String, String>>,

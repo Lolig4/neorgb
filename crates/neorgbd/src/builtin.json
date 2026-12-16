@@ -302,6 +302,180 @@
    "params": []
   }
  },
+
+ "components": [
+  {
+   "id": "fan_4",
+   "name": "Lüfter, 4 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 4
+   }
+  },
+  {
+   "id": "fan_6",
+   "name": "Lüfter, 6 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 6
+   }
+  },
+  {
+   "id": "fan_8",
+   "name": "Lüfter, 8 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 8
+   }
+  },
+  {
+   "id": "fan_9",
+   "name": "Lüfter, 9 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 9
+   }
+  },
+  {
+   "id": "fan_12",
+   "name": "Lüfter, 12 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 12
+   }
+  },
+  {
+   "id": "fan_16",
+   "name": "Lüfter, 16 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 16
+   }
+  },
+  {
+   "id": "fan_18",
+   "name": "Lüfter, 18 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 18
+   }
+  },
+  {
+   "id": "fan_24",
+   "name": "Lüfter, 24 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 24
+   }
+  },
+  {
+   "id": "fan_double",
+   "name": "Lüfter mit Doppelring, 12 + 8 LEDs",
+   "shape": {
+    "type": "double",
+    "outer": 12,
+    "inner": 8
+   }
+  },
+  {
+   "id": "ring",
+   "name": "Ring, eigene Anzahl",
+   "variable": true,
+   "shape": {
+    "type": "ring",
+    "leds": 8
+   }
+  },
+  {
+   "id": "strip",
+   "name": "LED-Streifen",
+   "variable": true,
+   "shape": {
+    "type": "line",
+    "leds": 10
+   }
+  }
+ ],
+ "case_slots": [
+  {
+   "id": "front_1",
+   "name": "Front oben",
+   "x": 0.08,
+   "y": 0.25
+  },
+  {
+   "id": "front_2",
+   "name": "Front Mitte",
+   "x": 0.08,
+   "y": 0.5
+  },
+  {
+   "id": "front_3",
+   "name": "Front unten",
+   "x": 0.08,
+   "y": 0.75
+  },
+  {
+   "id": "top_1",
+   "name": "Deckel vorne",
+   "x": 0.32,
+   "y": 0.1
+  },
+  {
+   "id": "top_2",
+   "name": "Deckel Mitte",
+   "x": 0.5,
+   "y": 0.1
+  },
+  {
+   "id": "top_3",
+   "name": "Deckel hinten",
+   "x": 0.68,
+   "y": 0.1
+  },
+  {
+   "id": "rear_1",
+   "name": "Heck",
+   "x": 0.92,
+   "y": 0.28
+  },
+  {
+   "id": "bottom_1",
+   "name": "Boden vorne",
+   "x": 0.32,
+   "y": 0.9
+  },
+  {
+   "id": "bottom_2",
+   "name": "Boden Mitte",
+   "x": 0.5,
+   "y": 0.9
+  },
+  {
+   "id": "bottom_3",
+   "name": "Boden hinten",
+   "x": 0.68,
+   "y": 0.9
+  },
+  {
+   "id": "side_1",
+   "name": "Seitenteil vorne",
+   "x": 0.4,
+   "y": 0.5
+  },
+  {
+   "id": "side_2",
+   "name": "Seitenteil hinten",
+   "x": 0.6,
+   "y": 0.5
+  },
+  {
+   "id": "pump",
+   "name": "Pumpe am Prozessor",
+   "x": 0.6,
+   "y": 0.32
+  }
+ ],
  "kb_layouts": {
   "iso": "ISO (Europa)",
   "ansi": "ANSI (US)",

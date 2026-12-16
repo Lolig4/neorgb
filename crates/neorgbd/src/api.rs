@@ -5,7 +5,7 @@ use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
 use crate::effects::resolve_screen_layout;
 use crate::homeassistant::{parse_entities, test_connection};
-use crate::{Shared, keyboard, lighting, mouse, screen, sensors, wled};
+use crate::{Shared, components, keyboard, lighting, mouse, screen, sensors, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -112,14 +112,21 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         }
         "set_screen_layout" => s.change(|c| screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p)),
         "count_test" => {
-            *s.count_test.lock().unwrap() = match p["count"].as_u64() {
-                Some(n) => Some((
+            // "count": the first n LEDs light green; "parts": each part in its own colour; neither ends it
+            let parts: Vec<u32> = match (p["count"].as_u64(), p["parts"].as_array()) {
+                (Some(n), _) => vec![n as u32],
+                (None, Some(l)) => l.iter().filter_map(|v| Some(v.as_u64()? as u32)).collect(),
+                (None, None) => vec![],
+            };
+            *s.count_test.lock().unwrap() = if parts.is_empty() {
+                None
+            } else {
+                Some((
                     text(p, "key")?.into(),
                     number(p, "zone")? as u32,
-                    n as u32,
+                    parts,
                     Instant::now() + Duration::from_secs(60),
-                )),
-                None => None,
+                ))
             };
         }
         "set_device" => {
@@ -157,9 +164,77 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| {
                 let d = entry(&mut c["devices"], key, json!({}));
                 entry(d, "zone_sizes", json!({}))[zone.to_string()] = json!(size);
+                // a count set by hand replaces what was set up part by part
+                d["chains"].as_object_mut().map(|m| m.shift_remove(&zone.to_string()));
             });
             *s.count_test.lock().unwrap() = None;
             s.reload.store(true, Ordering::Relaxed);
+        }
+        "set_chain" => {
+            // {key, zone, chain: [{component, leds?, name?}], order?}: what hangs on a header; empty
+            // clears it.  `order` gives for each new part the index it had before (-1: new), so that
+            // fans keep their case places when the chain is sorted
+            let (key, zone) = (text(p, "key")?, number(p, "zone")? as u32);
+            let limits = {
+                let view = s.view.lock().unwrap();
+                let dev = view.devices.iter().find(|d| d["key"] == key).ok_or("Gerät nicht gefunden")?;
+                let z = dev["orgb_zones"].as_array().into_iter().flatten().find(|z| z["index"] == zone);
+                let n = |k: &str| z.and_then(|z| z[k].as_u64()).unwrap_or(0) as usize;
+                (n("min"), n("max"), n("count"))
+            };
+            let light = s.cfg.lock().unwrap().data["lighting"].clone();
+            let (chain, total) = components::clean_chain(&p["chain"], &light)?;
+            let (min, max, now) = limits;
+            let fits = if max > min { (min.max(1)..=max.min(300)).contains(&total) } else { total == now };
+            if !chain.is_empty() && !fits {
+                return Err(if max > min {
+                    format!("{total} LEDs passen nicht, der Anschluss kann {}–{}", min.max(1), max.min(300))
+                } else {
+                    format!("{total} LEDs passen nicht, der Anschluss hat genau {now}")
+                });
+            }
+            s.change(|c| {
+                let d = entry(&mut c["devices"], key, json!({}));
+                let chains = entry(d, "chains", json!({}));
+                if chain.is_empty() {
+                    chains.as_object_mut().map(|m| m.shift_remove(&zone.to_string()));
+                } else {
+                    chains[zone.to_string()] = json!(chain);
+                    if max > min {
+                        entry(d, "zone_sizes", json!({}))[zone.to_string()] = json!(total);
+                    }
+                }
+                let id = format!("{key}/z{zone}");
+                let order: Option<Vec<i64>> =
+                    p["order"].as_array().map(|o| o.iter().map(|v| v.as_i64().unwrap_or(-1)).collect());
+                if let Some(case) = c["lighting"]["case"].as_object_mut() {
+                    case.retain(|_, place| {
+                        if place["zone"] != id.as_str() {
+                            return true;
+                        }
+                        let old = place["part"].as_i64().unwrap_or(-1);
+                        let new = match &order {
+                            Some(o) => o.iter().position(|v| *v == old),
+                            None => usize::try_from(old).ok().filter(|i| *i < chain.len()),
+                        };
+                        new.map(|n| place["part"] = json!(n)).is_some()
+                    });
+                }
+            });
+            *s.count_test.lock().unwrap() = None;
+            s.reload.store(true, Ordering::Relaxed);
+        }
+        "save_component" => {
+            let id = s.change(|c| components::save_component(&mut c["lighting"], p))?;
+            s.reload.store(true, Ordering::Relaxed); // chains with it get its new shape
+            return Ok(json!({"id": id}));
+        }
+        "delete_component" => s.change(|c| components::delete_component(c, text(p, "id")?))?,
+        "set_case" => {
+            // {slot, zone?, part}: a fan on a case place; without zone the place is freed
+            let slot = text(p, "slot")?;
+            let part = p["part"].as_u64().unwrap_or(0) as usize;
+            s.change(|c| components::set_slot(&mut c["lighting"], slot, p["zone"].as_str(), part))?;
         }
         "rescan" => s.rescan.store(true, Ordering::Relaxed),
         "save" => s.save(true),
@@ -432,6 +507,9 @@ fn state(s: &Shared) -> Value {
                 (v["keys"], v["kbsize"], v["names"], v["layout"]) =
                     (json!(z.keys), json!(z.kbsize), json!(z.names), json!(z.kblayout));
             }
+            if !z.parts.is_empty() {
+                v["parts"] = z.parts.iter().map(components::Part::describe).collect();
+            }
             v
         })
         .collect();
@@ -450,7 +528,8 @@ fn state(s: &Shared) -> Value {
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error,
                    "thumb": thumb, "w": screen::W, "h": screen::H},
         "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"]),
-        "kb_layouts": BUILTIN["kb_layouts"], "ha": s.ha.lock().unwrap().describe(&screen.error),
+        "kb_layouts": BUILTIN["kb_layouts"], "components": components::library(&config["lighting"]),
+        "case_slots": components::slots(), "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
         "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
     })
@@ -546,7 +625,12 @@ mod tests {
     fn device_calls() {
         let s = shared();
         call(&s, "count_test", &json!({"key": "k", "zone": 2, "count": 8})).unwrap();
-        assert_eq!(s.count_test.lock().unwrap().as_ref().map(|t| (t.0.as_str(), t.1, t.2)), Some(("k", 2, 8)));
+        assert_eq!(
+            s.count_test.lock().unwrap().as_ref().map(|t| (t.0.as_str(), t.1, t.2.clone())),
+            Some(("k", 2, vec![8]))
+        );
+        call(&s, "count_test", &json!({"key": "k", "zone": 2, "parts": [8, 30]})).unwrap();
+        assert_eq!(s.count_test.lock().unwrap().as_ref().map(|t| t.2.clone()), Some(vec![8, 30]));
         call(&s, "set_orgb_zone", &json!({"key": "k", "zone": 2, "size": 60})).unwrap();
         assert!(s.count_test.lock().unwrap().is_none(), "applying ends the test");
         assert!(s.reload.swap(false, Ordering::Relaxed));
@@ -559,6 +643,55 @@ mod tests {
         call(&s, "set_device", &json!({"key": "w", "split": [90, 0, 45, 45]})).unwrap();
         assert_eq!(s.cfg.lock().unwrap().data["devices"]["w"]["split"], json!([45, 90]));
         assert!(s.reload.load(Ordering::Relaxed), "new segments are new zones");
+    }
+
+    #[test]
+    fn chains_parts_and_case_places() {
+        let s = shared();
+        let run = |m: &str, p: Value| call(&s, m, &p);
+        s.view.lock().unwrap().devices = vec![json!({"key": "z", "orgb_zones": [
+            {"index": 1, "min": 0, "max": 60, "count": 8}, {"index": 2, "min": 12, "max": 12, "count": 12}]})];
+        let chain = json!([{"component": "fan_8"}, {"component": "strip", "leds": 30}]);
+        run("set_chain", json!({"key": "z", "zone": 1, "chain": chain})).unwrap();
+        assert!(s.reload.swap(false, Ordering::Relaxed));
+        let d = s.cfg.lock().unwrap().data["devices"]["z"].clone();
+        assert_eq!((&d["zone_sizes"]["1"], d["chains"]["1"].as_array().unwrap().len()), (&json!(38), 2));
+        let too_long = json!([{"component": "strip", "leds": 61}]);
+        assert!(run("set_chain", json!({"key": "z", "zone": 1, "chain": too_long})).unwrap_err().contains("0"));
+        assert!(run("set_chain", json!({"key": "z", "zone": 2, "chain": [{"component": "fan_8"}]})).is_err());
+        run("set_chain", json!({"key": "z", "zone": 2, "chain": [{"component": "fan_12"}]})).unwrap();
+        assert!(s.cfg.lock().unwrap().data["devices"]["z"]["zone_sizes"]["2"].is_null(), "a fixed zone is not resized");
+        run("set_chain", json!({"key": "z", "zone": 2, "chain": []})).unwrap();
+        assert!(s.cfg.lock().unwrap().data["devices"]["z"]["chains"]["2"].is_null());
+        run("set_orgb_zone", json!({"key": "z", "zone": 1, "size": 40})).unwrap();
+        assert!(
+            s.cfg.lock().unwrap().data["devices"]["z"]["chains"]["1"].is_null(),
+            "a count by hand replaces the parts"
+        );
+        let id = run(
+            "save_component",
+            json!({"name": "Kreuz", "shape": {"type": "free", "w": 3, "h": 3,
+            "points": [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]]}}),
+        )
+        .unwrap()["id"]
+            .clone();
+        run("set_chain", json!({"key": "z", "zone": 1, "chain": [{"component": id}]})).unwrap();
+        assert!(run("delete_component", json!({"id": id})).is_err());
+        let st = run("state", json!({})).unwrap();
+        assert!(st["components"].as_array().unwrap().iter().any(|c| c["id"] == id && c["own"] == true));
+        assert!(st["case_slots"].as_array().unwrap().len() > 5);
+        let two = json!([{"component": "fan_8"}, {"component": "fan_12"}]);
+        run("set_chain", json!({"key": "z", "zone": 1, "chain": two})).unwrap();
+        run("set_case", json!({"slot": "front_1", "zone": "z/z1", "part": 0})).unwrap();
+        run("set_case", json!({"slot": "rear_1", "zone": "z/z1", "part": 1})).unwrap();
+        let case = || s.cfg.lock().unwrap().data["lighting"]["case"].clone();
+        // swapped: each fan keeps its place
+        let swapped = json!([{"component": "fan_12"}, {"component": "fan_8"}]);
+        run("set_chain", json!({"key": "z", "zone": 1, "chain": swapped, "order": [1, 0]})).unwrap();
+        assert_eq!((&case()["front_1"]["part"], &case()["rear_1"]["part"]), (&json!(1), &json!(0)));
+        // the first one removed: its place is free, the other moves up
+        run("set_chain", json!({"key": "z", "zone": 1, "chain": [{"component": "fan_8"}], "order": [1]})).unwrap();
+        assert_eq!(case(), json!({"front_1": {"zone": "z/z1", "part": 0}}));
     }
 
     #[test]
