@@ -359,8 +359,27 @@ Flickable {
                         from: modelData.min; to: Math.min(modelData.max, 300); value: modelData.count; editable: true
                         height: 34
                         palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
-                        // the first LEDs light green and all others go dark until „Übernehmen“
-                        onValueModified: backend.call("count_test", { key: dev.key, zone: modelData.index, count: value })
+                        // the first LEDs light green and all others go dark until „Übernehmen“;
+                        // back at the stored count the effects run again
+                        function test() {
+                            backend.call("count_test", value === modelData.count ? {} : { key: dev.key, zone: modelData.index, count: value })
+                        }
+                        onValueModified: test()
+                        // a typed number counts at once, not only after Enter: for the LEDs and for + and -
+                        contentItem: TextInput {
+                            z: 2
+                            text: zs.displayText
+                            font: zs.font; color: Theme.text
+                            selectionColor: Theme.accent; selectedTextColor: Theme.bg; selectByMouse: true
+                            horizontalAlignment: Qt.AlignHCenter; verticalAlignment: Qt.AlignVCenter
+                            readOnly: !zs.editable; validator: zs.validator; inputMethodHints: Qt.ImhDigitsOnly
+                            onTextEdited: {
+                                var n = parseInt(text)
+                                if (isNaN(n)) return
+                                n = Math.max(zs.from, Math.min(zs.to, n))
+                                if (n !== zs.value) { zs.value = n; zs.test() }
+                            }
+                        }
                     }
                     NButton { visible: modelData.max > modelData.min; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
                         onClicked: backend.call("set_orgb_zone", { key: dev.key, zone: modelData.index, size: zs.value }) }
