@@ -194,7 +194,9 @@ Flickable {
                     height: Math.max(168, cardCol.implicitHeight + 28)
                     radius: Theme.radius
                     color: sel ? Theme.cardHi : Theme.card
-                    border.color: sel ? (modelData.pump ? Theme.good : Theme.accent) : Theme.line
+                    // the colour of the curve it runs by, blue without one
+                    readonly property color mark: modelData.cfg.mode === "curve" && page.curves[modelData.cfg.curve] ? page.curveColor(modelData.cfg.curve) : Theme.accent
+                    border.color: sel ? mark : Theme.line
                     border.width: sel ? 2 : 1
                     MouseArea { anchors.fill: parent; onClicked: { page.selFan = modelData.id; if (modelData.cfg.mode === "curve") page.selCurve = modelData.cfg.curve } }
                     Column {
