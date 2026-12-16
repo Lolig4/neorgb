@@ -379,7 +379,9 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
         }
         let dev_min = num(shared.cfg.lock().unwrap().device(&d.key), "min_brightness", 0.0);
         let mut changed = false;
-        let due = d.last_write.elapsed() >= d.min_interval();
+        // a device still busy with its last frame skips this one, so that a slow hub or
+        // keyboard does not hold up all the others
+        let due = d.last_write.elapsed() >= d.min_interval() && !d.dev.is_updating().unwrap_or(false);
         for (index, zone) in &d.zones {
             let mut spec = lighting::zone_spec(&light, &zone.id).clone();
             spec["brightness"] = json!(num(&spec, "brightness", 100.0) * master);
@@ -405,7 +407,7 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
         }
         // a still picture is repeated now and then: some devices fall back otherwise
         let repeat = !d.is_ram() && d.last_write.elapsed() > Duration::from_secs(1);
-        if changed || repeat {
+        if changed || (repeat && due) {
             if let Err(e) = d.dev.update_leds() {
                 eprintln!("WARNING {}: {e}", d.label);
             }

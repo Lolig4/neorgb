@@ -789,6 +789,16 @@ int orgb_wait_update(orgb_dev d)
     ORGB_GUARD_END
 }
 
+int orgb_updating(orgb_dev d, int *updating)
+{
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    *updating = c->IsDeviceUpdating();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
 int orgb_battery(orgb_dev d, int *percent, int *charging)
 {
     ORGB_GUARD_BEGIN

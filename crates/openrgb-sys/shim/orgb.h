@@ -107,6 +107,9 @@ int         orgb_update_leds(orgb_dev d);
 /* Blocks until the device thread has nothing queued (OpenRGB bounds this at 60 s). Holds the
  * device-list lock meanwhile, so detection/hotplug registration waits too. */
 int         orgb_wait_update(orgb_dev d);
+/* 1 while the device thread has something queued or is writing, else 0. Setting colours
+ * would block until it is done. */
+int         orgb_updating(orgb_dev d, int *updating);
 
 /* Charge in percent, -1 for a device without a battery or while it is not known. */
 int         orgb_battery(orgb_dev d, int *percent, int *charging);
