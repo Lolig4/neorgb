@@ -12,6 +12,21 @@ Flickable {
     WheelScroll { flick: page }
     ScrollBar.vertical: ScrollBar {}
 
+    function tileWidth(z) { return z.kind === "ring" ? 120 : 260 }
+    // [{name, prefix, zones}] in the order of the zones; prefix is how the zone names begin
+    function zoneGroups() {
+        var out = [], at = {}, devs = st.devices || [], zones = st.zones || []
+        for (var i = 0; i < zones.length; i++) {
+            var z = zones[i]
+            if (!(z.device in at)) {
+                var d = devs.find(function (x) { return x.key === z.device }) || {}
+                at[z.device] = out.length
+                out.push({ name: d.label || d.name || z.name, prefix: (d.name || "") + " · ", zones: [] })
+            }
+            out[at[z.device]].zones.push(z)
+        }
+        return out
+    }
     function pump() { var f = st.fans || []; for (var i = 0; i < f.length; i++) if (f[i].pump) return win.live(f[i].id); return null }
 
     ColumnLayout {
@@ -116,15 +131,42 @@ Flickable {
                         onMoved: backend.call("set_brightness", { value: value })
                     }
                 }
+                // zones by device: the device's name once above, its zones only by their own name, so
+                // that many zones of one board stay apart however long the board's name is
                 Flow {
                     width: parent.width; spacing: 18
                     Repeater {
-                        model: st.zones || []
+                        model: page.zoneGroups()
                         Column {
-                            spacing: 6
-                            width: modelData.kind === "ring" ? 120 : 260
-                            Text { text: qsTr(modelData.name); color: Theme.muted; font.pixelSize: 12 }
-                            LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds }
+                            id: group
+                            required property var modelData
+                            readonly property bool single: modelData.zones.length === 1
+                            spacing: 8
+                            width: single ? page.tileWidth(modelData.zones[0]) : parent.width
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: group.modelData.name; color: Theme.muted; font.pixelSize: 12
+                            }
+                            Flow {
+                                width: parent.width; spacing: 18
+                                Repeater {
+                                    model: group.modelData.zones
+                                    Column {
+                                        spacing: 6
+                                        width: page.tileWidth(modelData)
+                                        Text {
+                                            id: zoneName
+                                            visible: !group.single
+                                            width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                                            text: modelData.name.indexOf(group.modelData.prefix) === 0 ? modelData.name.slice(group.modelData.prefix.length) : modelData.name
+                                            color: Theme.faint; font.pixelSize: 12
+                                            HoverHandler { id: nameHover }
+                                            ToolTip.visible: nameHover.hovered && zoneName.truncated; ToolTip.text: zoneName.text
+                                        }
+                                        LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
