@@ -124,8 +124,9 @@ Popup {
             }
         }
         Text {
-            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-            visible: text.length > 0
+            // same height in both layers, so switching moves nothing
+            Layout.fillWidth: true; elide: Text.ElideRight; color: Theme.faint; font.pixelSize: 12
+            visible: pop.layers || picture.kind === "fallback"
             text: pop.shifted && !pop.buttons.slice(0, pop.perLayer).some(function (b) { return b.action === "special:second_mode" })
                   ? qsTr("Wirkt erst, wenn unter „Normal“ eine Taste mit „Zweite Belegung, solange gedrückt“ belegt ist.")
                   : (picture.kind !== "fallback" ? "" : qsTr("Allgemeine Zeichnung: Bei dieser Maus können die Tasten anders liegen."))
