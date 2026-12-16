@@ -3,7 +3,7 @@
 //! Every effect renders one zone (a chain of LEDs) into R,G,B bytes.  A zone may
 //! be split into segments (one per fan or strip) so ring effects run on each fan
 //! separately.  tests/effects.json holds frames of the Python version; both have
-//! to produce the same bytes.
+//! to produce the same bytes, except where breathing changes its colour: that jumped there.
 
 use crate::components::Part;
 use crate::keyboard::{Grid, Key};
@@ -93,6 +93,22 @@ fn hue(h: f64) -> Rgb {
         _ => [1.0, p, q],
     };
     c.map(|v| v * 255.0)
+}
+
+/// One colour per breath.  They blend into each other while it is dark: the light never goes
+/// out completely, so a sudden change would show.
+fn breath_color(colors: &[Rgb], cycle: f64) -> Rgb {
+    /// Part of a breath, on either side of its darkest point, in which the colours blend.
+    const BLEND: f64 = 0.2;
+    let (n, i, at) = (colors.len(), cycle as usize, cycle.rem_euclid(1.0));
+    let (from, to, f) = if at < BLEND {
+        (i + n - 1, i, 0.5 + at / BLEND / 2.0)
+    } else if at > 1.0 - BLEND {
+        (i, i + 1, (at - 1.0 + BLEND) / BLEND / 2.0)
+    } else {
+        return colors[i % n];
+    };
+    mix(colors[from % n], colors[to % n], f * f * (3.0 - 2.0 * f))
 }
 
 /// Smooth cyclic gradient through the colours.
@@ -329,7 +345,7 @@ impl Engine {
         let px: Vec<Rgb> = match effect {
             "breathing" => {
                 let cycle = t / period(spec, 8.0, 1.5);
-                let c = colors[cycle as usize % colors.len()];
+                let c = breath_color(&colors, cycle);
                 let v = (1.0 - (cycle.rem_euclid(1.0) * 2.0 * PI).cos()) / 2.0;
                 let v = 0.03 + 0.97 * v * v;
                 vec![c.map(|x| x * v); n]
@@ -572,7 +588,8 @@ mod tests {
     fn same_frames_as_the_python_version() {
         let cases: Vec<Value> = serde_json::from_str(include_str!("../tests/effects.json")).unwrap();
         assert!(cases.len() > 400);
-        for c in &cases {
+        let blends = |c: &&Value| c["spec"]["effect"] == "breathing" && c["spec"]["colors"][1].is_string();
+        for c in cases.iter().filter(|c| !blends(c)) {
             let z = &c["zone"];
             let zone = zone(
                 z["leds"].as_u64().unwrap() as usize,
@@ -617,6 +634,22 @@ mod tests {
                 let hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
                 assert_eq!(hex, step["rgb"].as_str().unwrap(), "{} {step}", c["spec"]);
             }
+        }
+    }
+
+    #[test]
+    fn breathing_changes_its_colour_without_a_jump() {
+        let z = zone(1, vec![], "linear");
+        // the darkest part of each breath, and how far one frame may be from the next there; with
+        // a minimum brightness the few dark levels are stretched, so the steps are larger
+        for (floor, level, most) in [(0, 12, 1), (40, 45, 12)] {
+            let spec = json!({"effect": "breathing", "speed": 60, "min_brightness": floor,
+                              "colors": ["#00e5ff", "#7c4dff", "#ff0000"]});
+            let mut e = Engine::default();
+            let frames: Vec<_> = (0..1200).map(|i| e.render(&z, &spec, f64::from(i) / 60.0, &|_| None)).collect();
+            let step = |w: &[Vec<u8>]| w[0].iter().zip(&w[1]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            let dark = frames.windows(2).filter(|w| w[0].iter().max() < Some(&level)).map(step).max();
+            assert!(dark.is_some() && dark <= Some(most), "{floor}: {dark:?}");
         }
     }
 
