@@ -3,7 +3,7 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::{Shared, lighting, sensors, wled};
+use crate::{Shared, lighting, mouse, sensors, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -128,6 +128,15 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let pump = s.cooling.lock().unwrap().fans.iter().any(|f| f["id"] == p["fan"] && f["pump"] == json!(true));
             s.change(|c| cooling(c, method, p, pump))?;
             s.cooling_changed.store(true, Ordering::Relaxed);
+        }
+        "set_mouse" => {
+            let key = text(p, "key")?;
+            let mut mice = s.mice.lock().unwrap();
+            let d = mice.get_mut(key).ok_or("Die Einstellungen der Maus sind noch nicht gelesen")?;
+            if p["reload"] != true {
+                mouse::expect(d, p);
+            }
+            s.mice_orders.lock().unwrap().push((key.into(), p.clone()));
         }
         "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
         "led_test" | "hw_config" | "set_openrgb" => {
@@ -261,6 +270,8 @@ fn state(s: &Shared) -> Value {
     let view = s.view.lock().unwrap();
     let cooling = s.cooling.lock().unwrap();
     let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
+    let mice = s.mice.lock().unwrap().clone();
+    devices.extend(mouse::devices(&mice, &devices));
     // the fans were read up to a second ago, their settings must not be that old
     let mut fans = cooling.fans.clone();
     for f in &mut fans {
@@ -302,7 +313,7 @@ fn state(s: &Shared) -> Value {
     };
     let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
     json!({
-        "batteries": batteries, "devices": devices, "fans": fans,
+        "batteries": batteries, "mice": mice, "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error},

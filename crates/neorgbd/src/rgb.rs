@@ -225,6 +225,9 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
     let mut view = shared.view.lock().unwrap();
     view.devices = devs.iter().map(Dev::describe).collect();
     view.zones = devs.iter().flat_map(|d| d.zones.iter().map(|(_, z)| z.clone())).collect();
+    drop(view);
+    // only now it is known which mice have a light here, and which are excluded
+    shared.mice_scan.store(true, Ordering::Relaxed);
 }
 
 fn take_over(d: &mut Dev, sizes: &Value) -> Result<(), Error> {

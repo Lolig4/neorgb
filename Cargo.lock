@@ -640,6 +640,7 @@ dependencies = [
  "fastrand",
  "openrgb-sys",
  "pipewire",
+ "ratbag-sys",
  "serde_json",
  "signal-hook",
  "ureq",

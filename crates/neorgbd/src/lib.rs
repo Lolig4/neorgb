@@ -11,6 +11,7 @@ pub mod cooling;
 pub mod effects;
 pub mod ipc;
 pub mod lighting;
+pub mod mouse;
 pub mod rgb;
 pub mod screen;
 pub mod sensors;
@@ -38,6 +39,11 @@ pub struct Shared {
     pub preview: Mutex<HashMap<String, Vec<u8>>>,
     /// Charge in percent and whether it is charging, by device key.
     pub batteries: Mutex<HashMap<String, (u8, bool)>>,
+    /// What mice store, by device key, and changes on their way to them.
+    pub mice: Mutex<serde_json::Map<String, serde_json::Value>>,
+    pub mice_orders: Mutex<Vec<(String, serde_json::Value)>>,
+    /// Look for mice now.
+    pub mice_scan: AtomicBool,
     /// Zones that blink so the user can find them, and until when.
     pub identify: Mutex<HashMap<String, Instant>>,
     pub sensors: sensors::Sensors,
@@ -64,6 +70,9 @@ impl Shared {
             cooling: Default::default(),
             preview: Default::default(),
             batteries: Default::default(),
+            mice: Default::default(),
+            mice_orders: Default::default(),
+            mice_scan: false.into(),
             identify: Default::default(),
             sensors,
             wled_errors: Default::default(),

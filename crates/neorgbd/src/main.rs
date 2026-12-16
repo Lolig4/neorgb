@@ -1,6 +1,6 @@
 //! neorgbd: lighting effects for everything the OpenRGB drivers know.
 
-use neorgbd::{Shared, config, cooling, ipc, rgb, sensors, wled};
+use neorgbd::{Shared, config, cooling, ipc, mouse, rgb, sensors, wled};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -22,6 +22,15 @@ fn main() -> ExitCode {
         match (a.as_str(), args.next()) {
             ("--only", Some(name)) => only.push(name),
             ("--udev-rules", _) => {
+                let dir = ratbag_sys::data_dir();
+                let mice = match ratbag_sys::udev_rules(&dir) {
+                    Ok(rules) => rules,
+                    Err(e) => {
+                        eprintln!("ERROR {}: {e}", dir.display());
+                        return ExitCode::FAILURE;
+                    }
+                };
+                println!("{}", mice.join("\n"));
                 return match openrgb_sys::print_udev_rules() {
                     Ok(()) => ExitCode::SUCCESS,
                     Err(_) => ExitCode::FAILURE,
@@ -67,11 +76,14 @@ fn main() -> ExitCode {
     let cool = std::thread::spawn(move || cooling::run(&s));
     let s = shared.clone();
     std::thread::spawn(move || wled::run(&s));
+    let s = shared.clone();
+    let mice = std::thread::spawn(move || mouse::run(&s)); // waited for: it may be writing to a mouse
     while !worker.is_finished() {
         shared.save(false);
         std::thread::sleep(Duration::from_millis(200));
     }
     let _ = cool.join();
+    let _ = mice.join();
     shared.save(true);
     let _ = std::fs::remove_file(&socket);
     match worker.join() {
