@@ -1,13 +1,14 @@
 import QtQuick
 
 // Qt's own wheel scrolling in a Flickable moves only a few pixels per notch.
-// This glides a fixed, comfortable step per notch and follows touchpads 1:1.
+// This glides as far per notch as other Qt programs scroll: the number of lines set in the
+// system, 20 pixels each, adjustable under Settings.  Touchpads are followed 1:1.
 // On Wayland a mouse wheel reports a small pixelDelta too, so wheel and touchpad
 // are told apart by the scroll phase: only touchpad gestures have one.
 WheelHandler {
     id: wh
     required property Flickable flick
-    property real step: 280          // pixels per wheel notch
+    readonly property real step: Qt.styleHints.wheelScrollLines * 20 * backend.scrollSpeed / 100   // pixels per notch
     property real goal: 0
     property NumberAnimation glide: NumberAnimation {
         target: wh.flick; property: "contentY"; duration: 140; easing.type: Easing.OutCubic

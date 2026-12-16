@@ -112,6 +112,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool languageChosen READ languageChosen NOTIFY languageChanged)
     Q_PROPERTY(QVariant languages READ languages CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(int scrollSpeed READ scrollSpeed WRITE setScrollSpeed NOTIFY scrollSpeedChanged)
     Q_PROPERTY(bool autostart READ autostart NOTIFY autostartChanged)
     Q_PROPERTY(bool fanService READ fanService NOTIFY autostartChanged)
     Q_PROPERTY(bool fanServiceInstalled READ fanServiceInstalled CONSTANT)
@@ -127,6 +128,8 @@ public:
     QString language() const;
     bool languageChosen() const;
     QVariant languages() const;
+    int scrollSpeed() const { return m_scrollSpeed; }
+    void setScrollSpeed(int percent);
     QString version() const;
     bool autostart() const { return m_autostart; }
     bool fanService() const { return m_fanService; }
@@ -154,6 +157,7 @@ signals:
     void connectedChanged();
     void serviceModeChanged();
     void languageChanged();
+    void scrollSpeedChanged();
     void autostartChanged();
     void toast(const QString &msg);
 
@@ -176,6 +180,7 @@ private:
 
     NeoCore *m_core;
     QSettings m_settings;
+    int m_scrollSpeed = 100;   // of the mouse wheel, in percent of what other programs scroll
     Translator *m_translator;
     Store *m_store;
     QLocalSocket *m_sock;

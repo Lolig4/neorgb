@@ -33,6 +33,18 @@ Flickable {
 
         Card {
             Layout.fillWidth: true
+            title: qsTr("Scrollen")
+            subtitle: qsTr("100 % scrollt das Mausrad so weit wie in anderen Programmen, nach den Einstellungen des Systems.")
+            GridLayout {
+                width: parent.width; columns: 2; columnSpacing: 24
+                Text { text: qsTr("Geschwindigkeit"); color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true }
+                NSlider { Layout.preferredWidth: 300; from: 10; to: 500; stepSize: 10; suffix: " %"; set: backend.scrollSpeed
+                    onMoved: backend.scrollSpeed = value }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
             title: qsTr("Beleuchtung")
             GridLayout {
                 width: parent.width; columns: 2; columnSpacing: 24

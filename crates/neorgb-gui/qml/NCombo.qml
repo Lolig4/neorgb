@@ -52,7 +52,7 @@ ComboBox {
         contentItem: ListView {
             id: lv
             clip: true; implicitHeight: contentHeight; model: cb.popup.visible ? cb.delegateModel : null; currentIndex: cb.highlightedIndex
-            WheelScroll { flick: lv; step: 136 }
+            WheelScroll { flick: lv }
             ScrollBar.vertical: ScrollBar {}
         }
         background: Rectangle { radius: 10; color: Theme.card; border.color: Theme.line }

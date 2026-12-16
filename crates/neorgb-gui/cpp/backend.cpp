@@ -56,6 +56,7 @@ void onEvent(void *ctx, int kind, const char *a, const char *b)
 
 Backend::Backend(QObject *parent) : QObject(parent), m_settings("neorgb", "NeoRGB")
 {
+    m_scrollSpeed = qBound(10, m_settings.value("scrollSpeed", 100).toInt(), 500);
     // language: NEORGB_LANG (screenshots, tests) > saved choice > ask on first start
     QByteArray forced = qgetenv("NEORGB_LANG"), saved = m_settings.value("language").toString().toUtf8();
     bool german = QLocale::system().language() == QLocale::German;
@@ -218,6 +219,16 @@ void Backend::copyText(const QString &text)
 {
     QApplication::clipboard()->setText(text);
     emit toast(t("Kopiert"));
+}
+
+void Backend::setScrollSpeed(int percent)
+{
+    percent = qBound(10, percent, 500);
+    if (percent == m_scrollSpeed)
+        return;
+    m_scrollSpeed = percent;
+    m_settings.setValue("scrollSpeed", percent);
+    emit scrollSpeedChanged();
 }
 
 // ------------------------------------------------------------- language

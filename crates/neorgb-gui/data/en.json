@@ -490,5 +490,7 @@
  "Lüfter, 24 LEDs": "Fan, 24 LEDs",
  "Lüfter mit Doppelring, 12 + 8 LEDs": "Fan with a double ring, 12 + 8 LEDs",
  "Ring, eigene Anzahl": "Ring, any count",
- "LED-Streifen": "LED strip"
+ "LED-Streifen": "LED strip",
+ "Scrollen": "Scrolling",
+ "100 % scrollt das Mausrad so weit wie in anderen Programmen, nach den Einstellungen des Systems.": "At 100 % the mouse wheel scrolls as far as in other programs, following the system's settings."
 }
