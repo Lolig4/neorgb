@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,11 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Wed Dec 16 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.1.0-1
+- Mice: DPI, polling rate, light, battery and button assignment with a drawing of the mouse
+- Roccat Vulcan TKL Pro lighting, devices taken over again after standby
+- The first LEDs light green while the LED count of a header is set
+
 * Tue Dec 15 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.0.0-1
 - Curves with several sensors and their own colours, fans with proper names
 - GPU memory temperature, settings apply at once

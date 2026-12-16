@@ -1,3 +1,11 @@
+neorgb (1.1.0-1) unstable; urgency=medium
+
+  * Mice: DPI, polling rate, light, battery and button assignment with a drawing of the mouse.
+  * Roccat Vulcan TKL Pro lighting, devices taken over again after standby.
+  * The first LEDs light green while the LED count of a header is set.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Wed, 16 Dec 2026 12:00:00 +0100
+
 neorgb (1.0.0-1) unstable; urgency=medium
 
   * Curves with several sensors and their own colours, fans with proper names.
