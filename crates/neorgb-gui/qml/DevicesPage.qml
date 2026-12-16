@@ -409,7 +409,8 @@ Flickable {
                     spacing: 12
                     NButton { text: qsTr("Tastatur einrichten …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }
                     Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
-                        text: qsTr("Ordnet die LEDs wie die echten Tasten an, für Bildschirm-Effekt und Farbverläufe.") }
+                        text: qsTr("Ordnet die LEDs wie die echten Tasten an, für Bildschirm-Effekt und Farbverläufe.")
+                        width: Math.max(0, parent.parent.width - x); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
             }
             Repeater {
@@ -452,9 +453,12 @@ Flickable {
                     }
                     NButton { visible: zs.visible; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
                         onClicked: backend.call("set_orgb_zone", { key: dev.key, zone: modelData.index, size: zs.value }) }
-                    Text { visible: zs.visible && modelData.count === 0; text: qsTr("ARGB-Anschluss: Anzahl der LEDs eintragen oder unter Beleuchtung → Layouts Teile eintragen"); color: Theme.faint; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
+            // once below the headers: in the rows it ran out of the card
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                visible: (dev.orgb_zones || []).some(function (z) { return z.max > z.min && z.count === 0 })
+                text: qsTr("ARGB-Anschluss: Anzahl der LEDs eintragen oder unter Beleuchtung → Layouts Teile eintragen") }
         }
     }
 }
