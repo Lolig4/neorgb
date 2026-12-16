@@ -16,7 +16,7 @@ RGB lighting and fan control for Linux in one app.
   missing, its fans run at a speed you can set (100 % by default).
 - **Mouse settings** stored in the mouse: DPI, polling rate, buttons and its own light, for
   all mice [libratbag](https://github.com/libratbag/libratbag) supports and the ROCCAT Kone XP Air.
-  Also shows the battery of the Kone XP Air.
+  Buttons are assigned on a drawing of the mouse. Also shows the battery of the Kone XP Air.
 - **WLED** over the network, added by IP address
 - **Heat map** of the CPU cores and the graphics card
 - **English and German**, chosen on first start
@@ -94,4 +94,6 @@ them. Our own drivers and changes go into the `neorgb` branch of the forks of
 ## License
 
 GPL-3.0-or-later. The drivers come from OpenRGB (GPL-2.0-or-later), fan control from
-CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT).
+CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT). The drawings of the mice come from
+[Piper](https://github.com/libratbag/piper) (GPL-2.0-or-later); `crates/neorgb-gui/mice/convert.py`
+adapts them, new ones go into `mice/own`.

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="347.2" height="427.8" viewBox="-80 45 560 690">
+  <!-- A mouse like any other, for those without a drawing of their own. GPL-3.0-or-later -->
+  <g id="Device">
+    <path d="M 180 60 C 110 62 66 92 56 160 C 48 220 52 290 58 350 C 62 400 48 450 48 510 C 48 640 100 720 200 720 C 300 720 352 640 352 510 C 352 450 338 400 342 350 C 348 290 352 220 344 160 C 334 92 290 62 220 60 Z" fill="#202635" stroke="#a3aec6" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="button0"><path d="M 180 60 C 110 62 66 92 56 160 C 49 215 51 280 56 335 Q 110 352 180 354 Z" fill="#2d3548" stroke="#a3aec6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></g>
+    <g id="button1"><path d="M 220 60 C 290 62 334 92 344 160 C 351 215 349 280 344 335 Q 290 352 220 354 Z" fill="#2d3548" stroke="#a3aec6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></g>
+    <path d="M 180 60 L 180 354 C 180 380 220 380 220 354 L 220 60 Z" fill="#202635" stroke="#a3aec6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="177" y="136" width="46" height="112" rx="12" fill="#0d1016" stroke="#a3aec6" stroke-width="2"/>
+    <rect x="186" y="140" width="28" height="104" rx="7" fill="#3a4359" stroke="#6a758f" stroke-width="1.5"/>
+    <path d="M 191 147.4 L 209 147.4" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 154.9 L 209 154.9" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 162.3 L 209 162.3" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 169.7 L 209 169.7" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 177.1 L 209 177.1" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 184.6 L 209 184.6" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 192.0 L 209 192.0" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 199.4 L 209 199.4" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 206.9 L 209 206.9" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 214.3 L 209 214.3" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 221.7 L 209 221.7" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 229.1 L 209 229.1" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 191 236.6 L 209 236.6" fill="none" stroke="#8d98b2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="button2"><rect x="186" y="140" width="28" height="104" fill="#ffffff" fill-opacity="0"/></g>
+    <g id="button4"><path d="M 52 268 C 44 270 42 276 42 284 L 44 350 L 59 354 C 57 325 54 296 52 268 Z" fill="#2d3548" stroke="#a3aec6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></g>
+    <g id="button3"><path d="M 44 360 L 60 364 C 60 396 56 424 51 450 C 43 446 41 440 41 430 Z" fill="#2d3548" stroke="#a3aec6" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></g>
+  </g>
+  <g id="Buttons">
+    <g id="button0-path"><rect x="112.0" y="162.0" width="6" height="6"/><path d="M 115.0 165.0 L -80 60.0" fill="none" stroke="#808080"/><rect id="button0-leader" x="-80" y="60.0" width="1" height="1" style="text-align:end"/></g>
+    <g id="button4-path"><rect x="47.0" y="309.0" width="6" height="6"/><path d="M 50.0 312.0 L -80 390.0" fill="none" stroke="#808080"/><rect id="button4-leader" x="-80" y="390.0" width="1" height="1" style="text-align:end"/></g>
+    <g id="button3-path"><rect x="47.0" y="402.0" width="6" height="6"/><path d="M 50.0 405.0 L -80 720.0" fill="none" stroke="#808080"/><rect id="button3-leader" x="-80" y="720.0" width="1" height="1" style="text-align:end"/></g>
+    <g id="button1-path"><rect x="282.0" y="147.0" width="6" height="6"/><path d="M 285.0 150.0 L 479 60.0" fill="none" stroke="#808080"/><rect id="button1-leader" x="479" y="60.0" width="1" height="1" style="text-align:start"/></g>
+    <g id="button2-path"><rect x="197.0" y="189.0" width="6" height="6"/><path d="M 200.0 192.0 L 479 720.0" fill="none" stroke="#808080"/><rect id="button2-leader" x="479" y="720.0" width="1" height="1" style="text-align:start"/></g>
+  </g>
+  <g id="LEDs"/>
+</svg>

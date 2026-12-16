@@ -39,7 +39,9 @@ fn run(cmd: &mut Command) {
 /// `../icons/x.svg` in the pages resolves inside the resources too.
 fn qrc(gui: &Path, out: &Path) -> PathBuf {
     let mut xml = String::from("<RCC>\n <qresource prefix=\"/\">\n");
-    for (dir, ext) in [("qml", Some("qml")), ("qml", None), ("icons", Some("svg"))] {
+    for (dir, ext) in
+        [("qml", Some("qml")), ("qml", Some("js")), ("qml", None), ("icons", Some("svg")), ("mice", Some("svg"))]
+    {
         let mut files: Vec<_> = std::fs::read_dir(gui.join(dir)).unwrap().flatten().map(|e| e.path()).collect();
         files.sort();
         for f in files {
@@ -77,6 +79,7 @@ fn main() {
     let gui = root.clone();
     println!("cargo::rerun-if-changed={}", gui.join("qml").display());
     println!("cargo::rerun-if-changed={}", gui.join("icons").display());
+    println!("cargo::rerun-if-changed={}", gui.join("mice").display());
 
     let incs: Vec<_> = cflags.split_whitespace().filter(|f| f.starts_with("-I")).map(|f| &f[2..]).collect();
     let rcc_cpp = out.join("qrc_neorgb.cpp");
