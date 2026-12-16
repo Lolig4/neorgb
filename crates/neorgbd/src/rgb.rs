@@ -1,6 +1,7 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
 use crate::effects::{Engine, Zone, num};
+use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
 use crate::{Shared, View, lighting};
 use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session};
@@ -34,13 +35,13 @@ struct Dev<'s> {
 
 impl Dev<'_> {
     /// Memory sits on the slow SMBus next to its SPD chips, and its controllers have
-    /// locked up under fast traffic: write there rarely and only what changed.
+    /// locked up under fast traffic: write there about 15 times a second and only what changed.
     fn is_ram(&self) -> bool {
         self.dev.info().device_type == DeviceType::Dram
     }
 
     fn min_interval(&self) -> Duration {
-        Duration::from_millis(if self.is_ram() { 150 } else { 0 })
+        Duration::from_millis(if self.is_ram() { 60 } else { 0 })
     }
 
     fn describe(&self) -> Value {
@@ -107,11 +108,13 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         session.set_settings("DebugDevices", devices)?;
     }
     let mut engine = Engine::with_screen(shared.screen.clone());
+    let mut watch = Watch::default();
     while !shared.stopping() {
         shared.rescan.store(false, Ordering::Relaxed);
         let wleds = wled::configured(&shared.cfg.lock().unwrap().data.clone());
         session.set_settings("DDPDevices", &wled::ddp_devices(&wleds).to_string())?;
         let t = Instant::now();
+        let nodes = watch::nodes();
         session.detect()?;
         let mut devs: Vec<Dev> = session.devices()?.into_iter().map(|d| open(d, &wleds)).collect();
         name(&mut devs);
@@ -122,7 +125,16 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         }
         prepare(shared, &mut devs);
         eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
+        watch.detected(nodes, devs.iter().map(|d| d.dev.info().location.as_str()));
+        let mut looked = Instant::now();
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
+            if looked.elapsed() >= Duration::from_secs(1) {
+                looked = Instant::now();
+                if watch.look(watch::uptime(), looked, watch::nodes()) {
+                    eprintln!("INFO standby or a change of devices: looking for devices again");
+                    break;
+                }
+            }
             if shared.reload.swap(false, Ordering::Relaxed) {
                 prepare(shared, &mut devs);
             }

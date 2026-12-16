@@ -14,6 +14,7 @@ pub mod lighting;
 pub mod rgb;
 pub mod screen;
 pub mod sensors;
+pub mod watch;
 pub mod wled;
 
 use serde_json::Value;
