@@ -24,6 +24,9 @@ BuildRequires:  pkgconfig(hidapi-hidraw)
 BuildRequires:  pkgconfig(Qt6Widgets)
 BuildRequires:  pkgconfig(Qt6QuickControls2)
 BuildRequires:  mbedtls-devel
+BuildRequires:  pkgconfig(libudev)
+BuildRequires:  pkgconfig(libevdev)
+BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  systemd-rpm-macros
 Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
@@ -76,6 +79,7 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_unitdir}/neorgb-cooling.service
 %{_userunitdir}/neorgbd.service
 %{_udevrulesdir}/60-neorgb.rules
+%{_datadir}/neorgb/
 %{_sysusersdir}/neorgb.conf
 %{_modulesloaddir}/neorgb.conf
 

@@ -6,7 +6,7 @@ pkgdesc="RGB lighting and fan control for Linux"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Lolig4/neorgb"
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hidapi' 'libusb' 'mbedtls3' 'libdrm' 'libpipewire')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hidapi' 'libusb' 'mbedtls3' 'libdrm' 'libpipewire' 'libevdev' 'glib2' 'systemd-libs')
 optdepends=('qt6-wayland: run natively on Wayland'
             'liquidctl: AIO coolers'
             'xdg-desktop-portal: screen lighting effect'

@@ -49,6 +49,11 @@ pub fn run(args: &[String]) -> Result {
     put(pkg.join("neorgb.sysusers"), "/usr/lib/sysusers.d/neorgb.conf", 0o644)?;
     put(pkg.join("neorgb-modules.conf"), "/usr/lib/modules-load.d/neorgb.conf", 0o644)?;
 
+    for f in fs::read_dir(root.join("libratbag/data/devices")).map_err(|e| e.to_string())? {
+        let f = f.map_err(|e| e.to_string())?;
+        put(f.path(), &format!("/usr/share/neorgb/mice/{}", f.file_name().to_string_lossy()), 0o644)?;
+    }
+
     let text = |to: &str, body: String| -> Result {
         let tmp = target.join("install.tmp");
         fs::write(&tmp, body).map_err(|e| e.to_string())?;
@@ -68,7 +73,9 @@ pub fn run(args: &[String]) -> Result {
 /// The rules OpenRGB's drivers need, without the one for /dev/port: raw port access lets
 /// any program of the user take over the machine, for a few very old mainboards.
 fn udev_rules(neorgbd: &Path) -> Result<String> {
-    let all = output(Command::new(neorgbd).arg("--udev-rules"))?;
+    let all = output(
+        Command::new(neorgbd).arg("--udev-rules").env("NEORGB_MICE_DIR", root().join("libratbag/data/devices")),
+    )?;
     let rules: Vec<&str> =
         all.lines().filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("KERNEL==\"port\"")).collect();
     if rules.len() < 100 {
