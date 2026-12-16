@@ -1,18 +1,23 @@
 import QtQuick
 import "."
 
-// Draws the live colours of one zone: fans/pumps as rings, strips as a bar.
+// Draws the live colours of one zone: fans/pumps as rings, strips as a bar,
+// keyboards key by key.
 Canvas {
     id: cv
     property string hex: ""
     property string kind: "linear"
     property var segments: []
     property int leds: 0
-    implicitHeight: kind === "ring" ? 64 : 22
+    property var keys: null          // keyboards: [x, y, w, h] per LED, in key units
+    property var kbsize: [1, 1]
+    readonly property bool keyboard: kind === "matrix" && !!keys && keys.some(function (k) { return !!k })
+    implicitHeight: kind === "ring" || keyboard ? 64 : 22
     // hidden pages stay alive in the StackLayout: only paint what is on screen
     onHexChanged: if (visible) requestPaint()
     onWidthChanged: if (visible) requestPaint()
     onVisibleChanged: if (visible) requestPaint()
+    onKeysChanged: if (visible) requestPaint()
     renderStrategy: Canvas.Cooperative
     function col(i, a) {
         var o = i * 6
@@ -26,7 +31,15 @@ Canvas {
         var c = getContext("2d"); c.reset()
         var n = leds, segs = (segments && segments.length) ? segments : [n]
         if (!n) return
-        if (kind === "ring") {
+        if (keyboard) {
+            var u = Math.min(width / kbsize[0], height / kbsize[1])
+            for (var k = 0; k < keys.length; k++) {
+                var kk = keys[k]
+                if (!kk) continue
+                c.fillStyle = col(k)
+                c.fillRect(kk[0] * u + 0.5, kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
+            }
+        } else if (kind === "ring") {
             var size = height - 6, gap = 10, idx = 0
             var count = Math.min(segs.length, Math.floor((width + gap) / (size + gap)))
             for (var s = 0; s < segs.length; s++) {

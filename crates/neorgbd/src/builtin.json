@@ -204,6 +204,14 @@
   },
   "wled": {
    "devices": []
+  },
+  "homeassistant": {
+   "url": "",
+   "token": "",
+   "entities": [],
+   "enabled": false,
+   "threshold": 54,
+   "max_rate": 10
   }
  },
  "effects": {
@@ -267,7 +275,8 @@
     "colors",
     "background",
     "speed",
-    "density"
+    "density",
+    "width"
    ]
   },
   "temperature": {
@@ -292,6 +301,11 @@
    "name": "Aus",
    "params": []
   }
+ },
+ "kb_layouts": {
+  "iso": "ISO (Europa)",
+  "ansi": "ANSI (US)",
+  "matrix": "Raster von OpenRGB"
  },
  "presets": [
   {

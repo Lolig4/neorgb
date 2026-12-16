@@ -373,6 +373,9 @@ pub struct Zone {
     pub flags: u32,
     pub matrix_height: u32,
     pub matrix_width: u32,
+    /// LED of each matrix cell, row by row (`matrix_width` per row); empty without a map.
+    /// The numbers count from the zone's first LED.
+    pub matrix: Vec<Option<u32>>,
 }
 
 impl Zone {
@@ -618,6 +621,19 @@ fn parse_devices(text: &str) -> Result<Vec<(ffi::orgb_dev, DeviceInfo)>> {
                         flags: num(field(&f, 8, "flags")?, "zone flags")?,
                         matrix_height: num(field(&f, 9, "mat_h")?, "mat_h")?,
                         matrix_width: num(field(&f, 10, "mat_w")?, "mat_w")?,
+                        matrix: f
+                            .get(11)
+                            .unwrap_or(&"")
+                            .split(',')
+                            .filter(|c| !c.is_empty())
+                            .map(|c| {
+                                if c == "-" {
+                                    Ok(None)
+                                } else {
+                                    num(c, "matrix cell").map(Some)
+                                }
+                            })
+                            .collect::<Result<Vec<_>>>()?,
                     }),
                     "led" => d.leds.push(Led {
                         index: num(field(&f, 1, "led idx")?, "led idx")?,
@@ -975,7 +991,8 @@ mod unit {
     fn parses_device_text() {
         let t = "device\t0\t7\nname\tX\nvendor\tV\ndescription\tD\nversion\t1\nserial\tS\nlocation\tL\ndisplay_name\t\n\
                  type\t5\tKeyboard\nflags\t1\nactive_mode\t0\n\
-                 zone\t0\tZ\t1\t2\t2\t2\t0\t0\t0\t0\nled\t0\tA\t0\nled\t1\tB\t66051\n\
+                 zone\t0\tZ\t2\t2\t2\t2\t0\t0\t1\t3\t1,-,0\nzone\t1\tY\t1\t0\t0\t9\t2\t2\t0\t0\n\
+                 led\t0\tA\t0\nled\t1\tB\t66051\n\
                  mode\t0\tDirect\t32\t1\t0\t0\t0\t0\t0\t0\t0\t0\t0\t\nend\n";
         let v = parse_devices(t).unwrap();
         assert_eq!(v.len(), 1);
@@ -984,5 +1001,7 @@ mod unit {
         assert_eq!(d.device_type, DeviceType::Keyboard);
         assert_eq!(d.leds[1].color, Color::new(3, 2, 1));
         assert_eq!(d.direct_mode(), Some(0));
+        assert_eq!(d.zones[0].matrix, [Some(1), None, Some(0)]);
+        assert_eq!((d.zones[1].matrix_width, d.zones[1].matrix.len()), (0, 0));
     }
 }

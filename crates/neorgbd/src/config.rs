@@ -91,11 +91,17 @@ impl Config {
         self.dir.join("config.json")
     }
 
-    /// Write to a temporary file first: a crash never leaves half a config.
+    /// Write to a temporary file first: a crash never leaves half a config.  Only the
+    /// user may read it: it holds the Home Assistant token.
     pub fn save(&mut self) -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         std::fs::create_dir_all(&self.dir)?;
         let tmp = self.file().with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&self.data)?)?;
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        f.write_all(serde_json::to_string_pretty(&self.data)?.as_bytes())?;
+        drop(f);
         std::fs::rename(tmp, self.file())?;
         self.dirty = false;
         Ok(())
@@ -124,6 +130,9 @@ mod tests {
         c.save().unwrap();
         let c = Config::load(&dir);
         assert_eq!((&c.data["lighting"]["fps"], &c.data["future"]["a"]), (&json!(25), &json!(1)));
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.join("config.json")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "the token is for the user's eyes only");
         assert!(c.data["cooling"]["curves"]["quiet"].is_object());
         std::fs::write(dir.join("config.json"), r#"{"cooling":{"curves":{"cpu":{"name":"Meine"}}}}"#).unwrap();
         let c = Config::load(&dir);

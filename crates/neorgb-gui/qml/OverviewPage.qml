@@ -163,7 +163,8 @@ Flickable {
                                             HoverHandler { id: nameHover }
                                             ToolTip.visible: nameHover.hovered && zoneName.truncated; ToolTip.text: zoneName.text
                                         }
-                                        LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds }
+                                        LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
+                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1] }
                                     }
                                 }
                             }

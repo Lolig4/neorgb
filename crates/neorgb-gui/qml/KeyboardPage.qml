@@ -1,0 +1,270 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import "."
+
+// Keyboard setup wizard: pick the layout, check every key against the real
+// keyboard, place LEDs that have no spot yet.
+Flickable {
+    id: page
+    property var win
+    readonly property var st: win.st
+    contentHeight: col.implicitHeight + 56
+    clip: true
+    WheelScroll { flick: page }
+    ScrollBar.vertical: ScrollBar {}
+
+    readonly property var kbs: (st.zones || []).filter(function (z) { return z.kind === "matrix" })
+    readonly property var kb: {
+        for (var i = 0; i < kbs.length; i++) if (kbs[i].id === win.kbZone) return kbs[i]
+        return kbs.length ? kbs[0] : null
+    }
+    property int step: 0          // 0 layout, 1 check, 2 done
+    property int sel: -1          // selected LED
+    property bool showUnnamed: false
+    readonly property var names: kb ? (kb.names || []) : []
+    readonly property var keys: kb ? (kb.keys || []) : []
+
+    function label(i) {
+        var n = names[i] || ""
+        if (!n) return qsTr("LED %1").arg(i + 1)
+        return n.replace("Key: ", "")
+    }
+    readonly property var abbr: ({ "Escape": "Esc", "Print Screen": "PrtSc", "Scroll Lock": "ScrLk", "Pause/Break": "Pause",
+        "Calculator": "Calc", "Media Mute": "Mute", "Media Volume -": "Vol−", "Media Volume +": "Vol+", "Backspace": "⌫",
+        "Insert": "Ins", "Delete": "Del", "Page Up": "PgUp", "Page Down": "PgDn", "Num Lock": "Num", "Caps Lock": "Caps",
+        "Left Shift": "Shift", "Right Shift": "Shift", "Left Control": "Ctrl", "Right Control": "Ctrl",
+        "Left Windows": "Win", "Right Windows": "Win", "Left Alt": "Alt", "Right Alt": "AltGr", "Right Fn": "Fn", "Left Fn": "Fn",
+        "Up Arrow": "↑", "Down Arrow": "↓", "Left Arrow": "←", "Right Arrow": "→", "\\ (ISO)": "<>", "\\ (ANSI)": "\\",
+        "Number Pad Enter": "Enter", "Enter (ISO)": "Enter", "Media Play/Pause": "Play", "Media Previous": "Prev", "Media Next": "Next",
+        "Media Stop": "Stop" })
+    function short(i) {
+        var l = label(i)
+        return abbr[l] || l.replace("Number Pad ", "")
+    }
+    readonly property var placed: keys.map(function (k, i) { return k ? i : -1 }).filter(function (i) { return i >= 0 })
+    readonly property var unplaced: {
+        var out = []
+        for (var i = 0; i < (kb ? kb.leds : 0); i++) if (!keys[i] && (showUnnamed || names[i])) out.push(i)
+        return out
+    }
+    readonly property var order: placed.slice().sort(function (a, b) {
+        var ka = keys[a], kb = keys[b]
+        return Math.abs(ka[1] - kb[1]) > 0.3 ? ka[1] - kb[1] : ka[0] - kb[0] })
+
+    property bool lit: false      // an LED shines on the real keyboard
+    function light(i) {
+        sel = i
+        if (kb && (i >= 0 || lit)) backend.call("identify", { zone: kb.id, leds: i >= 0 ? [i] : [], seconds: 30 })
+        lit = i >= 0
+        view.requestPaint()
+    }
+    function stopLight() {
+        run.running = false
+        if (kb && lit) backend.call("identify", { zone: kb.id, leds: [] })
+        lit = false
+    }
+    function setKey(i, pos) { var k = {}; k[String(i)] = pos; backend.call("set_keymap", { zone: kb.id, keys: k }) }
+    onVisibleChanged: if (!visible) { stopLight(); sel = -1 }
+    onKeysChanged: view.requestPaint()
+    Connections { target: win; function onFrameChanged() { if (page.visible) view.requestPaint() } }
+
+    Timer {   // running light through all keys, row by row
+        id: run
+        property int pos: 0
+        interval: 450; repeat: true
+        onTriggered: {
+            if (pos >= page.order.length) { page.stopLight(); return }
+            page.light(page.order[pos]); pos++
+        }
+    }
+
+    ColumnLayout {
+        id: col
+        x: 28; y: 28
+        width: page.width - 56
+        spacing: Theme.gap
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 14
+            NButton { text: qsTr("← Zurück"); onClicked: { page.stopLight(); win.page = win.kbBack } }
+            Column {
+                Layout.fillWidth: true
+                Text { text: qsTr("Tastatur einrichten"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+                Text { text: page.kb ? qsTr(page.kb.name) : ""; color: Theme.muted; font.pixelSize: 13 }
+            }
+            Row {
+                spacing: 8
+                Repeater {
+                    model: page.kbs.length > 1 ? page.kbs : []
+                    Chip { text: qsTr(modelData.name); selected: page.kb && page.kb.id === modelData.id
+                        onClicked: { page.stopLight(); win.kbZone = modelData.id; page.step = 0 } }
+                }
+            }
+        }
+
+        Text { visible: !page.kb; color: Theme.muted; font.pixelSize: 14; Layout.fillWidth: true; wrapMode: Text.WordWrap
+            text: qsTr("Keine Tastatur gefunden. Tastaturen kommen über OpenRGB.") }
+
+        // step indicator
+        Row {
+            visible: page.kb !== null
+            spacing: 8
+            Repeater {
+                model: [qsTr("1  Layout"), qsTr("2  Prüfen und korrigieren"), qsTr("3  Fertig")]
+                Chip { text: modelData; selected: page.step === index; onClicked: { page.stopLight(); page.step = index } }
+            }
+        }
+
+        Card {
+            visible: page.kb !== null
+            Layout.fillWidth: true
+            title: page.step === 0 ? qsTr("Welches Layout hat deine Tastatur?")
+                 : page.step === 1 ? qsTr("Stimmt jede Taste?") : qsTr("Fertig")
+            subtitle: page.step === 0 ? qsTr("NeoRGB ordnet die LEDs anhand ihrer Tastennamen an. ISO hat die hohe Enter-Taste und die <>-Taste neben Shift.")
+                    : page.step === 1 ? qsTr("Klick auf eine Taste: genau diese LED leuchtet weiß auf der echten Tastatur. Leuchtet eine andere, die Taste an die richtige Stelle ziehen.")
+                    : qsTr("Die Tastatur erscheint jetzt Taste für Taste in der Bildschirm-Anordnung und in allen Effekten.")
+
+            Column {
+                width: parent.width
+                spacing: 14
+
+                Row {
+                    visible: page.step === 0
+                    spacing: 8
+                    Repeater {
+                        model: Object.keys(st.kb_layouts || {})
+                        Chip { text: qsTr(st.kb_layouts[modelData]); selected: page.kb && page.kb.layout === modelData
+                            onClicked: backend.call("set_keymap", { zone: page.kb.id, layout: modelData }) }
+                    }
+                }
+
+                // ------------------------------------------------ the keyboard
+                Canvas {
+                    id: view
+                    width: parent.width
+                    readonly property var size: page.kb ? page.kb.kbsize : [1, 1]
+                    readonly property real u: width / Math.max(1, size[0])
+                    height: Math.max(80, u * size[1])
+                    renderStrategy: Canvas.Cooperative
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    property var drag: null
+                    property var ghost: null       // key being dragged: [x, y, w, h]
+                    function col(i) {
+                        var hex = win.frame[page.kb ? page.kb.id : ""] || "", o = i * 6
+                        if (o + 6 > hex.length) return "rgb(40,44,56)"
+                        return "rgb(" + Math.max(parseInt(hex.substr(o, 2), 16), 34) + "," + Math.max(parseInt(hex.substr(o + 2, 2), 16), 38)
+                               + "," + Math.max(parseInt(hex.substr(o + 4, 2), 16), 48) + ")"
+                    }
+                    function keyAt(ux, uy) {
+                        var best = -1, area = 1e9
+                        for (var i = 0; i < page.keys.length; i++) {
+                            var k = page.keys[i]
+                            if (k && ux >= k[0] && ux < k[0] + k[2] && uy >= k[1] && uy < k[1] + k[3] && k[2] * k[3] < area) { best = i; area = k[2] * k[3] }
+                        }
+                        return best
+                    }
+                    onPaint: {
+                        var c = getContext("2d"); c.reset()
+                        c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"
+                        for (var i = 0; i < page.keys.length; i++) {
+                            var k = (drag && drag.led === i && ghost) ? ghost : page.keys[i]
+                            if (!k) continue
+                            var x = k[0] * u + 2, y = k[1] * u + 2, w = k[2] * u - 4, h = k[3] * u - 4
+                            c.fillStyle = view.col(i)
+                            c.fillRect(x, y, w, h)
+                            if (i === page.sel) { c.strokeStyle = "#ffffff"; c.lineWidth = 3; c.strokeRect(x - 1, y - 1, w + 2, h + 2) }
+                            if (u > 30) {
+                                c.fillStyle = "rgba(0,0,0,0.75)"
+                                c.fillText(page.short(i), x + w / 2, y + h / 2, w - 4)
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: page.step === 1
+                        cursorShape: view.drag ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                        onPressed: function (m) {
+                            run.running = false
+                            var ux = m.x / view.u, uy = m.y / view.u, hit = view.keyAt(ux, uy)
+                            var selPlaced = page.sel >= 0 && page.keys[page.sel]
+                            if (page.sel >= 0 && !selPlaced) {
+                                // place the selected LED: on a key it takes that key's spot, the other LED loses it
+                                var pos = hit >= 0 ? page.keys[hit].slice() : [Math.round(ux * 4 - 2) / 4, Math.round(uy * 2 - 1) / 2, 1, 1]
+                                var k = {}
+                                k[String(page.sel)] = pos
+                                if (hit >= 0) k[String(hit)] = null
+                                backend.call("set_keymap", { zone: page.kb.id, keys: k })
+                                return
+                            }
+                            if (hit < 0) { page.light(-1); return }
+                            page.light(hit)
+                            view.drag = { led: hit, sx: ux, sy: uy, orig: page.keys[hit].slice() }
+                        }
+                        onPositionChanged: function (m) {
+                            var d = view.drag
+                            if (!d) return
+                            var dx = Math.round((m.x / view.u - d.sx) * 4) / 4, dy = Math.round((m.y / view.u - d.sy) * 2) / 2
+                            view.ghost = [Math.max(0, d.orig[0] + dx), Math.max(0, d.orig[1] + dy), d.orig[2], d.orig[3]]
+                            view.requestPaint()
+                        }
+                        onReleased: {
+                            var d = view.drag, g = view.ghost
+                            view.drag = null; view.ghost = null
+                            if (d && g && (g[0] !== d.orig[0] || g[1] !== d.orig[1])) page.setKey(d.led, g)
+                            view.requestPaint()
+                        }
+                    }
+                }
+
+                Text { visible: page.step === 0; color: Theme.faint; font.pixelSize: 12
+                    text: qsTr("%1 von %2 LEDs haben einen Platz.").arg(page.placed.length).arg(page.kb ? page.kb.leds : 0) }
+
+                // ------------------------------------------------ step 2 tools
+                Column {
+                    visible: page.step === 1
+                    width: parent.width
+                    spacing: 10
+                    Row {
+                        spacing: 10
+                        NButton { text: run.running ? qsTr("Lauflicht stoppen") : qsTr("Lauflicht starten"); primary: !run.running
+                            onClicked: { if (run.running) page.stopLight(); else { run.pos = 0; run.running = true } } }
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("LED hat keine Taste")
+                            onClicked: page.setKey(page.sel, null) }
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("Breiter")
+                            onClicked: { var k = page.keys[page.sel].slice(); k[2] += 0.25; page.setKey(page.sel, k) } }
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel] && page.keys[page.sel][2] > 0.5; text: qsTr("Schmaler")
+                            onClicked: { var k = page.keys[page.sel].slice(); k[2] -= 0.25; page.setKey(page.sel, k) } }
+                        NButton { text: qsTr("Alles zurücksetzen"); danger: true
+                            onClicked: { page.stopLight(); backend.call("set_keymap", { zone: page.kb.id, reset: true }) } }
+                    }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
+                        text: page.sel < 0 ? qsTr("Das Lauflicht geht alle Tasten Zeile für Zeile durch. Weicht die Tastatur ab, dort anhalten und die Taste anklicken.")
+                            : page.keys[page.sel] ? qsTr("Ausgewählt: %1 (LED %2). Leuchtet auf der Tastatur eine andere Taste, diese hier an deren Stelle ziehen.").arg(page.label(page.sel)).arg(page.sel + 1)
+                            : qsTr("%1 (LED %2) leuchtet jetzt auf der Tastatur. Klick in der Zeichnung auf die Stelle, wo sie sitzt.").arg(page.label(page.sel)).arg(page.sel + 1) }
+
+                    SectionLabel { text: qsTr("LEDs ohne Platz (%1)").arg(page.unplaced.length) }
+                    Flow {
+                        width: parent.width; spacing: 8
+                        Repeater {
+                            model: page.unplaced
+                            Chip { text: page.label(modelData); selected: page.sel === modelData
+                                onClicked: { run.running = false; page.light(modelData) } }
+                        }
+                    }
+                    NSwitch { text: qsTr("Auch LEDs ohne Namen zeigen (meist gibt es sie gar nicht)"); checked: page.showUnnamed
+                        onToggled: page.showUnnamed = checked }
+                }
+
+                Row {
+                    spacing: 10
+                    NButton { visible: page.step < 2; text: qsTr("Weiter"); primary: true; onClicked: { page.stopLight(); page.sel = -1; page.step++ } }
+                    NButton { visible: page.step === 2; text: qsTr("Zur Bildschirm-Anordnung"); primary: true; onClicked: win.page = 5 }
+                }
+            }
+        }
+    }
+}

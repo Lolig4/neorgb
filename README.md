@@ -7,7 +7,10 @@ RGB lighting and fan control for Linux in one app.
 - **Lighting** for everything [OpenRGB](https://openrgb.org) supports: mainboard,
   RAM, graphics card, keyboard, mouse, fan hubs. Also the ROCCAT Kone XP Air and
   its dock. One effect for everything or one per zone, profiles, saved effects,
-  and colours that follow the screen if you like.
+  and colours that follow the screen if you like: around its edges, or from the spot
+  where you place each fan, strip and keyboard on a picture of the screen.
+- **Keyboards** key by key on a real ISO or ANSI layout, so gradients run across the
+  keys. A setup page lights each key on the keyboard to check and correct it.
 - **Fans and pumps** on the mainboard, on NVIDIA and AMD graphics cards and on AIOs,
   controlled by [CoolerControl](https://docs.coolercontrol.org). A curve can follow any
   temperature sensor, or the average or the hottest of several, with hysteresis, smoothing and a limit on how fast speeds change.
@@ -17,7 +20,8 @@ RGB lighting and fan control for Linux in one app.
 - **Mouse settings** stored in the mouse: DPI, polling rate, buttons and its own light, for
   all mice [libratbag](https://github.com/libratbag/libratbag) supports and the ROCCAT Kone XP Air.
   Buttons are assigned on a drawing of the mouse. Also shows the battery of the Kone XP Air.
-- **WLED** over the network, added by IP address
+- **WLED** over the network, added by IP address, and split into segments by LED address
+- **Home Assistant:** room lights can flash when the screen spikes bright
 - **Heat map** of the CPU cores and the graphics card
 - **English and German**, chosen on first start
 

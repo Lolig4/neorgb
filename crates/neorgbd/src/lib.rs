@@ -1,7 +1,8 @@
 //! NeoRGB lighting service.
 //!
 //! Threads: `rgb` owns the OpenRGB session, renders the effects and writes them to
-//! the devices; `cooling` talks to coolercontrold; `sensors` reads temperatures; each app connection gets its own
+//! the devices; `cooling` talks to coolercontrold; `sensors` reads temperatures;
+//! `homeassistant` flashes room lights with the screen; each app connection gets its own
 //! thread in `ipc`.  They share [`Shared`]; no lock is held while talking to
 //! hardware.
 
@@ -9,7 +10,9 @@ pub mod api;
 pub mod config;
 pub mod cooling;
 pub mod effects;
+pub mod homeassistant;
 pub mod ipc;
+pub mod keyboard;
 pub mod lighting;
 pub mod mouse;
 pub mod rgb;
@@ -31,6 +34,10 @@ pub struct View {
     pub zones: Vec<effects::Zone>,
 }
 
+/// Until when a zone lights up, and which LEDs: None makes all of them blink, a list
+/// lets those shine white while the rest stays dark.
+pub type Identify = (Instant, Option<Vec<usize>>);
+
 pub struct Shared {
     pub cfg: Mutex<config::Config>,
     pub view: Mutex<View>,
@@ -44,8 +51,8 @@ pub struct Shared {
     pub mice_orders: Mutex<Vec<(String, serde_json::Value)>>,
     /// Look for mice now.
     pub mice_scan: AtomicBool,
-    /// Zones that blink so the user can find them, and until when.
-    pub identify: Mutex<HashMap<String, Instant>>,
+    /// Zones that light up so the user can find them, by zone id.
+    pub identify: Mutex<HashMap<String, Identify>>,
     /// While the LED count of a zone is being set: device key, zone index, count, until when.
     /// Its first LEDs light green, everything else stays dark.
     pub count_test: Mutex<Option<(String, u32, u32, Instant)>>,
@@ -53,8 +60,13 @@ pub struct Shared {
     /// Why a WLED controller does not answer, by device key; empty if it does.
     pub wled_errors: Mutex<HashMap<String, String>>,
     pub screen: Arc<screen::Capture>,
+    /// The Home Assistant link, and its settings changed.
+    pub ha: Mutex<homeassistant::Status>,
+    pub ha_reload: AtomicBool,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
+    /// Where the keys of a keyboard sit changed.
+    pub keymaps: AtomicBool,
     /// Fan settings or curves changed.
     pub cooling_changed: AtomicBool,
     /// Look for devices again.
@@ -80,7 +92,10 @@ impl Shared {
             count_test: Default::default(),
             sensors,
             wled_errors: Default::default(),
+            ha: Default::default(),
+            ha_reload: false.into(),
             reload: false.into(),
+            keymaps: false.into(),
             cooling_changed: false.into(),
             rescan: false.into(),
             stop: Default::default(),

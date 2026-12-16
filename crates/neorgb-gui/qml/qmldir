@@ -20,6 +20,7 @@ MousePicture 1.0 MousePicture.qml
 SensorPicker 1.0 SensorPicker.qml
 SensorTag 1.0 SensorTag.qml
 LedPreview 1.0 LedPreview.qml
+ScreenLayout 1.0 ScreenLayout.qml
 EffectTile 1.0 EffectTile.qml
 SectionLabel 1.0 SectionLabel.qml
 OverviewPage 1.0 OverviewPage.qml
@@ -27,4 +28,6 @@ CoolingPage 1.0 CoolingPage.qml
 LightingPage 1.0 LightingPage.qml
 DevicesPage 1.0 DevicesPage.qml
 SettingsPage 1.0 SettingsPage.qml
+ScreenLayoutPage 1.0 ScreenLayoutPage.qml
+KeyboardPage 1.0 KeyboardPage.qml
 WheelScroll 1.0 WheelScroll.qml

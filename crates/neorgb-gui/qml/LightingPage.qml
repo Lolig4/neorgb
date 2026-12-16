@@ -22,6 +22,11 @@ Flickable {
     readonly property var params: (effects[spec.effect] || { params: [] }).params
     readonly property bool editable: target === "" || own
 
+    // zones whose effect (their own or the global one) takes its colours from a placed spot
+    function effSpec(z) { return z.cfg && z.cfg.follow === false && z.cfg.spec ? z.cfg.spec : (lighting.global || ({})) }
+    readonly property var layoutZones: (st.zones || []).filter(function (z) {
+        var s = effSpec(z); return s.effect === "screen" && s.screen_area === "layout" })
+
     function sameSpec(a, b) {
         var ka = Object.keys(a).filter(function (k) { return k !== "by_effect" }).sort()
         var kb = Object.keys(b).filter(function (k) { return k !== "by_effect" }).sort()
@@ -120,7 +125,7 @@ Flickable {
                         Rectangle {
                             property bool sel: page.target === modelData.id
                             width: modelData.kind === "ring" ? 150 : 300
-                            height: 100 + (modelData.kind === "ring" ? 0 : -30)
+                            height: 100 + (modelData.kind === "ring" || modelData.kind === "matrix" ? 0 : -30)
                             radius: 12
                             color: sel ? Theme.cardHi : Theme.panel
                             border.color: sel ? Theme.accent : Theme.line
@@ -133,7 +138,8 @@ Flickable {
                                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50; elide: Text.ElideRight }
                                     Text { text: modelData.cfg.follow === false ? qsTr("eigen") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
                                 }
-                                LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds }
+                                LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
+                                        keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1] }
                             }
                         }
                     }
@@ -247,7 +253,13 @@ Flickable {
                     Text { visible: page.has("screen_area"); text: qsTr("Bildbereich"); color: Theme.muted; font.pixelSize: 13 }
                     Row { visible: page.has("screen_area"); spacing: 8
                         Chip { text: qsTr("Rand rundum"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
-                        Chip { text: qsTr("Ganzes Bild"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) } }
+                        Chip { text: qsTr("Ganzes Bild"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) }
+                        Chip { text: qsTr("Eigene Anordnung"); selected: page.spec.screen_area === "layout"; onClicked: page.apply({ screen_area: "layout" }) } }
+                    Item { visible: page.has("screen_area") && page.spec.screen_area === "layout"; width: 1; height: 1 }
+                    Row { visible: page.has("screen_area") && page.spec.screen_area === "layout"; spacing: 12
+                        NButton { text: qsTr("Anordnung bearbeiten …"); primary: true; onClicked: win.page = 5 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
+                            text: qsTr("%1 Zonen mit eigener Anordnung").arg(page.layoutZones.length) } }
                     Text { visible: page.has("saturation"); text: qsTr("Farbverstärkung"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }
@@ -268,6 +280,9 @@ Flickable {
                     Text { visible: page.has("density"); text: qsTr("Dichte"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("density"); Layout.fillWidth: true; from: 1; to: 100; suffix: " %"; set: page.spec.density || 30
                         onPressedChanged: if (!pressed) page.apply({ density: Math.round(value) }) }
+                    Text { visible: page.has("width"); text: qsTr("Breite"); color: Theme.muted; font.pixelSize: 13 }
+                    NSlider { visible: page.has("width"); Layout.fillWidth: true; from: 1; to: 10; stepSize: 1; suffix: " LEDs"; set: page.spec.width || 1
+                        onPressedChanged: if (!pressed) page.apply({ width: value }) }
                     Text { visible: page.has("background"); text: qsTr("Hintergrund"); color: Theme.muted; font.pixelSize: 13 }
                     Rectangle { visible: page.has("background"); width: 32; height: 32; radius: 16; color: page.spec.background || "#000000"; border.color: Theme.line; border.width: 2
                         MouseArea { anchors.fill: parent; onClicked: { picker.field = "background"; picker.openWith(parent.color) } } }

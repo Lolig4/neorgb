@@ -77,7 +77,7 @@ mod tests {
         c.client.request("state", Value::Null, "");
         let ev = c.feed(b"{\"id\":1,\"result\":{\"uptime\":42.5,\"fans\":[]}}\n");
         assert!(matches!(ev.last(), Some(Event::State(_))));
-        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Store(..))).count(), 17);
+        assert_eq!(ev.iter().filter(|e| matches!(e, Event::Store(..))).count(), crate::store::KEYS.len());
         assert!(c.uptime().is_some_and(|u| (42.5..43.5).contains(&u)));
         std::thread::sleep(std::time::Duration::from_millis(20));
         assert!(c.uptime().unwrap() > 42.515); // goes on between two states

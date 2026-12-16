@@ -1,0 +1,295 @@
+import QtQuick
+import "."
+
+// Screen effect, "own layout": a 16:9 picture of the screen on which every fan
+// (ring) and strip of the zones is placed where its LEDs should take their
+// colour from.  Drag to move, wheel resizes a fan, Shift+wheel turns it,
+// strips are dragged by their ends, right-click on a strip swaps its direction.
+// Keyboards are drawn key by key; the wheel scales them, the corner handles
+// stretch them freely, right-click brings back the real proportions.
+Item {
+    id: ed
+    property var zones: []          // zones that use this layout
+    property var layout: ({})       // {zone id: [item per segment]} from the daemon
+    property var frame: ({})        // live LED colours, hex per zone
+    property var screen: ({})       // {thumb, w, h}
+    property var reversed: ({})     // {zone id: bool}
+    property string selected: ""
+    signal commit(var layout)
+    property string hot: ""         // last one touched, drawn highlighted
+    property var over: null         // under the mouse: {zone, seg}
+
+    readonly property real aspect: 16 / 9
+    // keyboards are drawn first (behind) and hit last, so a big keyboard never hides fans and strips
+    readonly property var order: zones.filter(function (z) { return z.kind === "matrix" })
+                                      .concat(zones.filter(function (z) { return z.kind !== "matrix" }))
+    property var work: ({})
+    property var drag: null
+    property real holdUntil: 0      // ignore daemon updates right after our own change
+    implicitHeight: width / aspect
+
+    function copyIn() { if (!drag && Date.now() > holdUntil) { work = JSON.parse(JSON.stringify(layout || {})); fg.requestPaint() } }
+    onLayoutChanged: copyIn()
+    onZonesChanged: fg.requestPaint()
+    onFrameChanged: if (visible) fg.requestPaint()
+    onSelectedChanged: { hot = ""; fg.requestPaint() }
+    onReversedChanged: fg.requestPaint()
+    onHotChanged: fg.requestPaint()
+    onScreenChanged: if (visible) bg.requestPaint()
+    onWidthChanged: { bg.requestPaint(); fg.requestPaint() }
+    onVisibleChanged: if (visible) { bg.requestPaint(); fg.requestPaint() }
+
+    function send() {
+        holdUntil = Date.now() + 1500
+        var out = {}
+        for (var i = 0; i < zones.length; i++) if (work[zones[i].id]) out[zones[i].id] = work[zones[i].id]
+        commit(out)
+    }
+    Timer { id: wheelDone; interval: 350; onTriggered: ed.send() }
+
+    // keyboard rectangle in pixels: [left, top, width, height, px per key unit across, down]
+    // "h" is only set once the keyboard was stretched; without it the key proportions hold
+    function kbRect(z, it) {
+        var kw = z.kbsize[0], kh = z.kbsize[1], w = it.w * width, h = it.h ? it.h * height : w * kh / kw
+        return [it.x * width - w / 2, it.y * height - h / 2, w, h, w / kw, h / kh]
+    }
+    function segsOf(z) { return (z.segments && z.segments.length) ? z.segments : [z.leds] }
+    function zoneOf(id) { for (var i = 0; i < zones.length; i++) if (zones[i].id === id) return zones[i]; return null }
+    // on the picture the zone's own part of the name ("Header 2") with the device small above
+    // it, both cut to the room there; the full name shows in the bar at the top for the one
+    // under the mouse or last touched
+    function nameParts(z) { var n = qsTr(z.name), i = n.lastIndexOf(" · "); return i >= 0 ? [n.substr(0, i), n.substr(i + 3)] : ["", n] }
+    function label(c, z, extra, x, y, room, sel) {
+        var p = nameParts(z)
+        c.textAlign = "center"
+        if (p[0]) {
+            c.font = "10px sans-serif"; c.fillStyle = "rgba(255,255,255,0.5)"
+            c.fillText(fit(c, p[0], room), x, y - 13)
+        }
+        c.font = "11px sans-serif"; c.fillStyle = sel ? Theme.text : "rgba(255,255,255,0.8)"
+        c.fillText(fit(c, p[1] + extra, room), x, y)
+    }
+    function fit(c, text, room) {
+        if (c.measureText(text).width <= room) return text
+        while (text.length > 1 && c.measureText(text + "…").width > room) text = text.substr(0, text.length - 1)
+        return text + "…"
+    }
+    function segLabel(z, s) { return segsOf(z).length > 1 ? " " + (s + 1) : "" }
+    readonly property string caption: {
+        var h = over ? over : (hot ? { zone: hot, seg: -1 } : null), z = h ? zoneOf(h.zone) : null
+        return z ? qsTr(z.name) + (h.seg >= 0 ? segLabel(z, h.seg) : "") : ""
+    }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)) }
+
+    // LED positions in pixels, the same maths as layout_points() in neorgbd/src/effects.rs
+    function points(z, s, it) {
+        var size = segsOf(z)[s], pts = [], W = width, H = height, rev = !!reversed[z.id]
+        if (z.kind === "ring") {
+            for (var i = 0; i < size; i++) {
+                var a = it.rot * Math.PI / 180 + (i / size) * 2 * Math.PI * (rev ? -1 : 1)
+                pts.push([it.x * W + it.r * H * Math.sin(a), it.y * H - it.r * H * Math.cos(a)])
+            }
+        } else {
+            for (var j = 0; j < size; j++) {
+                var f = (j + 0.5) / size
+                if (rev) f = 1 - f
+                pts.push([(it.x0 + (it.x1 - it.x0) * f) * W, (it.y0 + (it.y1 - it.y0) * f) * H])
+            }
+        }
+        return pts
+    }
+    function col(hex, i) {
+        var o = i * 6
+        if (!hex || o + 6 > hex.length) return "rgb(40,44,56)"
+        return "rgb(" + Math.max(parseInt(hex.substr(o, 2), 16), 30) + "," + Math.max(parseInt(hex.substr(o + 2, 2), 16), 34)
+               + "," + Math.max(parseInt(hex.substr(o + 4, 2), 16), 44) + ")"
+    }
+
+    // what is under the mouse: {zone, seg, part: move | p0 | p1}
+    function hit(mx, my) {
+        var W = width, H = height
+        for (var zi = order.length - 1; zi >= 0; zi--) {
+            var z = order[zi], items = work[z.id] || []
+            for (var s = items.length - 1; s >= 0; s--) {
+                var it = items[s]
+                if (z.kind === "matrix") {
+                    var kr = kbRect(z, it), cx = [kr[0], kr[0] + kr[2]], cy = [kr[1], kr[1] + kr[3]]
+                    for (var ci = 0; ci < 4; ci++)       // corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right
+                        if (Math.hypot(mx - cx[ci % 2], my - cy[ci >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + ci }
+                    if (mx >= kr[0] && mx <= kr[0] + kr[2] && my >= kr[1] && my <= kr[1] + kr[3]) return { zone: z.id, seg: s, part: "move" }
+                } else if (z.kind === "ring") {
+                    if (Math.hypot(mx - it.x * W, my - it.y * H) < it.r * H + 10) return { zone: z.id, seg: s, part: "move" }
+                } else {
+                    var ax = it.x0 * W, ay = it.y0 * H, bx = it.x1 * W, by = it.y1 * H
+                    if (Math.hypot(mx - ax, my - ay) < 10) return { zone: z.id, seg: s, part: "p0" }
+                    if (Math.hypot(mx - bx, my - by) < 10) return { zone: z.id, seg: s, part: "p1" }
+                    var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy
+                    var t = l2 ? clamp(((mx - ax) * dx + (my - ay) * dy) / l2, 0, 1) : 0
+                    if (Math.hypot(mx - (ax + dx * t), my - (ay + dy * t)) < 9) return { zone: z.id, seg: s, part: "move" }
+                }
+            }
+        }
+        return null
+    }
+
+    Rectangle { anchors.fill: parent; radius: 10; color: "#0b0d12"; border.color: Theme.line }
+
+    Canvas {     // the screen picture
+        id: bg
+        anchors.fill: parent; anchors.margins: 1
+        renderStrategy: Canvas.Cooperative
+        onPaint: {
+            var c = getContext("2d"); c.reset()
+            var sc = ed.screen || {}, hex = sc.thumb || "", w = sc.w || 64, h = sc.h || 36
+            if (hex.length >= w * h * 6) {
+                var cw = width / w, ch = height / h
+                for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+                    var o = (y * w + x) * 6
+                    c.fillStyle = "#" + hex.substr(o, 6)
+                    c.fillRect(Math.floor(x * cw), Math.floor(y * ch), Math.ceil(cw), Math.ceil(ch))
+                }
+                c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, width, height)
+            } else {
+                c.strokeStyle = "#1a1e28"; c.lineWidth = 1
+                for (var gx = 1; gx < 8; gx++) { c.beginPath(); c.moveTo(gx * width / 8, 0); c.lineTo(gx * width / 8, height); c.stroke() }
+                for (var gy = 1; gy < 6; gy++) { c.beginPath(); c.moveTo(0, gy * height / 6); c.lineTo(width, gy * height / 6); c.stroke() }
+            }
+        }
+    }
+
+    Canvas {     // fans and strips
+        id: fg
+        anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        onPaint: {
+            var c = getContext("2d"); c.reset()
+            c.font = "11px sans-serif"
+            for (var zi = 0; zi < ed.order.length; zi++) {
+                var z = ed.order[zi], items = ed.work[z.id] || [], hex = ed.frame[z.id] || "", idx = 0
+                var segs = ed.segsOf(z), sel = z.id === (ed.hot || ed.selected)
+                var line = sel ? Theme.accent : "rgba(255,255,255,0.35)"
+                if (z.kind === "matrix" && items.length && z.keys) {
+                    var kr = ed.kbRect(z, items[0]), u = kr[4], v = kr[5]
+                    c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
+                    c.fillStyle = "rgba(10,12,18,0.35)"
+                    c.fillRect(kr[0] - 4, kr[1] - 4, kr[2] + 8, kr[3] + 8)
+                    c.globalAlpha = 0.7                   // keys see-through: the screen and other items stay visible
+                    c.strokeRect(kr[0] - 4, kr[1] - 4, kr[2] + 8, kr[3] + 8)
+                    for (var k = 0; k < z.keys.length; k++) {
+                        var kk = z.keys[k]
+                        if (!kk) continue
+                        c.fillStyle = ed.col(hex, k)
+                        c.fillRect(kr[0] + kk[0] * u + 1, kr[1] + kk[1] * v + 1, kk[2] * u - 2, kk[3] * v - 2)
+                    }
+                    c.globalAlpha = 1
+                    c.fillStyle = line                    // corner handles
+                    for (var ci = 0; ci < 4; ci++)
+                        c.fillRect(kr[0] - 4 + (ci % 2) * (kr[2] + 8) - 5, kr[1] - 4 + (ci >> 1) * (kr[3] + 8) - 5, 10, 10)
+                    ed.label(c, z, "", kr[0] + kr[2] / 2, kr[1] - 9, Math.max(60, kr[2]), sel)
+                    continue
+                }
+                for (var s = 0; s < items.length && s < segs.length; s++) {
+                    var it = items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
+                    var lx, ly, room
+                    c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
+                    if (z.kind === "ring") {
+                        var cx = it.x * width, cy = it.y * height, r = it.r * height
+                        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
+                        lx = cx; ly = cy + 10; room = Math.max(60, 2 * r + 20)
+                    } else {
+                        c.beginPath(); c.moveTo(it.x0 * width, it.y0 * height); c.lineTo(it.x1 * width, it.y1 * height); c.stroke()
+                        c.fillStyle = line
+                        c.fillRect(it.x0 * width - 5, it.y0 * height - 5, 10, 10)        // start: square
+                        c.beginPath(); c.arc(it.x1 * width, it.y1 * height, 5, 0, Math.PI * 2); c.fill()
+                        lx = (it.x0 + it.x1) / 2 * width; ly = (it.y0 + it.y1) / 2 * height - 12
+                        room = Math.max(60, Math.hypot((it.x1 - it.x0) * width, (it.y1 - it.y0) * height) + 20)
+                    }
+                    for (var i = 0; i < pts.length; i++) {
+                        c.fillStyle = ed.col(hex, idx + i)
+                        c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
+                    }
+                    if (z.kind === "ring" && pts.length) {      // LED 1 marked
+                        c.strokeStyle = "#ffffff"; c.lineWidth = 1.5
+                        c.beginPath(); c.arc(pts[0][0], pts[0][1], dot + 3, 0, Math.PI * 2); c.stroke()
+                    }
+                    ed.label(c, z, ed.segLabel(z, s), lx, ly, room, sel)
+                    idx += segs[s]
+                }
+            }
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: ed.drag ? Qt.ClosedHandCursor : (ed.over ? (ed.over.part === "move" ? Qt.OpenHandCursor : Qt.CrossCursor) : Qt.ArrowCursor)
+        onExited: ed.over = null
+        onPositionChanged: function (m) {
+            if (!ed.drag) { ed.over = ed.hit(m.x, m.y); return }
+            var d = ed.drag, it = ed.work[d.zone][d.seg], o = d.orig
+            var dx = (m.x - d.sx) / ed.width, dy = (m.y - d.sy) / ed.height
+            if (d.part[0] === "c") {                // stretch a keyboard by one corner, the opposite one stays
+                var r0 = ed.kbRect(ed.zoneOf(d.zone), o), ci = parseInt(d.part[1])
+                var l = r0[0] / ed.width, t = r0[1] / ed.height, rr = (r0[0] + r0[2]) / ed.width, b = (r0[1] + r0[3]) / ed.height
+                if (ci % 2) rr = ed.clamp(rr + dx, l + 0.05, 1.2); else l = ed.clamp(l + dx, -0.2, rr - 0.05)
+                if (ci >> 1) b = ed.clamp(b + dy, t + 0.05, 1.2); else t = ed.clamp(t + dy, -0.2, b - 0.05)
+                it.x = (l + rr) / 2; it.y = (t + b) / 2; it.w = rr - l; it.h = b - t
+            } else if (d.part === "move" && "x" in o) { it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1) }
+            else if (d.part === "move") {
+                dx = ed.clamp(dx, -Math.min(o.x0, o.x1), 1 - Math.max(o.x0, o.x1))
+                dy = ed.clamp(dy, -Math.min(o.y0, o.y1), 1 - Math.max(o.y0, o.y1))
+                it.x0 = o.x0 + dx; it.x1 = o.x1 + dx; it.y0 = o.y0 + dy; it.y1 = o.y1 + dy
+            } else {
+                var k = d.part === "p0" ? "0" : "1"
+                it["x" + k] = ed.clamp(o["x" + k] + dx, 0, 1); it["y" + k] = ed.clamp(o["y" + k] + dy, 0, 1)
+            }
+            fg.requestPaint()
+        }
+        onPressed: function (m) {
+            var h = ed.hit(m.x, m.y)
+            if (!h) return
+            ed.hot = h.zone
+            if (m.button === Qt.RightButton) {
+                var it = ed.work[h.zone][h.seg]
+                if ("x0" in it) {
+                    var t = [it.x0, it.y0]; it.x0 = it.x1; it.y0 = it.y1; it.x1 = t[0]; it.y1 = t[1]
+                    fg.requestPaint(); ed.send()
+                } else if ("h" in it) {             // keyboard: back to the real key proportions
+                    delete it.h
+                    fg.requestPaint(); ed.send()
+                }
+                return
+            }
+            h.sx = m.x; h.sy = m.y; h.orig = JSON.parse(JSON.stringify(ed.work[h.zone][h.seg]))
+            ed.drag = h
+        }
+        onReleased: if (ed.drag) { ed.drag = null; ed.send() }
+        onCanceled: ed.drag = null
+        onWheel: function (w) {
+            var h = ed.hit(w.x, w.y)
+            var it = h ? ed.work[h.zone][h.seg] : null
+            if (!it || !("r" in it || "w" in it)) { w.accepted = false; return }
+            var steps = w.angleDelta.y / 120 || w.angleDelta.x / 120
+            if ("w" in it) {
+                var f = Math.pow(1.1, steps), nw = ed.clamp(it.w * f, 0.08, 1.2)
+                if (it.h) it.h = ed.clamp(it.h * nw / it.w, 0.03, 1.2)
+                it.w = nw
+            }
+            else if (w.modifiers & Qt.ShiftModifier) it.rot = ((it.rot || 0) + steps * 15 + 360) % 360
+            else it.r = ed.clamp(it.r * Math.pow(1.1, steps), 0.02, 0.5)
+            ed.holdUntil = Date.now() + 1500
+            fg.requestPaint(); wheelDone.restart()
+        }
+    }
+
+    // full name of the one under the mouse or last touched
+    Rectangle {
+        visible: ed.caption !== ""
+        x: 10; y: 10
+        width: Math.min(capText.implicitWidth + 20, ed.width - 20); height: 26; radius: 8
+        color: Qt.rgba(0.05, 0.06, 0.08, 0.85); border.color: Theme.line
+        Text { id: capText; anchors.centerIn: parent; width: parent.width - 20; elide: Text.ElideRight
+            text: ed.caption; color: Theme.text; font.pixelSize: 12 }
+    }
+}

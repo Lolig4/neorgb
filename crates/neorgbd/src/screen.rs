@@ -75,6 +75,11 @@ impl Capture {
         g.frame.clone()
     }
 
+    /// The latest thumbnail, without keeping the capture running.
+    pub fn latest(&self) -> Option<Frame> {
+        self.inner.lock().unwrap().frame.clone()
+    }
+
     pub fn status(&self) -> Status {
         let g = self.inner.lock().unwrap();
         Status { running: g.running, live: g.frame.is_some(), error: g.error.clone() }

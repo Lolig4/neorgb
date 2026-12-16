@@ -35,6 +35,9 @@ class Store : public QObject {
     Q_PROPERTY(QVariant presets READ get_presets NOTIFY presetsChanged)
     Q_PROPERTY(QVariant hw_effects READ get_hw_effects NOTIFY hw_effectsChanged)
     Q_PROPERTY(QVariant uptime READ get_uptime NOTIFY uptimeChanged)
+    Q_PROPERTY(QVariant screen_layout READ get_screen_layout NOTIFY screen_layoutChanged)
+    Q_PROPERTY(QVariant kb_layouts READ get_kb_layouts NOTIFY kb_layoutsChanged)
+    Q_PROPERTY(QVariant ha READ get_ha NOTIFY haChanged)
 public:
     using QObject::QObject;
     void set(const QString &key, const QVariant &value);
@@ -55,6 +58,9 @@ public:
     QVariant get_presets() const { return d.value("presets"); }
     QVariant get_hw_effects() const { return d.value("hw_effects"); }
     QVariant get_uptime() const { return d.value("uptime"); }
+    QVariant get_screen_layout() const { return d.value("screen_layout"); }
+    QVariant get_kb_layouts() const { return d.value("kb_layouts"); }
+    QVariant get_ha() const { return d.value("ha"); }
 signals:
     void devicesChanged();
     void fansChanged();
@@ -73,6 +79,9 @@ signals:
     void presetsChanged();
     void hw_effectsChanged();
     void uptimeChanged();
+    void screen_layoutChanged();
+    void kb_layoutsChanged();
+    void haChanged();
 private:
     QVariantMap d;
 };

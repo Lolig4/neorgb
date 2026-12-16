@@ -1,10 +1,11 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
-use crate::effects::{Engine, Zone, num};
+use crate::effects::{Engine, Zone, num, resolve_screen_layout};
+use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
 use crate::{Shared, View, lighting};
-use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session};
+use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session, ZoneType};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,6 +32,8 @@ struct Dev<'s> {
     sent: HashMap<u32, Vec<u8>>,
     last_write: Instant,
     wled: Option<Wled>,
+    /// WLED: the first LED of each own segment, from the settings; empty for WLED's own.
+    split: Vec<usize>,
     /// Zone index and LED count from before a count test changed it.
     trial: Option<(u32, u32)>,
 }
@@ -61,6 +64,9 @@ impl Dev<'_> {
             d["host"] = json!(w.host);
             d["leds"] = json!(w.leds);
             d["path"] = json!(format!("http://{}", w.host));
+            d["segs"] = json!(w.split_or_own(&self.split));
+            d["wled_segs"] = json!(w.segments);
+            d["split"] = json!(self.split);
         }
         d
     }
@@ -141,6 +147,8 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
             }
             if shared.reload.swap(false, Ordering::Relaxed) {
                 prepare(shared, &mut devs);
+            } else if shared.keymaps.swap(false, Ordering::Relaxed) {
+                place_keys(shared, &mut devs);
             }
             frame(shared, &mut engine, &mut devs);
         }
@@ -176,7 +184,9 @@ fn move_settings(cfg: &mut Value, old: &str, new: &str) {
     if let Some(d) = cfg["devices"].as_object_mut().and_then(|m| m.shift_remove(old)) {
         cfg["devices"][new] = d;
     }
-    if let Some(zones) = cfg["lighting"]["zones"].as_object_mut() {
+    // everything kept per zone: effects, keys, places on the screen
+    for part in ["zones", "keymaps", "screen_layout"] {
+        let Some(zones) = cfg["lighting"][part].as_object_mut() else { continue };
         let moved: Vec<String> = zones.keys().filter(|z| z.starts_with(&format!("{old}/"))).cloned().collect();
         for z in moved {
             let v = zones.shift_remove(&z).unwrap_or_default();
@@ -204,6 +214,7 @@ fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
         sent: HashMap::new(),
         last_write,
         wled,
+        split: vec![],
         trial: None,
     }
 }
@@ -222,9 +233,11 @@ fn name(devs: &mut [Dev]) {
 
 /// Apply the device settings: exclusions, LED counts, direct mode.  Then publish.
 fn prepare(shared: &Shared, devs: &mut [Dev]) {
+    let light = shared.cfg.lock().unwrap().data["lighting"].clone();
     for d in devs.iter_mut() {
         let cfg = shared.cfg.lock().unwrap().device(&d.key).clone();
         d.disabled = cfg["disabled"] == json!(true);
+        d.split = cfg["split"].as_array().into_iter().flatten().filter_map(|v| Some(v.as_u64()? as usize)).collect();
         d.direct = false;
         d.zones.clear();
         d.sent.clear();
@@ -234,19 +247,37 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
         if let Err(e) = end_trial(d) {
             eprintln!("WARNING {}: {e}", d.label);
         }
-        if let Err(e) = take_over(d, &cfg["zone_sizes"]) {
+        if let Err(e) = take_over(d, &cfg["zone_sizes"], &light) {
             eprintln!("WARNING {}: {e}", d.label);
         }
     }
-    let mut view = shared.view.lock().unwrap();
-    view.devices = devs.iter().map(Dev::describe).collect();
-    view.zones = devs.iter().flat_map(|d| d.zones.iter().map(|(_, z)| z.clone())).collect();
-    drop(view);
+    publish(shared, devs);
     // only now it is known which mice have a light here, and which are excluded
     shared.mice_scan.store(true, Ordering::Relaxed);
 }
 
-fn take_over(d: &mut Dev, sizes: &Value) -> Result<(), Error> {
+/// Let the app see the devices and zones.
+fn publish(shared: &Shared, devs: &[Dev]) {
+    let mut view = shared.view.lock().unwrap();
+    view.devices = devs.iter().map(Dev::describe).collect();
+    view.zones = devs.iter().flat_map(|d| d.zones.iter().map(|(_, z)| z.clone())).collect();
+}
+
+/// Where the keys of each keyboard sit, after the user changed it.
+fn place_keys(shared: &Shared, devs: &mut [Dev]) {
+    let light = shared.cfg.lock().unwrap().data["lighting"].clone();
+    for (_, z) in devs.iter_mut().flat_map(|d| d.zones.iter_mut()).filter(|(_, z)| z.kind == "matrix") {
+        keys(z, &light);
+    }
+    publish(shared, devs);
+}
+
+fn keys(z: &mut Zone, light: &Value) {
+    let map = keyboard::resolve(&z.names, z.grid.as_ref(), &light["keymaps"][&z.id]);
+    (z.keys, z.kbsize, z.kblayout) = (map.keys, map.size, map.layout);
+}
+
+fn take_over(d: &mut Dev, sizes: &Value, light: &Value) -> Result<(), Error> {
     let mut resized = false;
     for z in d.dev.info().zones.clone() {
         let want = sizes[z.index.to_string()].as_u64().map(|n| n as u32);
@@ -269,14 +300,31 @@ fn take_over(d: &mut Dev, sizes: &Value) -> Result<(), Error> {
     for z in &used {
         let name = if used.len() == 1 { d.label.clone() } else { format!("{} · {}", d.label, z.name) };
         let leds = z.leds_count as usize;
-        let zone = Zone {
+        let first = z.start_index as usize;
+        let names: Vec<String> = info.leds.iter().skip(first).take(leds).map(|l| l.name.clone()).collect();
+        let grid = (!z.matrix.is_empty()).then(|| Grid { width: z.matrix_width as usize, cells: z.matrix.clone() });
+        // a keyboard: its keys come from the LED names or the matrix map
+        let keyboard =
+            z.zone_type == ZoneType::Matrix && leds > 1 && (grid.is_some() || names.iter().any(|n| !n.is_empty()));
+        let mut zone = Zone {
             id: format!("{}/z{}", d.key, z.index),
             device: d.key.clone(),
             name,
             leds,
-            segments: d.wled.as_ref().map_or_else(|| vec![leds], |w| w.segments.clone()),
-            kind: if leds == 1 { "single" } else { "linear" },
+            segments: d.wled.as_ref().map_or_else(|| vec![leds], |w| w.split_or_own(&d.split)),
+            kind: if keyboard {
+                "matrix"
+            } else if leds == 1 {
+                "single"
+            } else {
+                "linear"
+            },
+            ..Default::default()
         };
+        if keyboard {
+            (zone.names, zone.grid) = (names, grid);
+            keys(&mut zone, light);
+        }
         d.zones.push((z.index, zone));
     }
     Ok(())
@@ -291,6 +339,11 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let master = num(&light, "brightness", 100.0) / 100.0;
     let mut preview = HashMap::new();
     let test = counting(shared);
+    let view = shared.view.lock().unwrap();
+    if on_screen(&light, &view.zones) {
+        engine.layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
+    }
+    drop(view);
     for d in devs.iter_mut().filter(|d| d.direct) {
         if let Some(t) = &test {
             test_frame(d, t, &mut preview);
@@ -309,10 +362,14 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
             let mut spec = lighting::zone_spec(&light, &zone.id).clone();
             spec["brightness"] = json!(num(&spec, "brightness", 100.0) * master);
             spec["min_brightness"] = json!(num(&spec, "min_brightness", 0.0).max(dev_min));
-            if let Some(on) = blink(shared, &zone.id) {
-                spec = json!({"effect": "static", "colors": [if on { "#ffffff" } else { "#000000" }]});
-            }
-            let rgb = engine.render(zone, &spec, t, &|id| shared.sensors.get(id));
+            let rgb = match identify(shared, &zone.id) {
+                Some(Look::Leds(list)) => lit(zone.leds, &list),
+                Some(Look::Blink(on)) => {
+                    spec = json!({"effect": "static", "colors": [if on { "#ffffff" } else { "#000000" }]});
+                    engine.render(zone, &spec, t, &|_| None)
+                }
+                None => engine.render(zone, &spec, t, &|id| shared.sensors.get(id)),
+            };
             if due && d.sent.get(index) != Some(&rgb) {
                 let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
                 match d.dev.set_zone_colors(*index, &colors) {
@@ -409,15 +466,43 @@ fn end_trial(d: &mut Dev) -> Result<(), Error> {
     Ok(())
 }
 
-/// On or off while a zone is being identified, None otherwise.
-fn blink(shared: &Shared, zone: &str) -> Option<bool> {
+/// Whether some zone takes its colours from a spot the user placed it on.
+fn on_screen(light: &Value, zones: &[Zone]) -> bool {
+    zones.iter().any(|z| {
+        let spec = lighting::zone_spec(light, &z.id);
+        spec["effect"] == "screen" && spec["screen_area"] == "layout"
+    })
+}
+
+/// How a zone looks while it is being identified.
+enum Look {
+    /// The whole zone blinks: on or off right now.
+    Blink(bool),
+    /// These LEDs shine white, the others stay dark.
+    Leds(Vec<usize>),
+}
+
+fn identify(shared: &Shared, zone: &str) -> Option<Look> {
     let mut g = shared.identify.lock().unwrap();
-    let left = g.get(zone)?.saturating_duration_since(Instant::now());
+    let (until, leds) = g.get(zone)?;
+    let left = until.saturating_duration_since(Instant::now());
     if left.is_zero() {
         g.remove(zone);
         return None;
     }
-    Some((left.as_millis() / 250).is_multiple_of(2))
+    Some(match leds {
+        Some(list) => Look::Leds(list.clone()),
+        None => Look::Blink((left.as_millis() / 250).is_multiple_of(2)),
+    })
+}
+
+/// The listed LEDs white, the others off.
+fn lit(leds: usize, list: &[usize]) -> Vec<u8> {
+    let mut rgb = vec![0; leds * 3];
+    for i in list.iter().filter(|i| **i < leds) {
+        rgb[i * 3..i * 3 + 3].fill(255);
+    }
+    rgb
 }
 
 #[cfg(test)]

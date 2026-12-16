@@ -77,6 +77,7 @@ int         orgb_detect(void);
  *   name|vendor|description|version|serial|location|display_name\t<text>
  *   type\t<int>\t<name>      flags\t<u32>      active_mode\t<int>
  *   zone\t<idx>\t<name>\t<type>\t<leds>\t<min>\t<max>\t<start>\t<flags>\t<mat_h>\t<mat_w>
+ *        \t<matrix cells: LED index per cell, row by row, "-" for none; empty without a map>
  *   led\t<idx>\t<name>\t<color 0x00BBGGRR>
  *   mode\t<idx>\t<name>\t<flags>\t<color_mode>\t<speed_min>\t<speed_max>\t<speed>
  *        \t<bright_min>\t<bright_max>\t<bright>\t<direction>\t<colors_min>\t<colors_max>

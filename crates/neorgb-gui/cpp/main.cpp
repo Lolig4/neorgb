@@ -219,7 +219,7 @@ extern "C" int neorgb_run(int argc, char **argv)
     }
     int page = 0;
     std::function<void()> nextPage = [&] {
-        if (page < 5) {
+        if (page < win->property("pageCount").toInt()) {
             win->setProperty("page", page++);
             QTimer::singleShot(300, nextPage);
         } else {   // switch while running: every page re-renders in English
@@ -271,6 +271,6 @@ extern "C" int neorgb_run(int argc, char **argv)
         printf("FEHLER: Oberfläche lädt nicht sauber\n");
         return 1;
     }
-    printf("OK: alle 5 Seiten geladen, Wechsel auf Englisch geht\n");
+    printf("OK: alle %d Seiten geladen, Wechsel auf Englisch geht\n", win->property("pageCount").toInt());
     return rc;
 }

@@ -253,6 +253,25 @@ bool detector_enabled_now(const nlohmann::json& detectors_settings, const Detect
 /*-----------------------------------------------------------------------------*\
 | Device description                                                            |
 \*-----------------------------------------------------------------------------*/
+/* The LED index of every matrix cell, row by row, "-" where no LED sits; empty without a map. */
+static std::string matrix_cells(const matrix_map_type& m)
+{
+    std::string out;
+    if(m.map.size() != (size_t)m.height * m.width)
+    {
+        return out;
+    }
+    for(size_t i = 0; i < m.map.size(); i++)
+    {
+        if(i)
+        {
+            out += ",";
+        }
+        out += m.map[i] == 0xFFFFFFFF ? std::string("-") : std::to_string(m.map[i]);
+    }
+    return out;
+}
+
 void describe(std::string& out, RGBController* c, uint32_t index, uint64_t serial)
 {
     char buf[64];
@@ -279,7 +298,8 @@ void describe(std::string& out, RGBController* c, uint32_t index, uint64_t seria
             + "\t" + std::to_string(c->GetZoneStartIndex(z))
             + "\t" + std::to_string((unsigned)c->GetZoneFlags(z))
             + "\t" + std::to_string(c->GetZoneMatrixMapHeight(z))
-            + "\t" + std::to_string(c->GetZoneMatrixMapWidth(z)) + "\n";
+            + "\t" + std::to_string(c->GetZoneMatrixMapWidth(z))
+            + "\t" + matrix_cells(c->GetZoneMatrixMap(z)) + "\n";
     }
     for(unsigned l = 0; l < c->GetLEDCount(); l++)
     {

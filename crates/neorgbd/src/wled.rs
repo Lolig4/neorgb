@@ -24,6 +24,30 @@ pub struct Wled {
     pub segments: Vec<usize>,
 }
 
+impl Wled {
+    /// LEDs per segment: our own split by LED address if the user set one, else WLED's.
+    pub fn split_or_own(&self, split: &[usize]) -> Vec<usize> {
+        if !split.is_empty() {
+            split_lengths(split, self.leds)
+        } else if self.segments.iter().sum::<usize>() == self.leds {
+            self.segments.clone()
+        } else {
+            vec![self.leds]
+        }
+    }
+}
+
+/// Segment lengths from the first LED of each segment; 0 always starts one.
+pub fn split_lengths(starts: &[usize], leds: usize) -> Vec<usize> {
+    let mut edges: Vec<usize> = starts.iter().copied().filter(|s| *s > 0 && *s < leds).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    edges.insert(0, 0);
+    edges.push(leds);
+    let out: Vec<usize> = edges.windows(2).map(|w| w[1] - w[0]).collect();
+    if out.is_empty() || leds == 0 { vec![leds] } else { out }
+}
+
 /// `http://wled.local/settings` -> `wled.local`
 pub fn normalize(host: &str) -> String {
     let h = host.trim();
@@ -135,7 +159,7 @@ pub fn call(shared: &Shared, method: &str, p: &Value) -> Result<Value, String> {
                     l.retain(|d| d["key"] != key.as_str());
                 }
                 let zone = format!("{key}/z0");
-                for (map, k) in [("/devices", &key), ("/lighting/zones", &zone)] {
+                for (map, k) in [("/devices", &key), ("/lighting/zones", &zone), ("/lighting/screen_layout", &zone)] {
                     c.pointer_mut(map).and_then(Value::as_object_mut).and_then(|m| m.shift_remove(k));
                 }
             });
@@ -195,5 +219,19 @@ mod tests {
         assert_eq!(ddp, json!({"devices": [{"name": "Regal", "ip": "10.0.0.9", "num_leds": 60}]}));
         assert_eq!(find(&list, "DDP: 10.0.0.9:4048"), Some(&list[0]));
         assert_eq!(find(&list, "HID: /dev/hidraw1"), None);
+    }
+
+    #[test]
+    fn a_strip_split_by_address() {
+        assert_eq!(split_lengths(&[45, 90], 120), [45, 45, 30]);
+        assert_eq!(split_lengths(&[0, 300, 45, 45], 120), [45, 75], "out of range and doubles are ignored");
+        assert_eq!(split_lengths(&[], 10), [10]);
+        let w = Wled {
+            leds: 60,
+            segments: vec![20, 40],
+            ..configured(&json!({"wled": {"devices": [{"host": "a"}]}}))[0].clone()
+        };
+        assert_eq!((w.split_or_own(&[]), w.split_or_own(&[30])), (vec![20, 40], vec![30, 30]));
+        assert_eq!(Wled { segments: vec![5], ..w }.split_or_own(&[]), [60], "WLED's segments do not cover the strip");
     }
 }

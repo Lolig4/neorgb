@@ -339,6 +339,62 @@ Flickable {
                 NButton { text: qsTr("WLED-Oberfläche öffnen"); onClicked: Qt.openUrlExternally(dev.path) }
                 NButton { text: qsTr("Entfernen"); danger: true; onClicked: backend.call("remove_wled", { key: dev.key }) }
             }
+            // own segments by LED address, e.g. one per edge of the monitor
+            Column {
+                id: wseg
+                visible: dev.status === "ok" && dev.leds > 1 && (dev.zones || []).length > 0
+                width: parent.width; spacing: 8
+                readonly property var segs: dev.segs || []
+                readonly property var starts: { var o = [], a = 0; for (var i = 0; i < segs.length; i++) { o.push(a); a += segs[i] } return o }
+                readonly property bool own: (dev.split || []).length > 0
+                Item { width: 1; height: 4 }
+                SectionLabel { text: qsTr("Segmente") }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                    text: qsTr("Teilt den Strip nach LED-Adresse in Abschnitte, z. B. einen pro Monitorkante. Jeder Abschnitt lässt sich in der Bildschirm-Anordnung einzeln platzieren. Die erste LED hat die Adresse 0.") }
+                Row {
+                    spacing: 10
+                    Text { text: qsTr("Erste LED jedes Segments"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                    TextField {
+                        id: segF
+                        width: 260; height: 34
+                        text: wseg.starts.join(", ")
+                        placeholderText: "0, 45, 90"; placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: segF.activeFocus ? Theme.accent : Theme.line }
+                        validator: RegularExpressionValidator { regularExpression: /[0-9 ,;]*/ }
+                        onAccepted: segApply.clicked()
+                    }
+                    NButton { id: segApply; text: qsTr("Übernehmen"); primary: true
+                        onClicked: {
+                            var v = segF.text.split(/[ ,;]+/).map(function (x) { return parseInt(x) })
+                                         .filter(function (x) { return x > 0 && x < dev.leds })
+                            backend.call("set_device", { key: dev.key, split: v })
+                        } }
+                    NButton { visible: wseg.own; text: qsTr("Segmente aus WLED verwenden")
+                        onClicked: backend.call("set_device", { key: dev.key, split: [] }) }
+                }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: wseg.segs
+                        Chip {
+                            readonly property int first: wseg.starts[index]
+                            text: qsTr("%1: LED %2–%3").arg(index + 1).arg(first).arg(first + modelData - 1)
+                            onClicked: {
+                                var l = []; for (var i = 0; i < modelData; i++) l.push(first + i)
+                                backend.call("identify", { zone: dev.zones[0], leds: l, seconds: 4 })
+                            }
+                        }
+                    }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12
+                    readonly property bool fromWled: !wseg.own && (dev.wled_segs || []).length > 1
+                    color: fromWled ? Theme.warn : Theme.faint
+                    text: (wseg.segs.length > 1 ? qsTr("Klick auf ein Segment lässt es 4 s weiß leuchten.") + " " : "")
+                        + (wseg.own ? qsTr("Eigene Aufteilung, in NeoRGB gespeichert. Sie bleibt auch, wenn WLED neu startet.")
+                        : fromWled ? qsTr("Diese Segmente kommen aus WLED. Sind sie dort nicht gespeichert, sind sie nach einem WLED-Neustart weg. „Übernehmen“ speichert sie in NeoRGB.")
+                        : qsTr("Noch keine Aufteilung. Startadressen eintragen und „Übernehmen“ klicken.")) }
+            }
         }
     }
 
@@ -347,6 +403,15 @@ Flickable {
         Column {
             spacing: 10
             Text { text: qsTr("Über OpenRGB angebunden · %1").arg(dev.path || ""); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
+            Repeater {
+                model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && z.kind === "matrix" })
+                Row {
+                    spacing: 12
+                    NButton { text: qsTr("Tastatur einrichten …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }
+                    Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
+                        text: qsTr("Ordnet die LEDs wie die echten Tasten an, für Bildschirm-Effekt und Farbverläufe.") }
+                }
+            }
             Repeater {
                 model: dev.orgb_zones || []
                 Row {

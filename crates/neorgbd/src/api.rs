@@ -3,7 +3,9 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::{Shared, lighting, mouse, sensors, wled};
+use crate::effects::resolve_screen_layout;
+use crate::homeassistant::{parse_entities, test_connection};
+use crate::{Shared, keyboard, lighting, mouse, screen, sensors, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -87,9 +89,28 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| saved_effects(&mut c["lighting"], method, p))?
         }
         "identify" => {
+            // with "leds" those shine white and the rest stays dark; an empty list ends it
             let until = Instant::now() + Duration::from_secs_f64(p["seconds"].as_f64().unwrap_or(4.0).clamp(0.0, 60.0));
-            s.identify.lock().unwrap().insert(text(p, "zone")?.to_string(), until);
+            let zone = text(p, "zone")?.to_string();
+            let leds: Option<Vec<usize>> =
+                p["leds"].as_array().map(|l| l.iter().filter_map(|v| Some(v.as_u64()? as usize)).collect());
+            let mut g = s.identify.lock().unwrap();
+            if leds.as_ref().is_some_and(Vec::is_empty) {
+                g.remove(&zone);
+            } else {
+                g.insert(zone, (until, leds));
+            }
         }
+        "set_keymap" => {
+            let zone = text(p, "zone")?;
+            let layout = p["layout"].as_str();
+            if layout.is_some_and(|l| !keyboard::LAYOUTS.contains(&l)) {
+                return Err("unbekanntes Layout".into());
+            }
+            s.change(|c| keymap(entry(entry(&mut c["lighting"], "keymaps", json!({})), zone, json!({})), layout, p));
+            s.keymaps.store(true, Ordering::Relaxed);
+        }
+        "set_screen_layout" => s.change(|c| screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p)),
         "count_test" => {
             *s.count_test.lock().unwrap() = match p["count"].as_u64() {
                 Some(n) => Some((
@@ -118,9 +139,16 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 if let Some(v) = p["min_brightness"].as_f64() {
                     d["min_brightness"] = json!(v.clamp(0.0, 100.0));
                 }
+                // WLED: the first LED of each own segment
+                if let Some(list) = p["split"].as_array() {
+                    let mut v: Vec<u64> = list.iter().filter_map(Value::as_u64).filter(|n| *n > 0).collect();
+                    v.sort_unstable();
+                    v.dedup();
+                    d["split"] = json!(v);
+                }
             });
             s.cooling_changed.store(true, Ordering::Relaxed);
-            if !p["disabled"].is_null() {
+            if !p["disabled"].is_null() || !p["split"].is_null() {
                 s.reload.store(true, Ordering::Relaxed);
             }
         }
@@ -151,6 +179,49 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.mice_orders.lock().unwrap().push((key.into(), p.clone()));
         }
         "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
+        "set_homeassistant" => {
+            let link = |h: &Value| [h["url"].clone(), h["token"].clone(), h["entities"].clone()];
+            let moved = s.change(|c| {
+                let h = entry(c, "homeassistant", json!({}));
+                let before = link(h);
+                if let Some(u) = p["url"].as_str() {
+                    h["url"] = json!(u.trim());
+                }
+                // an empty field keeps the stored token: the app never gets to see it
+                if let Some(t) = p["token"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+                    h["token"] = json!(t);
+                }
+                if !p["entities"].is_null() {
+                    h["entities"] = json!(parse_entities(&p["entities"]));
+                }
+                if let Some(on) = p["enabled"].as_bool() {
+                    h["enabled"] = json!(on);
+                }
+                if let Some(v) = p["threshold"].as_f64() {
+                    h["threshold"] = json!(v.clamp(5.0, 100.0));
+                }
+                if let Some(v) = p["max_rate"].as_f64() {
+                    h["max_rate"] = json!(v.clamp(1.0, 20.0));
+                }
+                before != link(h)
+            });
+            if moved {
+                s.ha_reload.store(true, Ordering::Relaxed); // other lights or another server: start over
+            }
+        }
+        "test_homeassistant" => {
+            // what the app has in its fields, else what is stored
+            let h = s.cfg.lock().unwrap().data["homeassistant"].clone();
+            let pick = |k: &str| {
+                let typed = p[k].as_str().map(str::trim).filter(|v| !v.is_empty());
+                typed.or_else(|| h[k].as_str()).unwrap_or("").to_string()
+            };
+            let typed = !parse_entities(&p["entities"]).is_empty();
+            let res =
+                test_connection(&pick("url"), &pick("token"), if typed { &p["entities"] } else { &h["entities"] });
+            s.ha.lock().unwrap().test = res.clone();
+            return Ok(res);
+        }
         "led_test" | "hw_config" | "set_openrgb" => {
             return Err(format!("{method}: im neuen Dienst noch nicht eingebaut"));
         }
@@ -226,6 +297,43 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
     Ok(())
 }
 
+/// `set_keymap`: the layout of a keyboard (which drops the corrections, they belong to
+/// one layout), positions of single LEDs (`[x, y, w, h]`, or null for no key), or reset.
+fn keymap(km: &mut Value, layout: Option<&str>, p: &Value) {
+    if p["reset"] == true {
+        *km = json!({});
+    }
+    if let Some(l) = layout {
+        *km = json!({"layout": l});
+    }
+    for (idx, pos) in p["keys"].as_object().into_iter().flatten() {
+        let Ok(i) = idx.parse::<usize>() else { continue };
+        let nums: Vec<f64> = pos.as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+        entry(km, "keys", json!({}))[i.to_string()] = match nums[..] {
+            [x, y, w, h] if w > 0.0 && h > 0.0 => json!([x, y, w, h].map(|v| (v * 1000.0).round() / 1000.0)),
+            _ => Value::Null,
+        };
+    }
+}
+
+/// `set_screen_layout`: `{"layout": {zone: [place per segment]}, "reset": [zone]}`.  Merged,
+/// so zones that are not around right now keep their place.
+fn screen_layout(lay: &mut Value, p: &Value) {
+    const KEYS: [&str; 10] = ["x", "y", "r", "rot", "x0", "y0", "x1", "y1", "w", "h"];
+    let Some(lay) = lay.as_object_mut() else { return };
+    for zone in p["reset"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        lay.shift_remove(zone);
+    }
+    for (zone, items) in p["layout"].as_object().into_iter().flatten() {
+        let clean = |it: &Value| -> Option<Value> {
+            let o = it.as_object()?;
+            let kept = o.iter().filter(|(k, _)| KEYS.contains(&k.as_str()));
+            Some(kept.filter_map(|(k, v)| Some((k.clone(), json!((v.as_f64()? * 1e4).round() / 1e4)))).collect())
+        };
+        lay.insert(zone.clone(), items.as_array().into_iter().flatten().filter_map(clean).collect());
+    }
+}
+
 fn profiles(l: &mut Value, method: &str, p: &Value) -> Result<()> {
     entry(l, "profiles", json!([]));
     if method == "save_profile" {
@@ -278,7 +386,11 @@ fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
 }
 
 fn state(s: &Shared) -> Value {
-    let config = s.cfg.lock().unwrap().data.clone();
+    let mut config = s.cfg.lock().unwrap().data.clone();
+    // the token stays in the service
+    let ha = &mut config["homeassistant"];
+    ha["has_token"] = json!(ha["token"].as_str().is_some_and(|t| !t.is_empty()));
+    ha.as_object_mut().map(|h| h.shift_remove("token"));
     let view = s.view.lock().unwrap();
     let cooling = s.cooling.lock().unwrap();
     let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
@@ -314,12 +426,19 @@ fn state(s: &Shared) -> Value {
         .map(|z| {
             let cfg = &config["lighting"]["zones"][&z.id];
             let cfg = if cfg.is_null() { json!({"follow": true}) } else { cfg.clone() };
-            json!({"id": z.id, "device": z.device, "name": z.name, "leds": z.leds, "segments": z.segs(),
-                   "kind": z.kind, "cfg": cfg})
+            let mut v = json!({"id": z.id, "device": z.device, "name": z.name, "leds": z.leds, "segments": z.segs(),
+                   "kind": z.kind, "cfg": cfg});
+            if z.kind == "matrix" {
+                (v["keys"], v["kbsize"], v["names"], v["layout"]) =
+                    (json!(z.keys), json!(z.kbsize), json!(z.names), json!(z.kblayout));
+            }
+            v
         })
         .collect();
     let effects = &BUILTIN["effects"];
     let screen = s.screen.status();
+    // a small picture of the screen for the layout page
+    let thumb: String = s.screen.latest().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).unwrap_or_default();
     let charge = |(k, (percent, charging)): (&String, &(u8, bool))| {
         (k.clone(), json!({"percent": percent, "charging": charging}))
     };
@@ -328,7 +447,10 @@ fn state(s: &Shared) -> Value {
         "batteries": batteries, "mice": mice, "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
-        "screen": {"running": screen.running, "live": screen.live, "error": screen.error},
+        "screen": {"running": screen.running, "live": screen.live, "error": screen.error,
+                   "thumb": thumb, "w": screen::W, "h": screen::H},
+        "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"]),
+        "kb_layouts": BUILTIN["kb_layouts"], "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
         "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
     })
@@ -433,5 +555,69 @@ mod tests {
         let st = call(&s, "state", &json!({})).unwrap();
         assert_eq!(st["config"]["devices"]["k"]["zone_sizes"]["2"], 60);
         assert_eq!((&st["devices"][0]["name"], &st["devices"][0]["status"]), (&json!("Board"), &json!("disabled")));
+        s.reload.store(false, Ordering::Relaxed);
+        call(&s, "set_device", &json!({"key": "w", "split": [90, 0, 45, 45]})).unwrap();
+        assert_eq!(s.cfg.lock().unwrap().data["devices"]["w"]["split"], json!([45, 90]));
+        assert!(s.reload.load(Ordering::Relaxed), "new segments are new zones");
+    }
+
+    #[test]
+    fn keyboard_and_screen_calls() {
+        let s = shared();
+        let run = |m: &str, p: Value| call(&s, m, &p);
+        run("identify", json!({"zone": "k", "leds": [3], "seconds": 30})).unwrap();
+        assert_eq!(s.identify.lock().unwrap()["k"].1, Some(vec![3]));
+        run("identify", json!({"zone": "k", "leds": []})).unwrap();
+        assert!(s.identify.lock().unwrap().is_empty(), "an empty list ends it");
+        assert!(run("set_keymap", json!({"zone": "k", "layout": "dvorak"})).is_err());
+        run("set_keymap", json!({"zone": "k", "keys": {"4": [1, 2, 1.25, 1], "5": null, "x": [1, 1, 1, 1]}})).unwrap();
+        assert!(s.keymaps.swap(false, Ordering::Relaxed));
+        let km = || s.cfg.lock().unwrap().data["lighting"]["keymaps"]["k"].clone();
+        assert_eq!(km(), json!({"keys": {"4": [1.0, 2.0, 1.25, 1.0], "5": null}}));
+        run("set_keymap", json!({"zone": "k", "layout": "ansi"})).unwrap();
+        assert_eq!(km(), json!({"layout": "ansi"}), "corrections belong to one layout");
+        run("set_keymap", json!({"zone": "k", "reset": true})).unwrap();
+        assert_eq!(km(), json!({}));
+        run(
+            "set_screen_layout",
+            json!({"layout": {"a": [{"x": 0.123456, "y": 0.5, "r": 0.1, "evil": 1}, 7]}, "reset": []}),
+        )
+        .unwrap();
+        run("set_screen_layout", json!({"layout": {"b": [{"x0": 0, "y0": 0, "x1": 1, "y1": 1}]}})).unwrap();
+        let lay = s.cfg.lock().unwrap().data["lighting"]["screen_layout"].clone();
+        assert_eq!(lay["a"], json!([{"x": 0.1235, "y": 0.5, "r": 0.1}]));
+        run("set_screen_layout", json!({"reset": ["a"]})).unwrap();
+        let lay = s.cfg.lock().unwrap().data["lighting"]["screen_layout"].clone();
+        assert!(lay["a"].is_null() && lay["b"].is_array(), "other zones keep their place");
+        assert_eq!(run("state", json!({})).unwrap()["kb_layouts"]["iso"], "ISO (Europa)");
+    }
+
+    #[test]
+    fn home_assistant_calls_keep_the_token_inside() {
+        let s = shared();
+        let run = |m: &str, p: Value| call(&s, m, &p);
+        let st = run("state", json!({})).unwrap();
+        assert_eq!(st["config"]["homeassistant"]["has_token"], false);
+        run(
+            "set_homeassistant",
+            json!({"url": " http://ha:8123 ", "token": "geheim", "entities": "switch.a, light.b",
+                                       "threshold": 200, "max_rate": 0}),
+        )
+        .unwrap();
+        assert!(s.ha_reload.swap(false, Ordering::Relaxed));
+        run("set_homeassistant", json!({"token": "  ", "enabled": true})).unwrap();
+        assert!(!s.ha_reload.load(Ordering::Relaxed), "switching on, or an empty token field, needs no new connection");
+        let h = s.cfg.lock().unwrap().data["homeassistant"].clone();
+        assert_eq!(
+            (&h["url"], &h["token"], &h["entities"]),
+            (&json!("http://ha:8123"), &json!("geheim"), &json!(["switch.a", "light.b"]))
+        );
+        assert_eq!((&h["threshold"], &h["max_rate"], &h["enabled"]), (&json!(100.0), &json!(1.0), &json!(true)));
+        let st = run("state", json!({})).unwrap();
+        assert_eq!(st["config"]["homeassistant"]["has_token"], true);
+        assert!(!st.to_string().contains("geheim"));
+        let res = run("test_homeassistant", json!({"url": "https://ha"})).unwrap();
+        assert_eq!(res["ok"], false);
+        assert_eq!(run("state", json!({})).unwrap()["ha"]["test"], res);
     }
 }

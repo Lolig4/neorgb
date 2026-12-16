@@ -5,15 +5,16 @@
 //! separately.  tests/effects.json holds frames of the Python version; both have
 //! to produce the same bytes.
 
+use crate::keyboard::{Grid, Key};
 use crate::screen::{self, Capture, Frame};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
 type Rgb = [f64; 3];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Zone {
     pub id: String,
     pub device: String,
@@ -21,8 +22,16 @@ pub struct Zone {
     pub leds: usize,
     /// LEDs per sub device; ignored unless they add up to `leds`.
     pub segments: Vec<usize>,
-    /// "linear", "ring" or "single".
+    /// "linear", "ring", "single" or "matrix" (a keyboard).
     pub kind: &'static str,
+    /// Keyboards: the LED names ("Key: Q") and OpenRGB's matrix map, where the keys come from.
+    pub names: Vec<String>,
+    pub grid: Option<Grid>,
+    /// Keyboards: where each LED sits, `[x, y, w, h]` in key units, the extent of all keys,
+    /// and the layout they come from.
+    pub keys: Vec<Option<Key>>,
+    pub kbsize: [f64; 2],
+    pub kblayout: String,
 }
 
 impl Zone {
@@ -36,9 +45,15 @@ impl Zone {
         }
     }
 
-    /// 0..1 position of each LED.  Rings map around the fan, strips along.
+    /// 0..1 position of each LED.  Rings map around the fan, strips along, keyboards
+    /// from left to right across the keys.
     fn positions(&self) -> Vec<f64> {
         let part = |n: usize| (0..n).map(move |i| i as f64 / n as f64);
+        if self.kind == "matrix" && self.keys.iter().any(Option::is_some) {
+            let w = if self.kbsize[0] > 0.0 { self.kbsize[0] } else { 1.0 };
+            let at = |i| self.keys.get(i).copied().flatten().map_or(0.0, |k: Key| (k[0] + k[2] / 2.0) / w);
+            return (0..self.leds).map(at).collect();
+        }
         if self.kind == "ring" { self.segs().into_iter().flat_map(part).collect() } else { part(self.leds).collect() }
     }
 }
@@ -101,6 +116,120 @@ fn period(spec: &Value, slow: f64, fast: f64) -> f64 {
     slow * (fast / slow).powf(num(spec, "speed", 50.0).clamp(0.0, 100.0) / 100.0)
 }
 
+// ---------------------------------------------------------------- screen layout
+// Where each fan, strip and keyboard sits on the screen for screen_area "layout".  Stored
+// per zone as one item per segment, in fractions of the screen (x of the width, y of the
+// height):
+//   ring:     {"x", "y", "r", "rot"}   centre, radius (of the height), angle of LED 1 in degrees
+//   strip:    {"x0", "y0", "x1", "y1"} first and last LED
+//   keyboard: {"x", "y", "w", "h"?}    centre, width and, once stretched, height; without
+//                                      "h" the keys keep their proportions
+
+/// The screen's width over its height.
+pub const ASPECT: f64 = 16.0 / 9.0;
+
+fn round4(v: f64) -> Value {
+    json!((v * 1e4).round() / 1e4)
+}
+
+/// Every segment of every zone in a grid, so nothing overlaps before the user arranges it.
+pub fn default_screen_layout(zones: &[Zone]) -> Map<String, Value> {
+    let items: Vec<(&Zone, usize)> = zones.iter().flat_map(|z| (0..z.segs().len()).map(move |s| (z, s))).collect();
+    let mut out = Map::new();
+    if items.is_empty() {
+        return out;
+    }
+    let cols = ((items.len() as f64 * ASPECT).sqrt().ceil() as usize).max(1);
+    let rows = items.len().div_ceil(cols);
+    let (cw, ch) = (1.0 / cols as f64, 1.0 / rows as f64);
+    for (k, (z, _)) in items.into_iter().enumerate() {
+        let (cx, cy) = (((k % cols) as f64 + 0.5) * cw, ((k / cols) as f64 + 0.5) * ch);
+        let it = match z.kind {
+            "ring" => json!({"x": round4(cx), "y": round4(cy), "r": round4((cw * ASPECT).min(ch) * 0.35), "rot": 0}),
+            "matrix" => {
+                let [kw, kh] = z.kbsize;
+                json!({"x": round4(cx), "y": round4(cy), "w": round4((cw * 0.9).min(ch * 0.9 / ASPECT * kw / kh))})
+            }
+            _ => json!({"x0": round4(cx - cw * 0.4), "y0": round4(cy), "x1": round4(cx + cw * 0.4), "y1": round4(cy)}),
+        };
+        let list = out.entry(z.id.clone()).or_insert_with(|| json!([]));
+        list.as_array_mut().unwrap().push(it);
+    }
+    out
+}
+
+/// The stored places, and the default ones where a zone or segment has none (or one of
+/// the wrong kind, after a strip became a fan).
+pub fn resolve_screen_layout(zones: &[Zone], stored: &Value) -> Map<String, Value> {
+    let mut dflt = default_screen_layout(zones);
+    let mut out = Map::new();
+    for z in zones {
+        let want = match z.kind {
+            "ring" => "r",
+            "matrix" => "w",
+            _ => "x0",
+        };
+        let mine = stored[&z.id].as_array();
+        let items = dflt.remove(&z.id).unwrap_or_default();
+        let items = items.as_array().into_iter().flatten().enumerate().map(|(i, d)| {
+            let own = mine.and_then(|m| m.get(i)).filter(|it| it.get(want).is_some_and(Value::is_number));
+            own.unwrap_or(d).clone()
+        });
+        out.insert(z.id.clone(), items.collect());
+    }
+    out
+}
+
+/// Screen point and half the height of the spot to sample (fractions of the height) for
+/// every LED of the zone.
+pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f64, f64)> {
+    let get = |it: Option<&Value>, k: &str, d: f64| it.and_then(|i| i.get(k)).and_then(Value::as_f64).unwrap_or(d);
+    let mut pts = vec![];
+    if zone.kind == "matrix" {
+        let it = items.first();
+        let [kw, kh] = zone.kbsize;
+        let w = get(it, "w", 0.5);
+        let h = Some(get(it, "h", 0.0)).filter(|h| *h > 0.0).unwrap_or(w * ASPECT * kh / kw);
+        let (x0, y0) = (get(it, "x", 0.5) - w / 2.0, get(it, "y", 0.5) - h / 2.0);
+        let unit = (h / kh).min(w * ASPECT / kw); // one key, as a fraction of the height
+        for i in 0..zone.leds {
+            pts.push(match zone.keys.get(i).copied().flatten() {
+                Some(k) => (
+                    x0 + (k[0] + k[2] / 2.0) / kw * w,
+                    y0 + (k[1] + k[3] / 2.0) / kh * h,
+                    (unit * k[2].min(k[3]) / 2.0).max(0.015),
+                ),
+                None => (x0 + w / 2.0, y0 + h / 2.0, h / 2.0), // an LED without a key: the whole keyboard
+            });
+        }
+        return pts;
+    }
+    for (s, size) in zone.segs().into_iter().enumerate() {
+        let it = items.get(s);
+        if zone.kind == "ring" {
+            let (x, y) = (get(it, "x", 0.5), get(it, "y", 0.5));
+            let r = get(it, "r", 0.15).max(0.01);
+            let rot = get(it, "rot", 0.0).to_radians();
+            let h = (r * 0.45).max(0.03);
+            let sign = if reverse { -1.0 } else { 1.0 };
+            for i in 0..size {
+                let a = rot + (i as f64 / size as f64) * 2.0 * PI * sign;
+                pts.push((x + r * a.sin() / ASPECT, y - r * a.cos(), h));
+            }
+        } else {
+            let (x0, y0, x1, y1) = (get(it, "x0", 0.1), get(it, "y0", 0.5), get(it, "x1", 0.9), get(it, "y1", 0.5));
+            let length = ((x1 - x0) * ASPECT).hypot(y1 - y0);
+            let h = (length / size.max(1) as f64 * 0.6).max(0.03);
+            for i in 0..size {
+                let f = (i as f64 + 0.5) / size as f64;
+                let f = if reverse { 1.0 - f } else { f };
+                pts.push((x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, h));
+            }
+        }
+    }
+    pts
+}
+
 #[derive(Default)]
 struct Twinkle {
     leds: Vec<(f64, usize)>,
@@ -124,6 +253,8 @@ pub struct Engine {
     twinkle: HashMap<String, Twinkle>,
     follow: HashMap<String, Follow>,
     samples: Samples,
+    /// Where each zone sits on the screen, for screen_area "layout" (see [`resolve_screen_layout`]).
+    pub layout: Map<String, Value>,
     /// Latest screen thumbnail; None while there is no capture.
     pub frames: Box<dyn Fn() -> Option<Frame> + Send>,
 }
@@ -134,6 +265,7 @@ impl Default for Engine {
             twinkle: HashMap::new(),
             follow: HashMap::new(),
             samples: Samples::default(),
+            layout: Map::new(),
             frames: Box::new(|| None),
         }
     }
@@ -225,7 +357,8 @@ impl Engine {
         out
     }
 
-    /// Colours from the screen: the whole picture, or the screen edge around each fan.
+    /// Colours from the screen: the whole picture, the screen edge around each fan, or the
+    /// spot the user placed each fan, strip or keyboard on (`self.layout`).
     fn screen(&mut self, zone: &Zone, spec: &Value, t: f64) -> Vec<Rgb> {
         let n = zone.leds;
         let st = self.follow.entry(zone.id.clone()).or_insert_with(|| Follow { px: vec![[0.0; 3]; n], last: t });
@@ -243,8 +376,25 @@ impl Engine {
             })
         };
         let spec_str = |k, d| spec.get(k).and_then(Value::as_str).unwrap_or(d);
-        let mut target: Vec<Rgb> = if spec_str("screen_area", "edges") == "full" {
+        let area = spec_str("screen_area", "edges");
+        let mut target: Vec<Rgb> = if area == "full" {
             vec![smp([0.0, 0.0, 1.0, 1.0]); n]
+        } else if area == "layout" {
+            // the service sets the places of all zones; alone, a zone sits in the middle
+            let own = self.layout.get(&zone.id).cloned();
+            let items = own.unwrap_or_else(|| {
+                default_screen_layout(std::slice::from_ref(zone)).remove(&zone.id).unwrap_or_default()
+            });
+            let items = items.as_array().map_or(&[][..], Vec::as_slice);
+            let mut v: Vec<Rgb> = layout_points(zone, items, flag(spec, "reverse"))
+                .into_iter()
+                .map(|(x, y, h)| {
+                    let hx = h / ASPECT;
+                    smp([(x - hx).max(0.0), (y - h).max(0.0), (x + hx).min(1.0), (y + h).min(1.0)])
+                })
+                .collect();
+            v.resize(n, [0.0; 3]);
+            v
         } else if zone.kind == "ring" {
             let sign = if flag(spec, "reverse") { -1.0 } else { 1.0 };
             let mut v = vec![];
@@ -292,19 +442,49 @@ impl Engine {
         let dt = (t - st.last).clamp(0.0, 0.2);
         st.last = t;
         let fade = dt / period(spec, 3.0, 0.4);
-        let chance = num(spec, "density", 30.0) / 100.0 * dt * 2.0;
+        // LEDs one sparkle lights up; wider ones start less often, so the density stays alike
+        let width = num(spec, "width", 1.0).clamp(1.0, 20.0) as usize;
+        let chance = num(spec, "density", 30.0) / 100.0 * dt * 2.0 / width as f64;
         let bg = hex_to_rgb(spec.get("background").and_then(Value::as_str).unwrap_or("#000000"));
-        st.leds
-            .iter_mut()
-            .map(|(v, color)| {
-                *v = (*v - fade).max(0.0);
-                if *v <= 0.0 && fastrand::f64() < chance {
-                    *v = 1.0;
-                    *color = fastrand::usize(..colors.len());
+        for (v, color) in &mut st.leds {
+            *v = (*v - fade).max(0.0);
+            if *v <= 0.0 && fastrand::f64() < chance {
+                *v = 1.0;
+                *color = fastrand::usize(..colors.len());
+            }
+        }
+        let glow = |v: f64| if v > 0.0 { (v * PI).sin() } else { 0.0 };
+        if width == 1 {
+            return st.leds.iter().map(|(v, color)| mix(bg, colors[*color % colors.len()], glow(*v))).collect();
+        }
+        // each sparkle spreads over `width` LEDs, brightest in the middle; on a fan it
+        // wraps around, a strip ends at its end
+        let mut level = vec![(0.0, 0usize); zone.leds];
+        let (mid, half) = ((width - 1) as f64 / 2.0, width as f64 / 2.0);
+        let mut start = 0;
+        for size in zone.segs() {
+            for k in 0..size {
+                let (v, color) = st.leds[start + k];
+                if v <= 0.0 {
+                    continue;
                 }
-                mix(bg, colors[*color % colors.len()], if *v > 0.0 { (*v * PI).sin() } else { 0.0 })
-            })
-            .collect()
+                for o in 0..width {
+                    let j = (k + o) as i64 - (width as i64 - 1) / 2;
+                    let j = if zone.kind == "ring" { j.rem_euclid(size as i64) } else { j };
+                    if !(0..size as i64).contains(&j) {
+                        continue;
+                    }
+                    let d = (o as f64 - mid).abs() / half;
+                    let w = glow(v) * (1.0 - d * d);
+                    let slot = &mut level[start + j as usize];
+                    if w > slot.0 {
+                        *slot = (w, color);
+                    }
+                }
+            }
+            start += size;
+        }
+        level.into_iter().map(|(w, color)| mix(bg, colors[color % colors.len()], w)).collect()
     }
 }
 
@@ -335,7 +515,25 @@ fn lift(out: &mut [u8], floor: f64, spec: &Value, first: Rgb) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keyboard;
+    use crate::screen::{H, W};
     use std::sync::Mutex;
+
+    fn zone(leds: usize, segments: Vec<usize>, kind: &'static str) -> Zone {
+        Zone { id: "z".into(), device: "d".into(), name: "n".into(), leds, segments, kind, ..Default::default() }
+    }
+
+    /// An engine that sees a screen whose left half is red and right half blue.
+    fn halves() -> Engine {
+        let f: Frame =
+            Arc::new((0..W * H).flat_map(|i| if i % W < W / 2 { [255, 0, 0] } else { [0, 0, 255] }).collect());
+        Engine { frames: Box::new(move || Some(f.clone())), ..Default::default() }
+    }
+
+    /// Run the screen effect long enough to follow the picture fully.
+    fn settled(e: &mut Engine, z: &Zone, spec: &Value) -> Vec<u8> {
+        (0..40).map(|i| e.render(z, spec, f64::from(i) * 0.1, &|_| None)).last().unwrap()
+    }
 
     #[test]
     fn same_frames_as_the_python_version() {
@@ -343,14 +541,11 @@ mod tests {
         assert!(cases.len() > 400);
         for c in &cases {
             let z = &c["zone"];
-            let zone = Zone {
-                id: "z".into(),
-                device: "d".into(),
-                name: "n".into(),
-                leds: z["leds"].as_u64().unwrap() as usize,
-                segments: z["segments"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect(),
-                kind: if z["kind"] == "ring" { "ring" } else { "linear" },
-            };
+            let zone = zone(
+                z["leds"].as_u64().unwrap() as usize,
+                z["segments"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect(),
+                if z["kind"] == "ring" { "ring" } else { "linear" },
+            );
             let temp = |s: &str| (s == "cpu").then_some(61.5);
             let got = Engine::default().render(&zone, &c["spec"], c["t"].as_f64().unwrap(), &temp);
             let hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
@@ -370,14 +565,11 @@ mod tests {
         assert!(cases.len() > 100);
         for c in cases {
             let z = &c["zone"];
-            let zone = Zone {
-                id: "z".into(),
-                device: "d".into(),
-                name: "n".into(),
-                leds: z["leds"].as_u64().unwrap() as usize,
-                segments: z["segments"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect(),
-                kind: if z["kind"] == "ring" { "ring" } else { "linear" },
-            };
+            let zone = zone(
+                z["leds"].as_u64().unwrap() as usize,
+                z["segments"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect(),
+                if z["kind"] == "ring" { "ring" } else { "linear" },
+            );
             let now = Arc::new(Mutex::new(None));
             let mut engine = Engine {
                 frames: Box::new({
@@ -397,8 +589,7 @@ mod tests {
 
     #[test]
     fn twinkle_lights_up_and_keeps_its_length() {
-        let zone =
-            Zone { id: "z".into(), device: "d".into(), name: "n".into(), leds: 50, segments: vec![], kind: "linear" };
+        let zone = zone(50, vec![], "linear");
         let spec = serde_json::json!({"effect": "twinkle", "colors": ["#ff0000"], "density": 100});
         let mut e = Engine::default();
         let lit = (0..100).any(|i| {
@@ -407,5 +598,66 @@ mod tests {
             f.iter().any(|b| *b > 0)
         });
         assert!(lit);
+    }
+
+    #[test]
+    fn a_wide_sparkle_spreads_within_its_fan_or_strip() {
+        for (kind, want) in [("ring", vec![8, 9, 10, 11, 15]), ("linear", vec![8, 9, 10, 11])] {
+            let z = zone(24, vec![8, 8, 8], kind);
+            let spec = serde_json::json!({"effect": "twinkle", "colors": ["#ffffff"], "width": 5, "density": 0});
+            let mut e = Engine::default();
+            e.render(&z, &spec, 0.0, &|_| None);
+            e.twinkle.get_mut("z").unwrap().leds[9] = (0.5, 0); // a sparkle at its brightest: LED 2 of fan 2
+            let out = e.render(&z, &spec, 0.0, &|_| None);
+            let lit: Vec<usize> = (0..24).filter(|i| out[i * 3] > 0).collect();
+            assert_eq!(lit, want, "{kind}: a fan wraps, a strip ends");
+            assert_eq!((0..24).max_by_key(|i| out[i * 3]), Some(9));
+        }
+    }
+
+    #[test]
+    fn placed_fans_and_strips_take_their_spot_of_the_screen() {
+        let fans = Zone { id: "fans".into(), ..zone(16, vec![8, 8], "ring") };
+        let strip = Zone { id: "strip".into(), ..zone(10, vec![10], "linear") };
+        let both = [fans.clone(), strip.clone()];
+        let dflt = resolve_screen_layout(&both, &Value::Null);
+        assert_eq!(dflt["fans"].as_array().unwrap().len(), 2);
+        assert!(dflt["strip"][0]["x0"].is_number());
+        // fan 1 left, fan 2 right, the strip from right to left
+        let stored = json!({"fans": [{"x": 0.2, "y": 0.5, "r": 0.1, "rot": 0}, {"x": 0.8, "y": 0.5, "r": 0.1, "rot": 0}],
+                            "strip": [{"x0": 0.95, "y0": 0.1, "x1": 0.05, "y1": 0.1}]});
+        let mut e = halves();
+        e.layout = resolve_screen_layout(&both, &stored);
+        let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
+        let f = settled(&mut e, &fans, &spec);
+        let s = settled(&mut e, &strip, &spec);
+        assert!(f[0] > 200 && f[8 * 3 + 2] > 200, "fan 1 red, fan 2 blue");
+        assert!(s[2] > 200 && s[9 * 3] > 200, "the strip starts blue on the right and ends red on the left");
+        // a strip's place stored for a fan: the fan gets its default
+        let bad = resolve_screen_layout(
+            std::slice::from_ref(&fans),
+            &json!({"fans": [{"x0": 0, "y0": 0, "x1": 1, "y1": 1}]}),
+        );
+        assert!(bad["fans"][0]["r"].is_number());
+        assert_eq!(Engine::default().render(&fans, &spec, 0.0, &|_| None).len(), 48, "no screen: dark, no crash");
+    }
+
+    #[test]
+    fn a_keyboard_on_the_screen_and_in_a_gradient() {
+        let names: Vec<String> = ["Key: Escape", "Key: Number Pad +", ""].map(String::from).into();
+        let map = keyboard::resolve(&names, None, &json!({"layout": "iso"}));
+        let kb = Zone { keys: map.keys, kbsize: map.size, ..zone(3, vec![3], "matrix") };
+        assert!(resolve_screen_layout(std::slice::from_ref(&kb), &Value::Null)["z"][0]["w"].is_number());
+        let mut e = halves();
+        for place in [json!({"x": 0.5, "y": 0.5, "w": 0.9}), json!({"x": 0.5, "y": 0.5, "w": 0.9, "h": 1.0})] {
+            e.layout = serde_json::from_value(json!({"z": [place]})).unwrap();
+            let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
+            let out = settled(&mut e, &kb, &spec);
+            assert!(out[0] > 200 && out[5] > 200, "Escape on the left red, the number pad on the right blue");
+        }
+        // a gradient runs across the keys: Escape at the left, the number pad far right
+        let pos = kb.positions();
+        assert!(pos[0] < 0.05 && pos[1] > 0.9 && pos[2] == 0.0);
+        assert_eq!(e.render(&kb, &json!({"effect": "rainbow", "speed": 0}), 0.0, &|_| None).len(), 9);
     }
 }
