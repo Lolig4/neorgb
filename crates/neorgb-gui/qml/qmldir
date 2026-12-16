@@ -21,7 +21,6 @@ SensorPicker 1.0 SensorPicker.qml
 SensorTag 1.0 SensorTag.qml
 LedPreview 1.0 LedPreview.qml
 ScreenLayout 1.0 ScreenLayout.qml
-CaseView 1.0 CaseView.qml
 ComponentEditor 1.0 ComponentEditor.qml
 EffectTile 1.0 EffectTile.qml
 SectionLabel 1.0 SectionLabel.qml

@@ -185,13 +185,6 @@ fn move_settings(cfg: &mut Value, old: &str, new: &str) {
     if let Some(d) = cfg["devices"].as_object_mut().and_then(|m| m.shift_remove(old)) {
         cfg["devices"][new] = d;
     }
-    // the fans on case places
-    let zone = |z: &str| z.strip_prefix(old).filter(|r| r.starts_with('/')).map(|r| format!("{new}{r}"));
-    for (_, place) in cfg["lighting"]["case"].as_object_mut().into_iter().flatten() {
-        if let Some(z) = place["zone"].as_str().and_then(zone) {
-            place["zone"] = json!(z);
-        }
-    }
     // everything kept per zone: effects, keys, places on the screen
     for part in ["zones", "keymaps", "screen_layout"] {
         let Some(zones) = cfg["lighting"][part].as_object_mut() else { continue };
@@ -566,14 +559,12 @@ mod tests {
         cfg["devices"][&old] = json!({"disabled": true});
         cfg["devices"][ram("Corsair Vengeance Pro RGB", "0x59")] = json!({"disabled": false});
         cfg["lighting"]["zones"][format!("{old}/z0")] = json!({"follow": true});
-        cfg["lighting"]["case"] = json!({"front_1": {"zone": format!("{old}/z0"), "part": 0}});
         let present = [new.clone(), "orgb:Dock:0000".to_string()];
         let moves = renamed(&cfg, &present);
         assert_eq!(moves, [(old.clone(), new.clone())]);
         move_settings(&mut cfg, &old, &new);
         assert_eq!(cfg["devices"][&new]["disabled"], true);
         assert!(cfg["devices"][&old].is_null() && cfg["lighting"]["zones"][format!("{new}/z0")].is_object());
-        assert_eq!(cfg["lighting"]["case"]["front_1"]["zone"], format!("{new}/z0"));
         assert_eq!(renamed(&cfg, &present), []);
         // the old name is still around: not a rename
         assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);

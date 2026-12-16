@@ -3,16 +3,13 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "."
 
-// What hangs on each header (a chain of fans, strips and own parts) and where the fans sit
-// in the case.  Keyboards, mice and memory come with their layout and need nothing here.
+// What hangs on each header: a chain of fans, strips and own parts.  Keyboards, mice and
+// memory come with their layout and need nothing here.
 Flickable {
     id: page
     property var win
     readonly property var st: win.st
-    readonly property var lighting: (st.config || {}).lighting || ({})
     readonly property var lib: st.components || []
-    readonly property var slots: st.case_slots || []
-    readonly property var places: lighting.case || ({})
     contentHeight: col.implicitHeight + 56
     clip: true
     WheelScroll { flick: page }
@@ -37,17 +34,12 @@ Flickable {
         var c = comp(it.component), n = itemName(it)
         return c && !c.own && !c.variable && !it.name ? n : n + " · " + itemLeds(it) + " LEDs"
     }
-    function isFan(it) { var c = comp(it.component); return !!c && (c.shape.type === "ring" || c.shape.type === "double") }
     function devCfg(key) { return (((st.config || {}).devices || {})[key]) || ({}) }
     function chainOf(key, index) { return (devCfg(key).chains || {})[String(index)] || [] }
     function zoneById(id) { var z = st.zones || []; for (var i = 0; i < z.length; i++) if (z[i].id === id) return z[i]; return null }
-    function slotOf(zone, part) {
-        for (var k in places) if (places[k].zone === zone && places[k].part === part) return k
-        return ""
-    }
-    function save(key, index, chain, order) {
+    function save(key, index, chain) {
         if (testing === key + "/z" + index) stopTest()
-        backend.call("set_chain", { key: key, zone: index, chain: chain, order: order })
+        backend.call("set_chain", { key: key, zone: index, chain: chain })
     }
     function test(key, index, chain) {
         testing = key + "/z" + index
@@ -58,26 +50,6 @@ Flickable {
 
     readonly property var devices: (st.devices || []).filter(function (d) {
         return d.status === "ok" && (d.orgb_zones || []).some(function (z) { return z.count > 0 || z.max > z.min }) })
-    // every fan, for the case places: parts of chains, and whole fan zones
-    readonly property var fans: {
-        var out = [], zs = st.zones || []
-        for (var i = 0; i < zs.length; i++) {
-            var z = zs[i]
-            if (z.parts) {
-                for (var p = 0; p < z.parts.length; p++) {
-                    var c = comp(z.parts[p].component)
-                    if (c && (c.shape.type === "ring" || c.shape.type === "double"))
-                        out.push({ zone: z.id, part: p, label: qsTr(z.name) + " · " + (p + 1) + ". " + qsTr(z.parts[p].name) })
-                }
-            } else if (z.kind === "ring") {
-                var segs = (z.segments && z.segments.length) ? z.segments : [z.leds]
-                for (var s = 0; s < segs.length; s++)
-                    out.push({ zone: z.id, part: s, label: qsTr(z.name) + (segs.length > 1 ? " · " + (s + 1) : "") })
-            }
-        }
-        return out
-    }
-
     ComponentEditor { id: editor; parent: Overlay.overlay }
 
     ColumnLayout {
@@ -93,21 +65,7 @@ Flickable {
             Column {
                 Layout.fillWidth: true
                 Text { text: qsTr("Layouts"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-                Text { text: qsTr("Was an jedem Anschluss hängt, und wo die Lüfter im Gehäuse sitzen"); color: Theme.muted; font.pixelSize: 13 }
-            }
-        }
-
-        // ------------------------------------------------------------ the case
-        Card {
-            Layout.fillWidth: true
-            title: qsTr("Gehäuse")
-            subtitle: qsTr("Von der Seite durchs Fenster gesehen, Front links. Klick auf einen Platz wählt den Lüfter dafür.")
-            CaseView {
-                width: Math.min(parent.width, 760)
-                slots: page.slots; places: page.places; fans: page.fans; zones: st.zones || []; frame: win.frame
-                onAssign: function (slot, fan) {
-                    backend.call("set_case", fan ? { slot: slot, zone: fan.zone, part: fan.part } : { slot: slot })
-                }
+                Text { text: qsTr("Was an jedem Anschluss hängt"); color: Theme.muted; font.pixelSize: 13 }
             }
         }
 
@@ -149,7 +107,7 @@ Flickable {
                                 NButton { visible: zc.header && zc.chain.length > 0; text: page.testing === zc.zid ? qsTr("Normal leuchten") : qsTr("Teile zeigen")
                                     onClicked: page.testing === zc.zid ? page.stopTest() : page.test(devCard.dev.key, zc.oz.index, zc.chain) }
                                 NButton { visible: zc.header && zc.chain.length > 0; text: qsTr("Leeren"); danger: true
-                                    onClicked: page.save(devCard.dev.key, zc.oz.index, [], []) }
+                                    onClicked: page.save(devCard.dev.key, zc.oz.index, []) }
                                 NButton { visible: !!zc.zone && zc.zone.kind === "matrix"; text: qsTr("Tastatur einrichten …"); onClicked: win.openKeyboard(zc.zid, 7) }
                             }
                             LedPreview {
@@ -173,12 +131,10 @@ Flickable {
                                         required property int index
                                         height: 36; radius: 18; width: chipRow.implicitWidth + 24
                                         color: Theme.panel; border.color: page.testing === zc.zid ? page.partColors[index % 8] : Theme.line
-                                        // move or remove: the case places go along (order: old index of each new part)
-                                        function move(to) {
-                                            var c = zc.chain.slice(), o = c.map(function (_, i) { return i })
-                                            if (to < 0) { c.splice(index, 1); o.splice(index, 1) }
-                                            else { c.splice(to, 0, c.splice(index, 1)[0]); o.splice(to, 0, o.splice(index, 1)[0]) }
-                                            page.save(devCard.dev.key, zc.oz.index, c, o)
+                                        function move(to) {     // to < 0 removes the part
+                                            var c = zc.chain.slice(), part = c.splice(index, 1)[0]
+                                            if (to >= 0) c.splice(to, 0, part)
+                                            page.save(devCard.dev.key, zc.oz.index, c)
                                         }
                                         Row {
                                             id: chipRow
@@ -186,18 +142,6 @@ Flickable {
                                             Rectangle { width: 10; height: 10; radius: 5; color: page.partColors[chip.index % 8]; anchors.verticalCenter: parent.verticalCenter }
                                             Text { text: (chip.index + 1) + ". " + page.itemLabel(chip.modelData)
                                                 color: Theme.text; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
-                                            NCombo {
-                                                visible: page.isFan(chip.modelData) && !!zc.zone
-                                                width: 170; height: 28
-                                                readonly property string slot: page.slotOf(zc.zid, chip.index)
-                                                model: [{ name: qsTr("kein Platz") }].concat(page.slots.map(function (s) { return { name: qsTr(s.name) } }))
-                                                textRole: "name"
-                                                currentIndex: slot ? 1 + page.slots.map(function (s) { return s.id }).indexOf(slot) : 0
-                                                onActivated: function (i) {
-                                                    if (i === 0) { if (slot) backend.call("set_case", { slot: slot }) }
-                                                    else backend.call("set_case", { slot: page.slots[i - 1].id, zone: zc.zid, part: chip.index })
-                                                }
-                                            }
                                             Text { text: "◀"; color: chip.index > 0 ? Theme.muted : Theme.line; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter
                                                 MouseArea { anchors.fill: parent; anchors.margins: -5; enabled: chip.index > 0; cursorShape: Qt.PointingHandCursor; onClicked: chip.move(chip.index - 1) } }
                                             Text { text: "▶"; color: chip.index < zc.chain.length - 1 ? Theme.muted : Theme.line; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter
@@ -232,25 +176,7 @@ Flickable {
                                     onClicked: {
                                         var c = page.lib[pick.currentIndex], it = { component: c.id }
                                         if (c.variable) it.leds = cnt.value
-                                        var o = zc.chain.map(function (_, i) { return i }); o.push(-1)
-                                        page.save(devCard.dev.key, zc.oz.index, zc.chain.concat([it]), o)
-                                    }
-                                }
-                            }
-                            // a fan zone of its own (a hub port, a pump): its case place
-                            Row {
-                                visible: !zc.header && !!zc.zone && zc.zone.kind === "ring"
-                                spacing: 10
-                                Text { text: qsTr("Platz im Gehäuse"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-                                NCombo {
-                                    width: 200
-                                    readonly property string slot: page.slotOf(zc.zid, 0)
-                                    model: [{ name: qsTr("kein Platz") }].concat(page.slots.map(function (s) { return { name: qsTr(s.name) } }))
-                                    textRole: "name"
-                                    currentIndex: slot ? 1 + page.slots.map(function (s) { return s.id }).indexOf(slot) : 0
-                                    onActivated: function (i) {
-                                        if (i === 0) { if (slot) backend.call("set_case", { slot: slot }) }
-                                        else backend.call("set_case", { slot: page.slots[i - 1].id, zone: zc.zid, part: 0 })
+                                        page.save(devCard.dev.key, zc.oz.index, zc.chain.concat([it]))
                                     }
                                 }
                             }

@@ -206,29 +206,6 @@ pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The case places, from builtin.json ("case_slots").
-pub fn slots() -> &'static [Value] {
-    BUILTIN["case_slots"].as_array().map_or(&[], Vec::as_slice)
-}
-
-/// Put a fan on a case place (`lighting.case[slot] = {"zone", "part"}`), or free the place.
-/// A fan sits on one place only.
-pub fn set_slot(lighting: &mut Value, slot: &str, zone: Option<&str>, part: usize) -> Result<(), String> {
-    if !slots().iter().any(|s| s["id"] == slot) {
-        return Err(format!("unbekannter Platz {slot}"));
-    }
-    if !lighting["case"].is_object() {
-        lighting["case"] = json!({});
-    }
-    let case = lighting["case"].as_object_mut().unwrap();
-    case.shift_remove(slot);
-    if let Some(zone) = zone {
-        case.retain(|_, v| !(v["zone"] == zone && v["part"] == part));
-        case.insert(slot.to_string(), json!({"zone": zone, "part": part}));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,17 +269,5 @@ mod tests {
         cfg["devices"]["d"]["chains"]["1"] = json!([]);
         delete_component(&mut cfg, "own1").unwrap();
         assert_eq!(cfg["lighting"]["components"], json!([]));
-    }
-
-    #[test]
-    fn a_fan_sits_on_one_place() {
-        let mut light = json!({});
-        let (a, b) = (slots()[0]["id"].as_str().unwrap(), slots()[1]["id"].as_str().unwrap());
-        set_slot(&mut light, a, Some("z"), 0).unwrap();
-        set_slot(&mut light, b, Some("z"), 0).unwrap();
-        assert_eq!(light["case"], json!({b: {"zone": "z", "part": 0}}));
-        set_slot(&mut light, b, None, 0).unwrap();
-        assert_eq!(light["case"], json!({}));
-        assert!(set_slot(&mut light, "dach", Some("z"), 0).is_err());
     }
 }

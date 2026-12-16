@@ -9,7 +9,7 @@
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
-pub const KEYS: [&str; 22] = [
+pub const KEYS: [&str; 21] = [
     "devices",
     "batteries",
     "mice",
@@ -31,7 +31,6 @@ pub const KEYS: [&str; 22] = [
     "kb_layouts",
     "ha",
     "components",
-    "case_slots",
 ];
 
 const LIVE_FAN_FIELDS: [&str; 6] = ["rpm", "duty", "target", "temp", "failsafe", "why"];
