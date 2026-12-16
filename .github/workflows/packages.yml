@@ -2,6 +2,8 @@
 # machine (cargo xtask package).  Pushing a tag vX.Y.Z publishes a release with them
 # once all three are built; a manual run on a branch only leaves them as artifacts.
 name: Packages
+# a tag's run is named after it, not after the commit message
+run-name: ${{ github.ref_type == 'tag' && format('NeoRGB {0}', github.ref_name) || 'Packages' }}
 
 on:
   push:
