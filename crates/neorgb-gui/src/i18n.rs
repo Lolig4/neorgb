@@ -38,6 +38,8 @@ static PATTERNS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         (r"Wasser über (\d+) °C", "Liquid above {0} °C"),
         (r"GStreamer/PyGObject fehlt: (.*)", "GStreamer/PyGObject missing: {0}"),
         (r"(.+) fehlt", "{0} missing"),
+        (r"Easy-Shift \+ (.+)", "Easy-Shift + {0}"),
+        (r"Die Maus hat die Einstellung nicht angenommen \((.*)\)", "The mouse did not take the setting ({0})"),
         (r"WLED unter (.+) nicht erreichbar \((.*)\)", "WLED at {0} not reachable ({1})"),
         (r"(.+) ist kein WLED-Gerät", "{0} is not a WLED device"),
         (r"(.+) ist schon eingetragen", "{0} is already added"),

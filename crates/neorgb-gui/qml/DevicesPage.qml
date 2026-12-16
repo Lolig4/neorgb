@@ -116,7 +116,13 @@ Flickable {
                         visible: !dc.off; active: !dc.off
                         width: parent.width
                         property var dev: dc.dev
-                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : (page.isFans(dc.dev.kind) ? fanC : otherC)))
+                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : (page.isFans(dc.dev.kind) ? fanC : (dc.dev.kind === "mouse" ? null : otherC))))
+                    }
+                    Loader {
+                        readonly property var mouse: (st.mice || {})[dc.dev.key]
+                        visible: active; active: !dc.off && !!mouse
+                        width: parent.width
+                        sourceComponent: MouseSettings { key: dc.dev.key; mouse: (st.mice || {})[dc.dev.key] || ({}) }
                     }
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0
