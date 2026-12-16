@@ -61,6 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -81,3 +82,13 @@ jobs:
           else
             gh release create "$TAG" * --title "NeoRGB ${TAG#v}" --notes-file ../notes.md --verify-tag --repo "$GITHUB_REPOSITORY"
           fi
+      # A tag's caches are only ever readable by runs of that same tag, the next release reads
+      # those of main.  So build main once now, which leaves it the newest cache, and drop ours.
+      - name: Hand the newest cache over to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+        run: |
+          gh workflow run packages.yml --ref main --repo "$GITHUB_REPOSITORY"
+          gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json key --jq ".[].key | select(contains(\"-$RUN-\") or endswith(\"-$RUN\"))" |
+            while read -r key; do gh cache delete "$key" --repo "$GITHUB_REPOSITORY"; done
