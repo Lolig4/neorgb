@@ -14,6 +14,9 @@ RGB lighting and fan control for Linux in one app.
 - **Fail-safe:** fan control is a system service of its own and keeps running without
   the app. If it fails, the BIOS takes over again at once. If the sensor of a curve is
   missing, its fans run at a speed you can set (100 % by default).
+- **Mouse settings** stored in the mouse: DPI, polling rate, buttons and its own light, for
+  all mice [libratbag](https://github.com/libratbag/libratbag) supports and the ROCCAT Kone XP Air.
+  Also shows the battery of the Kone XP Air.
 - **WLED** over the network, added by IP address
 - **Heat map** of the CPU cores and the graphics card
 - **English and German**, chosen on first start
@@ -58,6 +61,8 @@ The earlier Python version is in the `python` branch.
 | `crates/openrgb-sys` | Drivers from `openrgb` for Rust | in the service |
 | `crates/cooling-client` | Connection to `coolercontrold`, root helper | |
 | `openrgb` | Device drivers (submodule, our fork) | in the service |
+| `crates/ratbag-sys` | Mouse drivers from `libratbag` for Rust | in the service |
+| `libratbag` | Mouse settings (submodule, our fork) | in the service |
 | `coolercontrol` | Fans and temperatures (submodule, our fork) | root |
 
 ## Development
@@ -75,17 +80,18 @@ cargo xtask help
 ```
 
 On Fedora this needs: `sudo dnf install cargo gcc-c++ clang-devel cmake libusb1-devel
-hidapi-devel mbedtls-devel libdrm-devel protobuf-devel pipewire-devel qt6-qtdeclarative-devel`
+hidapi-devel mbedtls-devel libevdev-devel glib2-devel libdrm-devel protobuf-devel pipewire-devel qt6-qtdeclarative-devel`
 
 Package builds cache compiler results with sccache (volumes `neorgb-cache-*`). So does
 `--local` if `sccache` is installed.
 
 On every GitHub release, `.github/workflows/packages.yml` builds the packages and attaches
 them. Our own drivers and changes go into the `neorgb` branch of the forks of
-[OpenRGB](https://github.com/Lolig4/OpenRGB/tree/neorgb) and
+[OpenRGB](https://github.com/Lolig4/OpenRGB/tree/neorgb),
+[libratbag](https://github.com/Lolig4/libratbag/tree/neorgb) and
 [CoolerControl](https://github.com/Lolig4/coolercontrol/tree/neorgb).
 
 ## License
 
 GPL-3.0-or-later. The drivers come from OpenRGB (GPL-2.0-or-later), fan control from
-CoolerControl (GPL-3.0-or-later).
+CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT).
