@@ -313,6 +313,7 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
         Err(Error::Unsupported(_)) => return Ok(()), // shown in the app, but not driven
         Err(e) => return Err(e),
     }
+    blank(d, sizes)?;
     let info = d.dev.info();
     let used: Vec<_> = info.zones.iter().filter(|z| z.leds_count > 0).collect();
     for z in &used {
@@ -494,7 +495,7 @@ fn test_frame(d: &mut Dev, (key, zone, parts): &(String, u32, Vec<u32>), preview
         && let Some(z) = d.dev.info().zones.iter().find(|z| z.index == *zone).cloned()
     {
         // as long as the app allows, so that the LEDs behind the count are switched off too
-        let n = z.leds_max.min(300).max(z.leds_min);
+        let n = longest(&z);
         if z.resizable() && z.leds_count != n {
             d.trial.get_or_insert((z.index, z.leds_count));
             let resized = d
@@ -530,9 +531,47 @@ fn test_frame(d: &mut Dev, (key, zone, parts): &(String, u32, Vec<u32>), preview
     }
 }
 
+/// The most LEDs a header may have here, as many as the app lets one enter.
+fn longest(z: &openrgb_sys::Zone) -> u32 {
+    z.leds_max.min(300).max(z.leds_min)
+}
+
+/// Switch off the LEDs behind the set count of each header.  They get no data any more and
+/// would keep the last colour they had.  A header without LEDs is left alone, unless the
+/// user set it to 0.
+fn blank(d: &mut Dev, sizes: &Value) -> Result<(), Error> {
+    let zones = d.dev.info().zones.clone();
+    let short: Vec<_> = zones
+        .into_iter()
+        .filter(|z| {
+            z.resizable() && (z.leds_count > 0 || sizes[z.index.to_string()].is_u64()) && z.leds_count < longest(z)
+        })
+        .collect();
+    if short.is_empty() {
+        return Ok(());
+    }
+    for z in &short {
+        d.dev.resize_zone(z.index, longest(z))?;
+    }
+    d.dev.wait_for_update()?;
+    let dark = d.dev.set_all_colors(Color::new(0, 0, 0)).and_then(|()| d.dev.update_leds());
+    d.dev.wait_for_update()?;
+    for z in &short {
+        d.dev.resize_zone(z.index, z.leds_count)?; // also when switching off failed
+    }
+    d.dev.wait_for_update()?;
+    d.dev.refresh()?;
+    d.sent.clear();
+    dark
+}
+
 /// Give the zone of a count test its old LED count back.
 fn end_trial(d: &mut Dev) -> Result<(), Error> {
     let Some((zone, count)) = d.trial.take() else { return Ok(()) };
+    // what the test lit behind the old count must not stay on
+    d.dev.set_zone_color(zone, Color::new(0, 0, 0))?;
+    d.dev.update_leds()?;
+    d.dev.wait_for_update()?;
     if d.dev.info().zones.iter().any(|z| z.index == zone && z.leds_count != count) {
         d.dev.resize_zone(zone, count)?;
         d.dev.wait_for_update()?;
