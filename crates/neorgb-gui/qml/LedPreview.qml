@@ -50,11 +50,14 @@ Canvas {
             for (var pi = 0; pi < parts.length; pi++) {
                 var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 * Math.max(f, 0.6) : hh * f
                 var py = (height - ph) / 2
-                if (pt.component === "rest") {
+                if (pt.component === "rest") {      // drawn as a strip without parts
                     var lw = pw / pt.leds
                     for (var li = 0; li < pt.leds; li++) {
                         c.fillStyle = col(first + li)
-                        c.fillRect(x0 + li * lw, py, Math.max(1, lw - (lw > 4 ? 1.5 : 0)), ph)
+                        var rw = Math.max(1, lw - (lw > 4 ? 2 : 0))
+                        c.beginPath()
+                        if (c.roundedRect) c.roundedRect(x0 + li * lw, py, rw, ph, 2, 2); else c.rect(x0 + li * lw, py, rw, ph)
+                        c.fill()
                     }
                 } else {
                     if (pt.kind === "ring") {
