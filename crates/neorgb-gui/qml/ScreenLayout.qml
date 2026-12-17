@@ -33,9 +33,12 @@ Item {
         var x0 = Math.min(it.x0, it.x1) * width, y0 = Math.min(it.y0, it.y1) * height
         return [x0 - 6, y0 - 6, Math.abs(it.x1 - it.x0) * width + 12, Math.abs(it.y1 - it.y0) * height + 12]
     }
+    // the item is changed in place, so bindings on it would not see a new lock: kept here
+    property bool actLocked: false
     function updateTools() {
         var z = act ? zoneOf(act.zone) : null
         actBox = z ? boxOf(z, act.seg, actItem) : null
+        actLocked = !!actItem && locked(actItem)
     }
     // the size "Reset" gives (effects.rs DEFAULT_*); a strip keeps its middle and direction
     function defaultSize() {
@@ -67,7 +70,9 @@ Item {
         }
         fg.requestPaint(); send()
     }
-    function toggleLock() { var it = actItem; if (it.lock) delete it.lock; else it.lock = 1; send(); updateTools() }
+    // proportions are locked unless unlocked by hand ("lock": 0)
+    function locked(it) { return it.lock !== 0 }
+    function toggleLock() { var it = actItem; if (locked(it)) it.lock = 0; else delete it.lock; send(); updateTools() }
 
     readonly property real aspect: 16 / 9
     // keyboards are drawn first (behind) and hit last, so a big keyboard never hides fans and strips
@@ -351,7 +356,7 @@ Item {
                 var l = r0[0] / ed.width, t = r0[1] / ed.height, rr = (r0[0] + r0[2]) / ed.width, b = (r0[1] + r0[3]) / ed.height
                 if (ci % 2) rr = ed.clamp(rr + dx, l + 0.05, 1.2); else l = ed.clamp(l + dx, -0.2, rr - 0.05)
                 if (ci >> 1) b = ed.clamp(b + dy, t + 0.05, 1.2); else t = ed.clamp(t + dy, -0.2, b - 0.05)
-                if (o.lock) {                       // aspect locked: the width leads, the height follows
+                if (ed.locked(o)) {                 // aspect locked: the width leads, the height follows
                     var ph = (rr - l) * ed.width * r0[3] / r0[2] / ed.height
                     if (ci >> 1) b = t + ph; else t = b - ph
                 }
@@ -436,7 +441,7 @@ Item {
         // right of it, or left when there is no room; never off the picture
         x: !ed.actBox ? 0 : (ed.actBox[0] + ed.actBox[2] + 10 + width <= ed.width ? ed.actBox[0] + ed.actBox[2] + 10 : Math.max(0, ed.actBox[0] - 10 - width))
         y: !ed.actBox ? 0 : Math.max(0, Math.min(ed.height - height, ed.actBox[1]))
-        Tool { visible: tools.boxy; icon: ed.actItem && ed.actItem.lock ? "lock" : "unlock"; on: !!ed.actItem && !!ed.actItem.lock
+        Tool { visible: tools.boxy; icon: ed.actLocked ? "lock" : "unlock"; on: ed.actLocked
             tip: on ? qsTr("Proportions locked") : qsTr("Lock proportions"); onClicked: ed.toggleLock() }
         Tool { visible: tools.boxy; icon: tools.ring ? "round" : "ratio"; tip: tools.ring ? qsTr("Round") : qsTr("Real proportions")
             onClicked: ed.realProportions() }
