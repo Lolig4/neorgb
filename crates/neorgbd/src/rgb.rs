@@ -5,7 +5,7 @@ use crate::effects::{Engine, Zone, num, resolve_screen_layout};
 use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
-use crate::{Shared, View, lighting};
+use crate::{CountTest, Shared, View, lighting};
 use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session, ZoneType};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -55,7 +55,11 @@ impl Dev<'_> {
         let zones: Vec<_> = i
             .zones
             .iter()
-            .map(|z| json!({"name": z.name, "count": z.leds_count, "min": z.leds_min, "max": z.leds_max, "index": z.index}))
+            .map(|z| {
+                // during a test the zone is as long as it can be: the count set up is the one before
+                let count = self.trial.filter(|(i, _)| *i == z.index).map_or(z.leds_count, |(_, n)| n);
+                json!({"name": z.name, "count": count, "min": z.leds_min, "max": z.leds_max, "index": z.index})
+            })
             .collect();
         let mut d = json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
                "status": if self.disabled { "disabled" } else { "ok" }, "error": "", "path": i.location,
@@ -353,11 +357,16 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
             (zone.names, zone.grid) = (names, grid);
             keys(&mut zone, light);
         } else if let Some(parts) = components::chain(&cfg["chains"][z.index.to_string()], light) {
-            // what hangs on the header, if it still matches the LED count
-            if parts.iter().map(components::Part::leds).sum::<usize>() == leds {
+            // what hangs on the header, if it fits in the LED count; LEDs left over run as a strip
+            let used = parts.iter().map(components::Part::leds).sum::<usize>();
+            if used <= leds {
+                let mut parts = parts;
+                if used < leds {
+                    parts.extend(components::shape(&json!({"type": "line", "leds": leds - used}), None).ok());
+                }
                 apply_parts(&mut zone, parts);
             } else {
-                eprintln!("WARNING {}: the parts do not add up to {leds} LEDs, left out", zone.name);
+                eprintln!("WARNING {}: the parts need {used} of {leds} LEDs, left out", zone.name);
             }
         }
         d.zones.push((z.index, zone));
@@ -462,16 +471,12 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
 }
 
 /// The running count test as (device key, zone index, LEDs per part), if there is one.
-fn counting(shared: &Shared) -> Option<(String, u32, Vec<u32>)> {
+fn counting(shared: &Shared) -> Option<CountTest> {
     let mut g = shared.count_test.lock().unwrap();
-    match &*g {
-        Some((_, _, _, until)) if *until <= Instant::now() => {
-            *g = None;
-            None
-        }
-        Some((key, zone, parts, _)) => Some((key.clone(), *zone, parts.clone())),
-        None => None,
+    if g.as_ref().is_some_and(|t| t.until <= Instant::now()) {
+        *g = None;
     }
+    g.clone()
 }
 
 /// One colour per part: green first, then as the app lists them.
@@ -487,21 +492,32 @@ pub const PART_COLORS: [[u8; 3]; 8] = [
 ];
 
 /// The colours of a zone during a test: each part in its colour, the LEDs behind them off.
-fn test_colors(leds: u32, parts: &[u32]) -> Vec<u8> {
+/// With `white`, the parts are all green and those LEDs white, to find them one by one.
+/// With `only`, just that part lights.
+fn test_colors(leds: u32, parts: &[u32], white: Option<&[u32]>, only: Option<usize>) -> Vec<u8> {
     let mut out = vec![0; leds as usize * 3];
     let mut at = 0usize;
     for (i, n) in parts.iter().enumerate() {
-        for led in at..(at + *n as usize).min(leds as usize) {
-            out[led * 3..led * 3 + 3].copy_from_slice(&PART_COLORS[i % PART_COLORS.len()]);
-        }
+        let lit = at..(at + *n as usize).min(leds as usize);
         at += *n as usize;
+        if only.is_some_and(|o| o != i) {
+            continue;
+        }
+        let color = if white.is_some() { PART_COLORS[0] } else { PART_COLORS[i % PART_COLORS.len()] };
+        for led in lit.clone() {
+            out[led * 3..led * 3 + 3].copy_from_slice(&color);
+        }
+        for led in white.unwrap_or(&[]).iter().map(|l| *l as usize).filter(|l| lit.contains(l)) {
+            out[led * 3..led * 3 + 3].copy_from_slice(&[255, 255, 255]);
+        }
     }
     out
 }
 
 /// One frame of a count test: the zone under test gets as many LEDs as it can have, of which
 /// the counted ones light up; all other LEDs of all devices stay dark.
-fn test_frame(d: &mut Dev, (key, zone, parts): &(String, u32, Vec<u32>), preview: &mut HashMap<String, Vec<u8>>) {
+fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>) {
+    let (key, zone) = (&t.key, &t.zone);
     if d.key == *key
         && let Some(z) = d.dev.info().zones.iter().find(|z| z.index == *zone).cloned()
     {
@@ -522,8 +538,9 @@ fn test_frame(d: &mut Dev, (key, zone, parts): &(String, u32, Vec<u32>), preview
     }
     let mut changed = false;
     for z in d.dev.info().zones.clone().iter().filter(|z| z.leds_count > 0) {
-        let lit = if d.key == *key && z.index == *zone { parts.as_slice() } else { &[] };
-        let rgb = test_colors(z.leds_count, lit);
+        let ours = d.key == *key && z.index == *zone;
+        let lit = if ours { t.parts.as_slice() } else { &[] };
+        let rgb = test_colors(z.leds_count, lit, t.white.as_deref().filter(|_| ours), t.only);
         if d.sent.get(&z.index) != Some(&rgb) {
             let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
             match d.dev.set_zone_colors(z.index, &colors) {
@@ -655,10 +672,24 @@ mod tests {
 
     #[test]
     fn a_count_test_lights_the_first_leds_green() {
-        assert_eq!(test_colors(3, &[2]), [0, 255, 0, 0, 255, 0, 0, 0, 0]);
-        assert_eq!(test_colors(2, &[]), [0; 6]);
-        assert_eq!(test_colors(2, &[5]), [0, 255, 0, 0, 255, 0]);
-        assert_eq!(test_colors(4, &[1, 2]), [0, 255, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0], "each part its colour");
+        assert_eq!(test_colors(3, &[2], None, None), [0, 255, 0, 0, 255, 0, 0, 0, 0]);
+        assert_eq!(test_colors(2, &[], None, None), [0; 6]);
+        assert_eq!(test_colors(2, &[5], None, None), [0, 255, 0, 0, 255, 0]);
+        assert_eq!(
+            test_colors(4, &[1, 2], None, None),
+            [0, 255, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0],
+            "each part its colour"
+        );
+        assert_eq!(
+            test_colors(5, &[1, 2], Some(&[0, 2, 4]), None),
+            [255, 255, 255, 0, 255, 0, 255, 255, 255, 0, 0, 0, 0, 0, 0],
+            "finding LEDs: green, the picked ones white, nothing behind the parts"
+        );
+        assert_eq!(
+            test_colors(5, &[1, 2], Some(&[0, 2]), Some(1)),
+            [0, 0, 0, 0, 255, 0, 255, 255, 255, 0, 0, 0, 0, 0, 0],
+            "only the picked part"
+        );
     }
 
     #[test]

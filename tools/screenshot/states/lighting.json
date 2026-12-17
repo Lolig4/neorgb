@@ -15,7 +15,7 @@
     {
      "index": 0,
      "name": "Header 1",
-     "count": 36,
+     "count": 60,
      "min": 0,
      "max": 120
     },
@@ -77,7 +77,7 @@
    "device": "orgb:Zalman Z Sync:1",
    "name": "Zalman Z Sync · Header 1",
    "kind": "linear",
-   "leds": 36,
+   "leds": 60,
    "segments": [
     8,
     8,
@@ -90,17 +90,179 @@
     {
      "kind": "ring",
      "leds": 8,
-     "name": "Lüfter 120 mm"
+     "name": "Lüfter 120 mm",
+     "points": [
+      [
+       0.5,
+       0.08
+      ],
+      [
+       0.797,
+       0.203
+      ],
+      [
+       0.92,
+       0.5
+      ],
+      [
+       0.797,
+       0.797
+      ],
+      [
+       0.5,
+       0.92
+      ],
+      [
+       0.203,
+       0.797
+      ],
+      [
+       0.08,
+       0.5
+      ],
+      [
+       0.203,
+       0.203
+      ]
+     ],
+     "size": [
+      1,
+      1
+     ]
     },
     {
      "kind": "ring",
      "leds": 8,
-     "name": "Lüfter 120 mm"
+     "name": "Lüfter 120 mm",
+     "points": [
+      [
+       0.5,
+       0.08
+      ],
+      [
+       0.797,
+       0.203
+      ],
+      [
+       0.92,
+       0.5
+      ],
+      [
+       0.797,
+       0.797
+      ],
+      [
+       0.5,
+       0.92
+      ],
+      [
+       0.203,
+       0.797
+      ],
+      [
+       0.08,
+       0.5
+      ],
+      [
+       0.203,
+       0.203
+      ]
+     ],
+     "size": [
+      1,
+      1
+     ]
     },
     {
      "kind": "linear",
      "leds": 20,
-     "name": "LED-Streifen"
+     "name": "LED-Streifen",
+     "points": [
+      [
+       0.025,
+       0.5
+      ],
+      [
+       0.075,
+       0.5
+      ],
+      [
+       0.125,
+       0.5
+      ],
+      [
+       0.175,
+       0.5
+      ],
+      [
+       0.225,
+       0.5
+      ],
+      [
+       0.275,
+       0.5
+      ],
+      [
+       0.325,
+       0.5
+      ],
+      [
+       0.375,
+       0.5
+      ],
+      [
+       0.425,
+       0.5
+      ],
+      [
+       0.475,
+       0.5
+      ],
+      [
+       0.525,
+       0.5
+      ],
+      [
+       0.575,
+       0.5
+      ],
+      [
+       0.625,
+       0.5
+      ],
+      [
+       0.675,
+       0.5
+      ],
+      [
+       0.725,
+       0.5
+      ],
+      [
+       0.775,
+       0.5
+      ],
+      [
+       0.825,
+       0.5
+      ],
+      [
+       0.875,
+       0.5
+      ],
+      [
+       0.925,
+       0.5
+      ],
+      [
+       0.975,
+       0.5
+      ]
+     ],
+     "size": [
+      20,
+      1
+     ]
     }
    ]
   },
@@ -689,6 +851,27 @@
     "type": "line",
     "leds": 20
    }
+  },
+  {
+   "id": "own:ring2",
+   "name": "Doppelring",
+   "own": true,
+   "shape": {
+    "type": "double",
+    "outer": 12,
+    "inner": 8
+   }
+  },
+  {
+   "id": "own:panel",
+   "name": "Panel",
+   "own": true,
+   "shape": {
+    "type": "grid",
+    "w": 6,
+    "h": 4,
+    "snake": true
+   }
   }
  ],
  "config": {
@@ -700,11 +883,24 @@
        "component": "fan8"
       },
       {
-       "component": "fan8"
+       "component": "fan8",
+       "shape": {
+        "type": "ring",
+        "leds": 8,
+        "turn": 45,
+        "mirror": true
+       }
       },
       {
        "component": "strip",
-       "leds": 20
+       "shape": {
+        "type": "arc",
+        "leds": 20,
+        "span": 180
+       }
+      },
+      {
+       "component": "own:ring2"
       }
      ]
     }
@@ -763,5 +959,9 @@
  "screen": {},
  "fans": [],
  "uptime": 100,
- "ha": {}
+ "ha": {},
+ "frame": {
+  "orgb:Zalman Z Sync:1/z0": "ff0000ff2a00ff5400ff7f00ffaa00ffd400ffff00d4ff00aaff007fff0054ff002aff0000ff0000ff2a00ff5500ff7f00ffa900ffd400ffff00d4ff00a9ff007fff0054ff002aff0000ff2a00ff5400ff7f00ffaa00ffd400ffff00ffff00d4ff00aaff007fff0055ff002a",
+  "orgb:Zalman Z Sync:1/z1": "ff0000ff3200ff6600ff9900ffcc00ffff00cbff0099ff0065ff0033ff0000ff0000ff3200ff6600ff9900ffcb00ffff00cbff0099ff0066ff0033ff0000ff3200ff6500ff9900ffcc00ffff00ffff00cbff0098ff0066ff0033"
+ }
 }

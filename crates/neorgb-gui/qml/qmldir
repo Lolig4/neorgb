@@ -21,7 +21,6 @@ SensorPicker 1.0 SensorPicker.qml
 SensorTag 1.0 SensorTag.qml
 LedPreview 1.0 LedPreview.qml
 ScreenLayout 1.0 ScreenLayout.qml
-ComponentEditor 1.0 ComponentEditor.qml
 EffectTile 1.0 EffectTile.qml
 SectionLabel 1.0 SectionLabel.qml
 OverviewPage 1.0 OverviewPage.qml
@@ -31,5 +30,7 @@ DevicesPage 1.0 DevicesPage.qml
 SettingsPage 1.0 SettingsPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
 WheelScroll 1.0 WheelScroll.qml
-DeviceLayout 1.0 DeviceLayout.qml
+HeaderLayout 1.0 HeaderLayout.qml
+PartShape 1.0 PartShape.qml
 ScreenPlacement 1.0 ScreenPlacement.qml
+ShapeEditor 1.0 ShapeEditor.qml

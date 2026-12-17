@@ -42,7 +42,20 @@ pub type Identify = (Instant, Option<Vec<usize>>);
 
 /// Device key, zone index, LEDs per part, until when.  The parts light up one after the
 /// other in their own colour, the first one green; everything else stays dark.
-pub type CountTest = (String, u32, Vec<u32>, Instant);
+/// A zone lit for counting or for finding its LEDs, everything else dark.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CountTest {
+    pub key: String,
+    pub zone: u32,
+    /// LEDs per part, from the start of the zone.
+    pub parts: Vec<u32>,
+    /// Finding LEDs: all of the parts green, these (by position) white.  None: each part
+    /// in its own colour.
+    pub white: Option<Vec<u32>>,
+    /// Only this part (by position) lights, the others stay dark.
+    pub only: Option<usize>,
+    pub until: Instant,
+}
 
 pub struct Shared {
     pub cfg: Mutex<config::Config>,

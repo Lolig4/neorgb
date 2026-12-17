@@ -14,7 +14,8 @@
 //!
 //! A chain is stored per device and zone (`devices[key].chains["<zone>"]`) as a list of
 //! `{"component": id, "leds"?: n, "name"?: text}`; `leds` sets the length of a part
-//! marked `"variable": true` (a strip, a ring of any size).
+//! marked `"variable": true` (a strip, a ring of any size).  A part changed right there
+//! carries its own `"shape"` instead; `component` then only says where it came from.
 
 use crate::config::BUILTIN;
 use serde_json::{Map, Value, json};
@@ -53,6 +54,21 @@ fn count(v: &Value, key: &str) -> Option<usize> {
     v[key].as_u64().map(|n| n as usize).filter(|n| (1..=MAX_LEDS).contains(n))
 }
 
+/// An arc of `span` degrees, open at the bottom: LED 1 at its left end, then clockwise, each
+/// LED in the middle of its piece.  The box fits the arc.
+fn arc(n: usize, span: f64) -> (Vec<[f64; 2]>, [f64; 2]) {
+    let at = |i: usize| {
+        let a = (-span / 2.0 + span * (i as f64 + 0.5) / n as f64).to_radians();
+        [a.sin(), -a.cos()]
+    };
+    let pts: Vec<[f64; 2]> = (0..n).map(at).collect();
+    let pad = 0.15;
+    let lo = |k: usize| pts.iter().map(|p| p[k]).fold(f64::MAX, f64::min) - pad;
+    let hi = |k: usize| pts.iter().map(|p| p[k]).fold(f64::MIN, f64::max) + pad;
+    let (x0, y0, w, h) = (lo(0), lo(1), hi(0) - lo(0), hi(1) - lo(1));
+    (pts.iter().map(|p| [(p[0] - x0) / w, (p[1] - y0) / h]).collect(), [w, h])
+}
+
 fn ring(n: usize, r: f64) -> impl Iterator<Item = [f64; 2]> {
     (0..n).map(move |i| {
         let a = i as f64 / n as f64 * 2.0 * PI;
@@ -60,14 +76,55 @@ fn ring(n: usize, r: f64) -> impl Iterator<Item = [f64; 2]> {
     })
 }
 
+/// Turn a part clockwise by `turn` degrees about its middle and, before that, mirror it left to
+/// right (a ring then runs the other way round).  Rings turn by any angle, everything else by
+/// quarter turns, so that it stays in its box.
+fn orient(p: &mut Part, s: &Value) {
+    let mirror = s["mirror"] == true;
+    let mut turn = s["turn"].as_f64().unwrap_or(0.0).rem_euclid(360.0);
+    let round = !matches!(s["type"].as_str(), Some("ring" | "double"));
+    if round {
+        turn = ((turn / 90.0).round() * 90.0).rem_euclid(360.0);
+    }
+    if !mirror && turn == 0.0 {
+        return;
+    }
+    let [w, h] = p.size;
+    let quarter = round && (turn / 90.0).round() as i64 % 2 == 1;
+    let (nw, nh) = if quarter { (h, w) } else { (w, h) };
+    let (sin, cos) = turn.to_radians().sin_cos();
+    for pt in &mut p.points {
+        let (mut x, y) = ((pt[0] - 0.5) * w, (pt[1] - 0.5) * h);
+        if mirror {
+            x = -x;
+        }
+        // y points down, so this turns clockwise
+        let (rx, ry) = (x * cos - y * sin, x * sin + y * cos);
+        *pt = [rx / nw + 0.5, ry / nh + 0.5];
+    }
+    p.size = [nw, nh];
+}
+
 /// The part a shape makes, still without a name; `leds` overrides the length of a ring or line.
 pub fn shape(s: &Value, leds: Option<usize>) -> Result<Part, String> {
+    let mut part = unturned(s, leds)?;
+    orient(&mut part, s);
+    Ok(part)
+}
+
+fn unturned(s: &Value, leds: Option<usize>) -> Result<Part, String> {
     let n = |key: &str| count(s, key).ok_or_else(|| format!("{key}: 1 bis {MAX_LEDS} LEDs"));
     let part = |kind, points, size| Ok(Part { kind, points, size, ..Default::default() });
     match s["type"].as_str().unwrap_or("") {
         "ring" => {
             let k = leds.map_or_else(|| n("leds"), Ok)?;
             part("ring", ring(k, 0.42).collect(), [1.0, 1.0])
+        }
+        "arc" => {
+            let k = leds.map_or_else(|| n("leds"), Ok)?;
+            let span = s["span"].as_f64().unwrap_or(180.0).clamp(10.0, 360.0);
+            let (points, size) = arc(k, span);
+            part("linear", points, size)
         }
         "line" => {
             let k = leds.map_or_else(|| n("leds"), Ok)?;
@@ -128,17 +185,36 @@ fn find<'a>(lib: &'a [Value], id: &str) -> Option<&'a Value> {
     lib.iter().find(|c| c["id"] == id)
 }
 
+/// Only the fields a shape has.
+fn clean_shape(s: &Value) -> Value {
+    let mut s: Map<String, Value> = s.as_object().cloned().unwrap_or_default();
+    s.retain(|k, _| {
+        ["type", "leds", "w", "h", "snake", "outer", "inner", "points", "turn", "mirror", "span"].contains(&k.as_str())
+    });
+    Value::Object(s)
+}
+
+/// One item of a chain as a part: its own shape, or that of its component.
+fn item_part(lib: &[Value], item: &Value) -> Result<Part, String> {
+    let id = item["component"].as_str().unwrap_or("");
+    let comp = find(lib, id);
+    let mut part = if item["shape"].is_object() {
+        shape(&item["shape"], None)?
+    } else {
+        let comp = comp
+            .ok_or_else(|| if id.is_empty() { "Bauteil fehlt".into() } else { format!("unbekanntes Bauteil {id}") })?;
+        shape(&comp["shape"], leds(comp, item))?
+    };
+    let own = item["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+    part.name = own.or(comp.and_then(|c| c["name"].as_str())).unwrap_or("").to_string();
+    part.component = id.to_string();
+    Ok(part)
+}
+
 /// The parts of a chain; None if one of them is unknown or broken.
 pub fn chain(items: &Value, lighting: &Value) -> Option<Vec<Part>> {
     let lib = library(lighting);
-    let one = |item: &Value| -> Option<Part> {
-        let comp = find(&lib, item["component"].as_str()?)?;
-        let mut part = shape(&comp["shape"], leds(comp, item)).ok()?;
-        let own = item["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
-        part.name = own.or(comp["name"].as_str()).unwrap_or("").to_string();
-        part.component = comp["id"].as_str()?.to_string();
-        Some(part)
-    };
+    let one = |item: &Value| item_part(&lib, item).ok();
     let parts: Vec<Part> = items.as_array()?.iter().map(one).collect::<Option<_>>()?;
     (!parts.is_empty()).then_some(parts)
 }
@@ -149,12 +225,15 @@ pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize
     let mut out = vec![];
     let mut total = 0;
     for item in items.as_array().ok_or("chain fehlt")? {
-        let id = item["component"].as_str().ok_or("Bauteil fehlt")?;
-        let comp = find(&lib, id).ok_or_else(|| format!("unbekanntes Bauteil {id}"))?;
-        let n = leds(comp, item);
-        total += shape(&comp["shape"], n)?.leds();
-        let mut v = json!({"component": id});
-        if let Some(n) = n {
+        total += item_part(&lib, item)?.leds();
+        let id = item["component"].as_str().filter(|id| find(&lib, id).is_some());
+        let mut v = json!({});
+        if let Some(id) = id {
+            v["component"] = json!(id);
+        }
+        if item["shape"].is_object() {
+            v["shape"] = clean_shape(&item["shape"]);
+        } else if let Some(n) = find(&lib, id.unwrap_or("")).and_then(|c| leds(c, item)) {
             v["leds"] = json!(n);
         }
         if let Some(name) = item["name"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
@@ -169,8 +248,7 @@ pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize
 pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String> {
     let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("Bitte einen Namen eintragen")?;
     shape(&p["shape"], None)?;
-    let mut s: Map<String, Value> = p["shape"].as_object().cloned().unwrap_or_default();
-    s.retain(|k, _| ["type", "leds", "w", "h", "snake", "outer", "inner", "points"].contains(&k.as_str()));
+    let s = clean_shape(&p["shape"]);
     if !lighting["components"].is_array() {
         lighting["components"] = json!([]);
     }
@@ -195,7 +273,10 @@ pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String>
 pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
     let used = cfg["devices"].as_object().into_iter().flatten().any(|(_, d)| {
         let chains = d["chains"].as_object().into_iter().flatten();
-        chains.flat_map(|(_, c)| c.as_array().into_iter().flatten()).any(|i| i["component"] == id)
+        // a part with a shape of its own only came from it
+        chains
+            .flat_map(|(_, c)| c.as_array().into_iter().flatten())
+            .any(|i| i["component"] == id && !i["shape"].is_object())
     });
     if used {
         return Err("Das Bauteil hängt noch an einem Anschluss".into());
@@ -209,6 +290,33 @@ pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arcs() {
+        let p = shape(&json!({"type": "arc", "leds": 3, "span": 180}), None).unwrap();
+        assert_eq!((p.kind, p.leds()), ("linear", 3));
+        assert!(p.points[0][0] < 0.2 && p.points[2][0] > 0.8, "from the left end to the right");
+        assert!((p.points[1][0] - 0.5).abs() < 1e-9 && p.points[1][1] < p.points[0][1], "the middle on top");
+        assert!(p.size[0] > p.size[1], "a half circle is wider than high");
+        let item = json!({"type": "arc", "leds": 3, "span": 90, "x": 1});
+        assert_eq!(clean_shape(&item), json!({"type": "arc", "leds": 3, "span": 90}));
+    }
+
+    #[test]
+    fn turned_and_mirrored() {
+        let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9;
+        let p = shape(&json!({"type": "ring", "leds": 4, "turn": 90}), None).unwrap();
+        assert!(near(p.points[0], [0.92, 0.5]), "LED 1 a quarter round, on the right");
+        let p = shape(&json!({"type": "ring", "leds": 4, "mirror": true}), None).unwrap();
+        assert!(near(p.points[0], [0.5, 0.08]) && p.points[1][0] < 0.1, "LED 1 on top, then to the left");
+        let p = shape(&json!({"type": "line", "leds": 4, "turn": 80}), None).unwrap();
+        assert_eq!(p.size, [1.0, 4.0], "a strip turns by quarters and stands up");
+        assert!(near(p.points[0], [0.5, 0.125]), "its LED 1 on top");
+        let p = shape(&json!({"type": "grid", "w": 2, "h": 1, "mirror": true}), None).unwrap();
+        assert!(near(p.points[0], [0.75, 0.5]));
+        let item = json!({"shape": {"type": "ring", "leds": 8, "turn": 45, "mirror": true, "x": 1}});
+        assert_eq!(clean_shape(&item["shape"]), json!({"type": "ring", "leds": 8, "turn": 45, "mirror": true}));
+    }
 
     #[test]
     fn shapes() {
@@ -269,5 +377,28 @@ mod tests {
         cfg["devices"]["d"]["chains"]["1"] = json!([]);
         delete_component(&mut cfg, "own1").unwrap();
         assert_eq!(cfg["lighting"]["components"], json!([]));
+    }
+
+    #[test]
+    fn a_part_changed_on_the_wire_keeps_its_own_shape() {
+        let light = json!({});
+        let items = json!([{"component": "fan_8", "name": "Hinten", "shape": {"type": "double", "outer": 12, "inner": 8, "x": 1}},
+                           {"shape": {"type": "line", "leds": 5}}]);
+        let (stored, total) = clean_chain(&items, &light).unwrap();
+        assert_eq!(total, 20 + 5);
+        assert_eq!(
+            stored,
+            [
+                json!({"component": "fan_8", "shape": {"type": "double", "outer": 12, "inner": 8}, "name": "Hinten"}),
+                json!({"shape": {"type": "line", "leds": 5}})
+            ]
+        );
+        let parts = chain(&json!(stored), &light).unwrap();
+        assert_eq!(
+            parts.iter().map(|p| (p.name.as_str(), p.component.as_str(), p.leds())).collect::<Vec<_>>(),
+            [("Hinten", "fan_8", 20), ("", "", 5)]
+        );
+        assert!(clean_chain(&json!([{"shape": {"type": "ring"}}]), &light).is_err(), "a shape without LEDs");
+        assert!(clean_chain(&json!([{}]), &light).is_err());
     }
 }

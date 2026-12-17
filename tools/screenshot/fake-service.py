@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """A stand-in for neorgbd that touches no hardware, for screenshots of the app.
 
-Answers `state` with the JSON file it was given and every other call with `true`, so the
-app shows exactly that state and nothing it sends changes anything.  Effects missing from
+Answers `state` with the JSON file it was given, `frame` with its "frame" (live colours,
+hex per zone), and every other call with `true`, so the app shows exactly that state and
+nothing it sends changes anything.  Only `count_test` shows: its zone lights in the frame as
+neorgbd would light it (green, white LEDs, only one part).  Effects missing from
 the file come from crates/neorgbd/src/builtin.json.  Calls that change something are logged
 to stderr; the app's own polling (state, frame, history) is not.
 
@@ -22,6 +24,24 @@ state.setdefault("effects", builtin["effects"])
 state.setdefault("effect_order", list(state["effects"]))
 
 
+test = {}
+
+
+def frame():
+    """The frame, with the zone under test lit as rgb.rs test_colors() does."""
+    out = dict(state.get("frame", {}))
+    if test.get("parts"):
+        zone = f"{test['key']}/z{test['zone']}"
+        hexes, at = [], 0
+        for i, n in enumerate(test["parts"]):
+            for led in range(at, at + n):
+                lit = test.get("only") in (None, i)
+                hexes.append("ffffff" if lit and led in test.get("white", []) else "00ff00" if lit else "000000")
+            at += n
+        out[zone] = "".join(hexes)
+    return out
+
+
 def serve(conn):
     with conn, conn.makefile("rw") as f:
         for line in f:
@@ -29,7 +49,11 @@ def serve(conn):
             method = req.get("method", "")
             if method not in ("state", "frame", "history"):
                 print(f"call {method} {json.dumps(req.get('params'), ensure_ascii=False)}", file=sys.stderr)
-            f.write(json.dumps({"id": req.get("id"), "result": state if method == "state" else True}) + "\n")
+            if method == "count_test":
+                test.clear()
+                test.update(req.get("params") or {})
+            result = state if method == "state" else frame() if method == "frame" else True
+            f.write(json.dumps({"id": req.get("id"), "result": result}) + "\n")
             f.flush()
 
 

@@ -45,17 +45,22 @@ Flickable {
     property string effTab: ""          // "" follows the chosen effect
     readonly property string shownTab: effTab || (layoutEffect(spec.effect) ? "layout" : "normal")
     onTargetChanged: effTab = ""
-    // devices with a layout to set: headers with parts, or a keyboard
-    function hasLayout(key) {
-        var d = (st.devices || []).find(function (x) { return x.key === key })
-        return !!d && d.status === "ok" && (d.orgb_zones || []).some(function (z) { return z.max > z.min })
-            || (st.zones || []).some(function (z) { return z.device === key && z.kind === "matrix" })
+    // what the pencil on a zone sets up: the parts on an ARGB header, or a keyboard's keys
+    function layoutKind(z) {
+        if (z.kind === "matrix") return "keys"
+        var d = (st.devices || []).find(function (x) { return x.key === z.device }), m = z.id.match(/\/z(\d+)$/)
+        var oz = d && m ? (d.orgb_zones || []).find(function (o) { return o.index === parseInt(m[1]) }) : null
+        return oz && oz.max > oz.min ? "header" : ""
     }
-    DeviceLayout { id: devLayout; win: page.win; parent: Overlay.overlay }
+    function editLayout(z) {
+        if (layoutKind(z) === "keys") win.openKeyboard(z.id, 2)
+        else headerLayout.openFor(z.id)
+    }
+    HeaderLayout { id: headerLayout; win: page.win; parent: Overlay.overlay }
     ScreenPlacement { id: placement; win: page.win; parent: Overlay.overlay }
     Connections {
         target: page.win
-        function onDeviceLayoutWanted(key) { devLayout.openFor(key) }
+        function onHeaderLayoutWanted(zone) { headerLayout.openFor(zone) }
         function onScreenPlacementWanted() { placement.open() }
     }
     function colorsWanted() { return has("colors1") ? 1 : (has("colors2") ? 2 : (has("colors") ? 6 : 0)) }
@@ -156,7 +161,7 @@ Flickable {
                                 Row {
                                     id: tileHead
                                     width: parent.width
-                                    readonly property bool editable: page.hasLayout(modelData.device)
+                                    readonly property bool editable: page.layoutKind(modelData) !== ""
                                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50 - (tileHead.editable ? 26 : 0); elide: Text.ElideRight }
                                     Text { text: modelData.cfg.follow === false ? qsTr("eigen") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
                                     Rectangle {
@@ -165,8 +170,9 @@ Flickable {
                                         color: editMa.containsMouse ? Theme.cardHi : "transparent"
                                         Image { anchors.centerIn: parent; source: "../icons/edit.svg"; sourceSize: Qt.size(14, 14); opacity: editMa.containsMouse ? 1 : 0.6 }
                                         MouseArea { id: editMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: devLayout.openFor(modelData.device) }
-                                        ToolTip.visible: editMa.containsMouse; ToolTip.delay: 500; ToolTip.text: qsTr("Layout bearbeiten")
+                                            onClicked: page.editLayout(modelData) }
+                                        ToolTip.visible: editMa.containsMouse; ToolTip.delay: 500
+                                        ToolTip.text: page.layoutKind(modelData) === "keys" ? qsTr("Tastatur einrichten") : qsTr("Layout bearbeiten")
                                     }
                                 }
                                 LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds

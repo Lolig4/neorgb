@@ -16,9 +16,9 @@ ApplicationWindow {
     property int kbBack: 3         // page it goes back to
     function openKeyboard(zone, back) { kbZone = zone || ""; kbBack = back; page = 5 }
     // the lighting page opens these as popups
-    signal deviceLayoutWanted(string key)
+    signal headerLayoutWanted(string zone)
     signal screenPlacementWanted()
-    function openDeviceLayout(key) { page = 2; deviceLayoutWanted(key) }
+    function openHeaderLayout(zone) { page = 2; headerLayoutWanted(zone) }
     function openScreenPlacement() { page = 2; screenPlacementWanted() }
     // per-key store: each part only notifies when it really changed
     readonly property var st: backend.store

@@ -1,0 +1,139 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import "."
+
+// The shape of one part: ring, line, grid, double ring, or LED by LED on a grid in the
+// order the LEDs sit on the wire.  load() fills it, edited() says what it became; the LED
+// positions follow neorgbd/src/components.rs.
+ColumnLayout {
+    id: ed
+    spacing: 12
+    signal edited(var shape)
+    signal ledClicked(int i)            // except while setting LEDs freely
+    property string hex: ""             // live colours of the part, 6 hex digits each
+    property int first: 0               // number of its first LED on the wire, from 0
+    property int limit: 600             // most LEDs it may have: what is left on the header
+    readonly property bool fits: count > 0 && count <= limit
+
+    property string type: "ring"
+    property var points: []         // free: [[x, y], ...] in grid cells, wire order
+    property real turn: 0           // degrees clockwise
+    property bool mirror: false     // left and right swapped: a ring runs the other way round
+    // a ring turns by half an LED (an LED or the gap between two can sit on top), everything
+    // else by a quarter
+    readonly property real step: type === "ring" ? 360 / leds.value / 2 : type === "double" ? 360 / outer.value / 2 : 90
+    function turnBy(n) { turn = ((Math.round((turn + n * step) * 100) / 100) % 360 + 360) % 360 }
+    property bool loading: false
+    function load(s) {
+        loading = true
+        type = s.type
+        leds.value = s.leds || 8; gw.value = s.w || 8; gh.value = s.h || 4; snake.checked = !!s.snake
+        outer.value = s.outer || 12; inner.value = s.inner || 8; span.value = s.span || 180
+        points = s.type === "free" ? s.points.slice() : []
+        turn = s.turn || 0; mirror = !!s.mirror; mirrorSw.checked = mirror
+        loading = false
+    }
+    function shape() {
+        var s = unturned()
+        if (turn) s.turn = turn
+        if (mirror) s.mirror = true
+        return s
+    }
+    function unturned() {
+        if (type === "ring" || type === "line") return { type: type, leds: leds.value }
+        if (type === "arc") return { type: "arc", leds: leds.value, span: span.value }
+        if (type === "grid") return { type: "grid", w: gw.value, h: gh.value, snake: snake.checked }
+        if (type === "double") return { type: "double", outer: outer.value, inner: inner.value }
+        return { type: "free", w: gw.value, h: gh.value, points: points }
+    }
+    // everything the drawing depends on
+    readonly property var look: [type, leds.value, span.value, gw.value, gh.value, snake.checked, outer.value, inner.value, points, turn, mirror]
+    readonly property int count: {
+        var _ = look, s = unturned()
+        return s.type === "grid" ? s.w * s.h : s.type === "double" ? s.outer + s.inner : s.type === "free" ? s.points.length : s.leds
+    }
+    onLookChanged: {
+        if (!loading && fits) settle.restart()     // too many are only shown, not sent
+    }
+    // the service takes the devices over anew with each change: send it once typing stops
+    Timer { id: settle; interval: 450; onTriggered: ed.edited(ed.shape()) }
+
+    component Num: SpinBox {
+        from: 1; to: 600; editable: true; height: 34; width: 120
+        palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Repeater {
+            model: [["ring", qsTr("Ring")], ["line", qsTr("Linie")], ["grid", qsTr("Raster")], ["double", qsTr("Doppelring")], ["arc", qsTr("Bogen")], ["free", qsTr("Frei setzen")]]
+            Chip { text: modelData[1]; selected: ed.type === modelData[0]; onClicked: ed.type = modelData[0] }
+        }
+        Item { Layout.fillWidth: true }
+        Text { text: qsTr("%1 von höchstens %2 LEDs").arg(ed.count).arg(ed.limit); color: ed.fits ? Theme.accent : Theme.bad; font.pixelSize: 14 }
+    }
+    Row {
+        spacing: 12
+        Text { visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; text: qsTr("LEDs"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc" }
+        Text { visible: ed.type === "arc"; text: qsTr("Winkel"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: span; visible: ed.type === "arc"; from: 10; to: 360 }
+        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Breite"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: 60
+            onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[0] < value }) }
+        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Höhe"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: 60
+            onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[1] < value }) }
+        NSwitch { id: snake; visible: ed.type === "grid"; text: qsTr("Jede zweite Reihe zurück") }
+        Text { visible: ed.type === "double"; text: qsTr("Außen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: outer; visible: ed.type === "double" }
+        Text { visible: ed.type === "double"; text: qsTr("Innen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Num { id: inner; visible: ed.type === "double" }
+        NButton { visible: ed.type === "free"; text: qsTr("Letzte entfernen"); enabled: ed.points.length > 0
+            onClicked: ed.points = ed.points.slice(0, ed.points.length - 1) }
+        NButton { visible: ed.type === "free"; text: qsTr("Leeren"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
+        Item { width: 16; height: 1 }
+        NButton { text: "⟲"; onClicked: ed.turnBy(-1) }
+        NButton { text: "⟳"; onClicked: ed.turnBy(1) }
+        Text { text: qsTr("Drehung %1°").arg(Math.round(ed.turn * 10) / 10); color: Theme.muted; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
+        NSwitch { id: mirrorSw; text: qsTr("Spiegeln"); onToggled: ed.mirror = checked }
+    }
+    Text {
+        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+        text: ed.type === "free" ? qsTr("Die LEDs in der Reihenfolge anklicken, in der sie am Kabel hängen. Klick auf eine gesetzte LED nimmt sie wieder weg.")
+            : ed.type === "arc" ? qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. LED 1 sitzt am linken Ende des Bogens, dann geht es im Uhrzeigersinn. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
+            : ed.type === "ring" || ed.type === "double" ? qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. LED 1 eines Rings sitzt oben, dann geht es im Uhrzeigersinn. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
+            : qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
+    }
+
+    // drawn like the tiles; a click on an LED is for finding it, or (set freely) takes it away
+    Item {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 280
+        MouseArea {      // setting freely: a click on an empty cell adds an LED there
+            anchors.fill: parent
+            enabled: ed.type === "free"
+            cursorShape: enabled ? Qt.CrossCursor : Qt.ArrowCursor
+            onClicked: function (m) {
+                var cell = view.cellAt(m.x, m.y)
+                if (cell) ed.points = ed.points.concat([cell])
+            }
+        }
+        PartShape {
+            id: view
+            anchors.fill: parent
+            // set LED by LED on the grid as it is, unturned; elsewhere the way it hangs
+            shape: { var _ = ed.look; return ed.type === "free" ? ed.unturned() : ed.shape() }
+            hex: ed.hex
+            first: ed.first
+            maxDot: 12
+            cells: true
+            onLedClicked: function (i) {
+                if (ed.type !== "free") { ed.ledClicked(i); return }
+                var p = ed.points.slice(); p.splice(i, 1); ed.points = p
+            }
+        }
+    }
+}
