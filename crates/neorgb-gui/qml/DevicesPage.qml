@@ -356,7 +356,7 @@ Flickable {
             Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
                 text: qsTr("%1 fans · set them up under “Cooling”.").arg((dev.fans || []).length) + " " + (dev.kind === "hwmon_fans"
                       ? qsTr("Headers show up once a fan has spun on them. When NeoRGB stops, the BIOS takes over again.")
-                      : dev.kind === "amdgpu_fan" ? qsTr("The curve runs in the graphics card itself, against the hotspot temperature.") : "") }
+                      : dev.kind === "amdgpu_fan" ? qsTr("Newer cards (RDNA 3 and 4) can run a curve in the card itself: switch it on at the fan under “Cooling”.") : "") }
             Text { visible: !!dev.error; width: parent.width; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 13; text: qsTr(dev.error || "") }
             Row {
                 visible: !!dev.fix_cmd

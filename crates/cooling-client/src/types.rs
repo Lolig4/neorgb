@@ -59,6 +59,9 @@ pub struct SpeedOptions {
     pub max_duty: u8,
     /// Manual duty is accepted. False means the channel is monitoring only.
     pub fixed_enabled: bool,
+    /// "AutoHWCurve": the device can run a curve on its own temperature in its firmware.
+    #[serde(default)]
+    pub extension: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]

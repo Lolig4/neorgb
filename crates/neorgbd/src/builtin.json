@@ -22,7 +22,7 @@
     "ramp_up": 8.0,
     "ramp_down": 3.0,
     "failsafe_duty": 100.0,
-    "sensor_timeout": 6.0
+    "sensor_timeout": 10.0
    },
    "curves": {
     "quiet": {
@@ -192,8 +192,7 @@
      ]
     }
    },
-   "channels": {},
-   "hw_fallback": true
+   "channels": {}
   },
   "devices": {},
   "openrgb": {

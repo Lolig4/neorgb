@@ -20,6 +20,8 @@ struct Sensor {
 
 #[derive(Default)]
 struct Inner {
+    /// After how long without a reading a sensor counts as lost; None: the default.
+    max_age: Option<Duration>,
     sensors: Vec<Sensor>,
     history: HashMap<String, VecDeque<(f64, f64)>>,
 }
@@ -27,7 +29,14 @@ struct Inner {
 #[derive(Clone, Default)]
 pub struct Sensors(Arc<Mutex<Inner>>);
 
+/// "Sensor counts as failed after", unless set otherwise (cooling.settings.sensor_timeout).
 const MAX_AGE: Duration = Duration::from_secs(10);
+
+impl Inner {
+    fn max_age(&self) -> Duration {
+        self.max_age.unwrap_or(MAX_AGE)
+    }
+}
 
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default()
@@ -132,6 +141,11 @@ impl Inner {
 }
 
 impl Sensors {
+    /// After how many seconds without a reading a sensor counts as lost.
+    pub fn set_max_age(&self, seconds: f64) {
+        self.0.lock().unwrap().max_age = Some(Duration::from_secs_f64(seconds.clamp(2.0, 120.0)));
+    }
+
     /// Find the sensors and read them once a second from here on.
     pub fn start() -> Self {
         let me = Sensors::default();
@@ -181,13 +195,15 @@ impl Sensors {
 
     pub fn get(&self, id: &str) -> Option<f64> {
         let g = self.0.lock().unwrap();
-        g.sensors.iter().find(|s| s.id == id)?.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v)
+        let age = g.max_age();
+        g.sensors.iter().find(|s| s.id == id)?.value.filter(|(_, at)| at.elapsed() < age).map(|(v, _)| v)
     }
 
     /// It had a reading and has none any more.
     pub fn lost(&self, id: &str) -> bool {
         let g = self.0.lock().unwrap();
-        g.sensors.iter().any(|s| s.id == id && s.value.is_some_and(|(_, at)| at.elapsed() >= MAX_AGE))
+        let age = g.max_age();
+        g.sensors.iter().any(|s| s.id == id && s.value.is_some_and(|(_, at)| at.elapsed() >= age))
     }
 
     /// `[[unix time, °C], ...]` of the last `seconds`.
@@ -201,7 +217,8 @@ impl Sensors {
     /// Stale sensors have no value, so a hung chip reads "–" in the app.
     pub fn listing(&self) -> Value {
         let g = self.0.lock().unwrap();
-        let fresh = |s: &Sensor| s.value.filter(|(_, at)| at.elapsed() < MAX_AGE).map(|(v, _)| v);
+        let age = g.max_age();
+        let fresh = |s: &Sensor| s.value.filter(|(_, at)| at.elapsed() < age).map(|(v, _)| v);
         let has = |id: &str| g.sensors.iter().any(|x| x.id == id);
         // "cpu" and "gpu" are one of the single sensors under a short name; the app offers only one of the two
         let alias = |s: &Sensor| match s.id.as_str() {
@@ -279,7 +296,7 @@ mod tests {
                 ("CPU Core 24", "E")
             ]
         );
-        let s = Sensors(Arc::new(Mutex::new(Inner { sensors: found, history: HashMap::new() })));
+        let s = Sensors(Arc::new(Mutex::new(Inner { sensors: found, history: HashMap::new(), max_age: None })));
         let aliases = |s: &Sensors| -> Vec<(String, String)> {
             let l = s.listing();
             let text = |v: &Value| v.as_str().unwrap().to_string();

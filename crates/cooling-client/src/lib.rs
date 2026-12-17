@@ -229,6 +229,18 @@ impl Client {
         Ok(r.settings)
     }
 
+    /// `GET /settings/devices/{uid}`: the daemon's own settings of a device (disabled
+    /// channels, channel extensions such as the curve in the device's firmware).
+    pub fn cc_device(&self, device_uid: &str) -> Result<serde_json::Value> {
+        Ok(serde_json::from_str(&self.get_text(&format!("/settings/devices/{}", enc(device_uid)))?)?)
+    }
+
+    /// `PUT /settings/devices/{uid}`: replaces those settings, so send back what `cc_device` gave.
+    pub fn update_cc_device(&self, device_uid: &str, settings: &serde_json::Value) -> Result<()> {
+        let path = format!("/settings/devices/{}", enc(device_uid));
+        self.send("PUT", &path, Some(settings.to_string())).map(|_| ())
+    }
+
     // ---- per-channel control ------------------------------------------------------
 
     /// `PUT .../settings/{channel}/manual`: fixed duty in percent (0-100, within the

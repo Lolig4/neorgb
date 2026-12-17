@@ -43,6 +43,10 @@ struct Fan {
     source: &'static str,
     writable: bool,
     range: (f64, f64),
+    /// The device can keep a curve in its firmware and run it on its own temperature:
+    /// coolercontrold's channel extension that switches it, "auto_hw_curve_enabled" for AIOs
+    /// (AutoHWCurve), "hw_fan_curve_enabled" for AMD RDNA 3/4 cards; None: it cannot.
+    in_device: Option<&'static str>,
 }
 
 /// What a channel is told to do.
@@ -50,7 +54,8 @@ struct Fan {
 enum Order {
     Hardware,
     Fixed(u8),
-    Curve(String),
+    /// The profile, and whether the device runs it in its firmware.
+    Curve(String, bool),
 }
 
 struct Link {
@@ -125,7 +130,7 @@ fn connect() -> Result<Link, Error> {
         // a channel we drove last time has to be told again, also to let go of it
         let set = client.device_settings(&f.uid)?;
         if set.iter().any(|s| s.channel_name == f.channel && s.reset_to_default != Some(true)) {
-            applied.insert(f.id.clone(), Order::Curve(String::new()));
+            applied.insert(f.id.clone(), Order::Curve(String::new(), false));
         }
     }
     let functions = client.functions()?.into_iter().map(|f| (f.uid.clone(), f)).collect();
@@ -196,6 +201,11 @@ fn fans(devices: &[Device], vendor: &str) -> Vec<Fan> {
                 source,
                 writable: speed.fixed_enabled,
                 range: (f64::from(speed.min_duty), f64::from(speed.max_duty)),
+                in_device: match speed.extension.as_deref() {
+                    Some("AutoHWCurve") => Some("auto_hw_curve_enabled"),
+                    Some("AmdRdnaGpu") => Some("hw_fan_curve_enabled"),
+                    _ => None,
+                },
             });
         }
     }
@@ -263,6 +273,7 @@ fn tick(shared: &Shared, l: &mut Link) -> Result<(), Error> {
     }
     let lost = {
         let cfg = shared.cfg.lock().unwrap();
+        shared.sensors.set_max_age(num(&cfg.data["cooling"]["settings"], "sensor_timeout", 10.0));
         let curves = cfg.data["cooling"]["curves"].as_object().into_iter().flatten();
         let lost = curves.filter(|(_, c)| curve_sensors(c).into_iter().any(|s| shared.sensors.lost(s)));
         lost.map(|(id, _)| id.clone()).collect::<Vec<_>>()
@@ -404,12 +415,38 @@ fn order(sensors: &sensors::Sensors, l: &Link, cfg: &Value, f: &Fan) -> Order {
             }
             // the daemon alone would count a lost sensor as 100 °C, or keep the last value of a CPU
             match curve_source(sensors, l, id, curve).filter(|_| !l.lost.iter().any(|x| x == id)) {
-                Some(_) => Order::Curve(if f.pump { format!("{id}-pump") } else { id.into() }),
+                Some((src, _)) => {
+                    let firmware = in_device(f, &c, &src);
+                    Order::Curve(if f.pump { format!("{id}-pump") } else { id.into() }, firmware)
+                }
                 None => fixed(num(&cfg["cooling"]["settings"], "failsafe_duty", 100.0)),
             }
         }
         _ => Order::Hardware,
     }
+}
+
+/// Whether the curve goes into the device's firmware: the user switched it on, the device
+/// can, and the curve follows the device's own temperature alone (the firmware knows no
+/// other).  Ramps and hysteresis are then the firmware's.
+fn in_device(f: &Fan, c: &Value, src: &TempSource) -> bool {
+    f.in_device.is_some() && c["in_device"] == json!(true) && src.device_uid == f.uid
+}
+
+/// Switch the device's firmware curve for a channel on or off in coolercontrold's settings
+/// of the device; the channel's profile has to be sent again afterwards.
+fn firmware_curve(l: &Link, f: &Fan, on: bool) -> Result<(), Error> {
+    let Some(key) = f.in_device else { return Ok(()) };
+    let mut s = l.client.cc_device(&f.uid)?;
+    let ch = &mut s["channel_settings"][&f.channel];
+    if ch["extension"][key] == json!(on) {
+        return Ok(());
+    }
+    if !ch.is_object() {
+        *ch = json!({"label": null, "disabled": false});
+    }
+    ch["extension"] = json!({ key: on });
+    l.client.update_cc_device(&f.uid, &s)
 }
 
 /// Curve `id` as a function and a profile.
@@ -450,7 +487,7 @@ fn apply(shared: &Shared, l: &mut Link) -> Result<(), Error> {
     let mut refused = None;
     for f in l.fans.clone().iter().filter(|f| f.writable) {
         let want = order(&shared.sensors, l, &cfg, f);
-        if let Order::Curve(name) = &want {
+        if let Order::Curve(name, _) = &want {
             let id = name.strip_suffix("-pump").filter(|_| f.pump).unwrap_or(name);
             let curve = &cfg["cooling"]["curves"][id];
             let Some((src, mixed)) = curve_source(&shared.sensors, l, id, curve) else { continue };
@@ -463,11 +500,13 @@ fn apply(shared: &Shared, l: &mut Link) -> Result<(), Error> {
         if l.applied.get(&f.id).unwrap_or(&Order::Hardware) == &want {
             continue;
         }
-        let sent = match &want {
+        let firmware = matches!(want, Order::Curve(_, true));
+        let switched = firmware_curve(l, f, firmware);
+        let sent = switched.and_then(|()| match &want {
             Order::Hardware => l.client.reset_channel(&f.uid, &f.channel),
             Order::Fixed(d) => l.client.set_manual_duty(&f.uid, &f.channel, *d),
-            Order::Curve(id) => l.client.set_channel_profile(&f.uid, &f.channel, &format!("neorgb-{id}")),
-        };
+            Order::Curve(id, _) => l.client.set_channel_profile(&f.uid, &f.channel, &format!("neorgb-{id}")),
+        });
         match sent {
             Ok(()) => drop(l.applied.insert(f.id.clone(), want)),
             Err(e) => refused = Some(refuse(e, f)?),
@@ -538,6 +577,9 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
             "writable": f.writable, "target": null, "temp": temp, "failsafe": failsafe, "why": why.unwrap_or_default(),
             "cfg": if stored.is_object() { stored.clone() } else { default_cfg(f.source, f.pump) },
             "managed": cfg.data["devices"][&f.key]["fan_control"] != json!(false),
+            // the device can keep the curve; "in_device_now": it runs it there right now
+            "in_device": f.in_device.is_some(),
+            "in_device_now": matches!(l.applied.get(&f.id), Some(Order::Curve(_, true))),
         }));
         by_key[&f.key].as_array_mut().unwrap().push(json!(f.id));
     }
@@ -652,6 +694,28 @@ mod tests {
             "info": {"channels": {}, "temps": {"liquid": {"label": "Liquid", "number": 1}}, "model": null, "temp_min": 0, "temp_max": 60,
                      "driver_info": {"drv_type": "Liquidctl", "name": null, "version": null, "locations": []}}}));
         assert_eq!(extra_sources(&[d])["liquid"].temp_name, "liquid");
+    }
+
+    #[test]
+    fn a_curve_goes_into_the_aio_only_on_its_own_liquid() {
+        let speed = |ext: Value| {
+            json!({"label": null, "speed_options":
+            {"min_duty": 20, "max_duty": 100, "fixed_enabled": true, "extension": ext}})
+        };
+        let d = device(json!({"uid": "A", "name": "Kraken", "system_name": "", "type": "Liquidctl", "type_index": 1,
+            "info": {"channels": {"pump": speed(json!("AutoHWCurve")), "fan": speed(Value::Null)},
+                     "temps": {"liquid": {"label": "Liquid", "number": 1}}, "model": null, "temp_min": 0, "temp_max": 60,
+                     "driver_info": {"drv_type": "Liquidctl", "name": null, "version": null, "locations": []}}}));
+        let all = fans(std::slice::from_ref(&d), "");
+        let (pump, fan) = (all.iter().find(|f| f.pump).unwrap(), all.iter().find(|f| !f.pump).unwrap());
+        assert!(pump.in_device.is_some() && fan.in_device.is_none(), "only the channel the firmware offers it for");
+        let liquid = extra_sources(std::slice::from_ref(&d))["liquid"].clone();
+        let cpu = TempSource { device_uid: "hwmon-k10temp".into(), temp_name: "temp1".into() };
+        let on = json!({"in_device": true});
+        assert!(in_device(pump, &on, &liquid));
+        assert!(!in_device(pump, &json!({}), &liquid), "off unless switched on");
+        assert!(!in_device(pump, &on, &cpu), "the firmware only knows its own liquid");
+        assert!(!in_device(fan, &on, &liquid));
     }
 
     #[test]

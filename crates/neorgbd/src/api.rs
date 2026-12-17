@@ -340,7 +340,7 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
             let fan = text(p, "fan")?;
             let source = if fan.starts_with("gpu:") { "gpu" } else { "" };
             let ch = entry(&mut c["channels"], fan, default_cfg(source, pump));
-            for k in ["mode", "curve", "fixed", "label"] {
+            for k in ["mode", "curve", "fixed", "label", "in_device"] {
                 if !p[k].is_null() {
                     ch[k] = p[k].clone();
                 }
@@ -391,9 +391,6 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
                 if let Some(v) = p[k].as_f64() {
                     c["settings"][k] = json!(v.clamp(lo, hi));
                 }
-            }
-            if let Some(v) = p["hw_fallback"].as_bool() {
-                c["hw_fallback"] = json!(v);
             }
         }
     }

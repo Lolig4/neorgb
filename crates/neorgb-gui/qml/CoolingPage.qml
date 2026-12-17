@@ -274,12 +274,33 @@ Flickable {
             }
             Component {
                 id: curveC
-                NCombo {
-                    property var ids: page.fanCurveIds(fan)
-                    model: ids.map(function (k) { return { id: k, name: page.curveName(k) } })
-                    textRole: "name"
-                    currentIndex: ids.indexOf(fan.cfg.curve)
-                    onActivated: function (i) { var id = ids[i]; backend.call("set_fan", { fan: fan.id, mode: "curve", curve: id }); page.selCurve = id; page.selFan = fan.id }
+                Column {
+                    spacing: 6
+                    NCombo {
+                        width: parent.width
+                        property var ids: page.fanCurveIds(fan)
+                        model: ids.map(function (k) { return { id: k, name: page.curveName(k) } })
+                        textRole: "name"
+                        currentIndex: ids.indexOf(fan.cfg.curve)
+                        onActivated: function (i) { var id = ids[i]; backend.call("set_fan", { fan: fan.id, mode: "curve", curve: id }); page.selCurve = id; page.selFan = fan.id }
+                    }
+                    // only where the AIO can keep a curve in its firmware (CoolerControl tells)
+                    NSwitch {
+                        visible: !!fan.in_device
+                        text: fan.hw_name === "GPU" ? qsTr("Run the curve in the graphics card") : qsTr("Run the curve in the AIO")
+                        checked: fan.cfg.in_device === true
+                        onToggled: backend.call("set_fan", { fan: fan.id, in_device: checked })
+                    }
+                    Text {
+                        visible: !!fan.in_device && fan.cfg.in_device === true
+                        width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 11
+                        color: fan.in_device_now ? Theme.faint : Theme.warn
+                        text: fan.hw_name === "GPU"
+                              ? (fan.in_device_now ? qsTr("The graphics card runs it by its own temperature, also while NeoRGB is not running.")
+                                                   : qsTr("Only with a temperature of this graphics card as the only sensor; runs on the computer until then."))
+                              : (fan.in_device_now ? qsTr("The AIO runs it by its liquid temperature, also while NeoRGB is not running.")
+                                                   : qsTr("Only with the AIO's liquid temperature as the only sensor; runs on the computer until then."))
+                    }
                 }
             }
         }
@@ -434,7 +455,7 @@ Flickable {
                 Column {
                     Layout.fillWidth: true; spacing: 2
                     Text { text: qsTr("Power when a curve's sensor fails"); color: Theme.muted; font.pixelSize: 13 }
-                    Text { text: qsTr("Only for channels whose own sensor is missing. The pump never runs below 50 %. From 50 °C liquid, everything always goes to 100 %.")
+                    Text { text: qsTr("Only for channels whose own sensor is missing. The pump never runs below 50 %.")
                         color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
                 }
                 NSlider { Layout.preferredWidth: 300; from: 30; to: 100; stepSize: 5; suffix: " %"
@@ -442,15 +463,8 @@ Flickable {
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { failsafe_duty: value }) }
                 Text { text: qsTr("Sensor counts as failed after"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.preferredWidth: 300; from: 3; to: 60; stepSize: 1; suffix: " s"
-                    set: (page.cooling.settings || {}).sensor_timeout || 6
+                    set: (page.cooling.settings || {}).sensor_timeout || 10
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { sensor_timeout: value }) }
-                Column {
-                    Layout.fillWidth: true; spacing: 2
-                    Text { text: qsTr("Store curves in the AIO"); color: Theme.text; font.pixelSize: 13 }
-                    Text { text: qsTr("When NeoRGB is not running (boot, crash), the AIO controls itself by liquid temperature. Curves with another sensor are replaced there by “Balanced”.")
-                        color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
-                }
-                NSwitch { checked: page.cooling.hw_fallback !== false; onToggled: backend.call("set_cooling", { hw_fallback: checked }) }
             }
         }
     }
