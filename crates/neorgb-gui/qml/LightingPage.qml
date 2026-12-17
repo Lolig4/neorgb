@@ -45,6 +45,15 @@ Flickable {
     property string effTab: ""          // "" follows the chosen effect
     readonly property string shownTab: effTab || (layoutEffect(spec.effect) ? "layout" : "normal")
     onTargetChanged: effTab = ""
+    function tabEffects(tab) {
+        return (st.effect_order || Object.keys(effects)).filter(function (id) { return layoutEffect(id) === (tab === "layout") })
+    }
+    // another tab runs its first effect at once: no settings of the other tab left showing
+    function showTab(tab) {
+        effTab = tab
+        var ids = tabEffects(tab)
+        if (ids.length && layoutEffect(spec.effect) !== (tab === "layout")) apply({ effect: ids[0] })
+    }
     // what the pencil on a zone sets up: the parts on an ARGB header, or a keyboard's keys
     function layoutKind(z) {
         if (z.kind === "matrix") return "keys"
@@ -251,7 +260,7 @@ Flickable {
                             spacing: 6
                             property string text: modelData[1]
                             signal clicked()
-                            onClicked: page.effTab = modelData[0]
+                            onClicked: page.showTab(modelData[0])
                             readonly property bool on: page.shownTab === modelData[0]
                             Text { text: tab.text; color: tab.on ? Theme.text : Theme.muted; font.pixelSize: 14; font.weight: tab.on ? Font.DemiBold : Font.Normal
                                 MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() } }
@@ -270,7 +279,7 @@ Flickable {
                 Flow {
                     width: parent.width; spacing: 10
                     Repeater {
-                        model: (st.effect_order || Object.keys(page.effects)).filter(function (id) { return page.layoutEffect(id) === (page.shownTab === "layout") })
+                        model: page.tabEffects(page.shownTab)
                         EffectTile { effectId: modelData; label: qsTr(page.effects[modelData].name); selected: page.spec.effect === modelData
                             onClicked: page.apply({ effect: modelData }) }
                     }
