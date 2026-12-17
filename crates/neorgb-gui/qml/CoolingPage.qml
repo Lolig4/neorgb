@@ -228,18 +228,24 @@ Flickable {
                                 visible: !!modelData.in_device && modelData.cfg.mode === "curve" && modelData.writable !== false && modelData.managed !== false
                                 width: chipSw.width; height: chipSw.height; anchors.verticalCenter: parent.verticalCenter
                                 readonly property bool on: modelData.cfg.in_device === true
+                                // greyed out while the curve follows another device's sensor or several
+                                readonly property bool fits: modelData.in_device_fits === true
                                 readonly property string where: modelData.source === "aio" ? qsTr("In AIO") : modelData.hw_name === "GPU" ? qsTr("In card") : qsTr("In chip")
-                                NSwitch { id: chipSw; checked: onChip.on; padding: 0; implicitHeight: 22; implicitWidth: 40   // no room for a text
-                                    onColor: fc.mark
+                                NSwitch { id: chipSw; checked: onChip.on && onChip.fits; padding: 0; implicitHeight: 22; implicitWidth: 40   // no room for a text
+                                    onColor: fc.mark; enabled: onChip.fits; opacity: enabled ? 1 : 0.4
+                                    hoverEnabled: true
                                     onToggled: backend.call("set_fan", { fan: modelData.id, in_device: checked })
-                                    ToolTip.visible: hovered; ToolTip.delay: 400
-                                    ToolTip.text: onChip.where + ": " + (!onChip.on ? qsTr("Let the device run this curve itself, by its own temperature, also while NeoRGB is not running. Only works with one of its own temperatures as the only sensor.")
+                                    ToolTip.visible: chipHover.hovered; ToolTip.delay: 400
+                                    ToolTip.text: onChip.where + ": " + (!onChip.fits ? qsTr("Only with one of this device's own temperatures as the curve's only sensor.")
+                                        : !onChip.on ? qsTr("Let the device run this curve itself, also while NeoRGB is not running.")
                                         : modelData.in_device_now ? qsTr("The device runs this curve itself, also while NeoRGB is not running.")
                                         : qsTr("Only with one of the device's own temperatures as the only sensor; until then the computer runs the curve.")) }
                                 // purple while switched on
                                 Text { anchors.right: parent.right; anchors.top: chipSw.bottom; anchors.topMargin: 3
-                                    text: onChip.where; font.pixelSize: 11
-                                    color: onChip.on ? Theme.accent2 : Theme.muted }
+                                    text: onChip.where; font.pixelSize: 11; opacity: onChip.fits ? 1 : 0.4
+                                    color: onChip.on && onChip.fits ? Theme.accent2 : Theme.muted }
+                                // a disabled switch shows no tooltip of its own
+                                HoverHandler { id: chipHover }
                             }
                             Text { id: fsb; text: fc.lv.failsafe ? "FAILSAFE" + (fc.lv.why ? ": " + qsTr(fc.lv.why) : "") : ""
                                 color: Theme.bad; font.pixelSize: 11; font.weight: Font.Bold; width: Math.min(implicitWidth, parent.width * 0.7)

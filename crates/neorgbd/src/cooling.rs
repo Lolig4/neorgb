@@ -580,6 +580,10 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
             // the device can keep the curve; "in_device_now": it runs it there right now
             "in_device": f.in_device.is_some(),
             "in_device_now": matches!(l.applied.get(&f.id), Some(Order::Curve(_, true))),
+            // the curve follows one of the device's own temperatures alone: only then can it go in
+            "in_device_fits": f.in_device.is_some() && follows
+                && curve_source(&shared.sensors, l, c["curve"].as_str().unwrap_or(""), curve)
+                    .is_some_and(|(src, _)| src.device_uid == f.uid),
         }));
         by_key[&f.key].as_array_mut().unwrap().push(json!(f.id));
     }
