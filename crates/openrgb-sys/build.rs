@@ -497,7 +497,9 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     // Whole-archive: the detectors are registered by static initialisers in objects nothing
     // else references.
-    println!("cargo:rustc-link-lib=static:+whole-archive=openrgb_all");
+    // -bundle: linked from OUT_DIR at the final link, not packed into the rlib. sccache caches
+    // the rlib without looking at this archive, and handed out one with stale drivers.
+    println!("cargo:rustc-link-lib=static:+whole-archive,-bundle=openrgb_all");
     for tok in pkg_libs.split_whitespace() {
         if let Some(p) = tok.strip_prefix("-L") {
             println!("cargo:rustc-link-search=native={p}");
