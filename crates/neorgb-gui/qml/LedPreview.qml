@@ -44,6 +44,9 @@ Canvas {
                 return flat(p) ? Math.max(40, p.leds * 6) : hh * p.size[0] / p.size[1] })
             var total = widths.reduce(function (a, b) { return a + b }, 0) + gap * (parts.length - 1)
             var f = Math.min(1, width / total), x0 = 0, first = 0
+            // the LEDs not set up yet reach to the right edge, as on a header without parts
+            var last = parts.length - 1
+            if (parts[last].component === "rest" && f === 1) widths[last] += width - total
             for (var pi = 0; pi < parts.length; pi++) {
                 var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 * Math.max(f, 0.6) : hh * f
                 var py = (height - ph) / 2
