@@ -17,9 +17,7 @@ ApplicationWindow {
     function openKeyboard(zone, back) { kbZone = zone || ""; kbBack = back; page = 5 }
     // the lighting page opens these as popups
     signal headerLayoutWanted(string zone)
-    signal screenPlacementWanted()
     function openHeaderLayout(zone) { page = 2; headerLayoutWanted(zone) }
-    function openScreenPlacement() { page = 2; screenPlacementWanted() }
     // per-key store: each part only notifies when it really changed
     readonly property var st: backend.store
     readonly property var frame: backend.frame || ({})

@@ -70,7 +70,6 @@ Flickable {
     Connections {
         target: page.win
         function onHeaderLayoutWanted(zone) { headerLayout.openFor(zone) }
-        function onScreenPlacementWanted() { placement.open() }
     }
     function colorsWanted() { return has("colors1") ? 1 : (has("colors2") ? 2 : (has("colors") ? 6 : 0)) }
 
