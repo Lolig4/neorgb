@@ -1,7 +1,7 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
 use crate::components;
-use crate::effects::{Engine, Zone, num, resolve_screen_layout};
+use crate::effects::{Engine, Zone, num, resolve_screen_layout, screen_zones};
 use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
@@ -418,13 +418,8 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let view = shared.view.lock().unwrap();
     if on_screen(&light, &view.zones) {
         // only what the user put on the screen; the rest stays dark there (effects.rs)
-        let mut layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
-        let placed: Vec<String> = light["screen_zones"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(String::from))
-            .collect();
+        let placed = screen_zones(&light);
+        let mut layout = resolve_screen_layout(&view.zones, &light["screen_layout"], &placed);
         layout.retain(|id, _| placed.iter().any(|p| p == id || p.starts_with(&format!("{id}#"))));
         engine.layout = layout;
         engine.placed = placed;

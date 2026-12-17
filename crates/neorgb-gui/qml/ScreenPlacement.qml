@@ -79,8 +79,6 @@ Popup {
                 Text { text: qsTr("Screen layout"); color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
                 Text { text: qsTr("Where on the screen each fan and strip takes its colour from"); color: Theme.muted; font.pixelSize: 13 }
             }
-            NButton { visible: (pop.st.zones || []).some(function (z) { return z.kind === "matrix" }); text: qsTr("Set up keyboard …")
-                onClicked: { pop.close(); pop.win.openKeyboard("", 2) } }
             NButton { text: qsTr("Reset"); enabled: pop.zones.length > 0
                 onClicked: backend.call("set_screen_layout", { reset: pop.zones.map(function (z) { return z.id }) }) }
             NButton { text: qsTr("Done"); primary: true; onClicked: pop.close() }

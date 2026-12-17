@@ -37,15 +37,14 @@ Item {
         var z = act ? zoneOf(act.zone) : null
         actBox = z ? boxOf(z, act.seg, actItem) : null
     }
-    // the size a new one gets: what the service uses without a place (effects.rs layout_points);
-    // a strip keeps its middle and direction and gets the default length
+    // the size "Reset" gives (effects.rs DEFAULT_*); a strip keeps its middle and direction
     function defaultSize() {
         var it = actItem, z = zoneOf(act.zone)
         if ("r" in it) { it.r = 0.15; delete it.ry }
         else if ("x0" in it) {
             var mx = (it.x0 + it.x1) / 2, my = (it.y0 + it.y1) / 2
             var dx = (it.x1 - it.x0) * width, dy = (it.y1 - it.y0) * height, l = Math.hypot(dx, dy) || 1
-            var half = 0.4 * width / l           // default: 0.8 of the width long
+            var half = 0.15 * width / l          // default: 0.3 of the width long
             it.x0 = clamp(mx - dx * half / width, 0, 1); it.x1 = clamp(mx + dx * half / width, 0, 1)
             it.y0 = clamp(my - dy * half / height, 0, 1); it.y1 = clamp(my + dy * half / height, 0, 1)
         }

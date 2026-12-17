@@ -3,7 +3,7 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::effects::resolve_screen_layout;
+use crate::effects::{self, resolve_screen_layout};
 use crate::homeassistant::{Client, parse_entities, test_connection};
 use crate::{CountTest, Shared, components, keyboard, lighting, mouse, screen, sensors, wled};
 use serde_json::{Map, Value, json};
@@ -583,7 +583,8 @@ fn state(s: &Shared) -> Value {
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error,
                    "thumb": thumb, "w": screen::W, "h": screen::H},
-        "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"]),
+        "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"],
+                                               &effects::screen_zones(&config["lighting"])),
         "kb_layouts": BUILTIN["kb_layouts"], "components": components::library(&config["lighting"]),
         "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],

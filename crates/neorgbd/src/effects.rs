@@ -155,6 +155,17 @@ fn period(spec: &Value, slow: f64, fast: f64) -> f64 {
 
 /// The screen's width over its height.
 pub const ASPECT: f64 = 16.0 / 9.0;
+/// Default sizes on the screen: a fan's radius (of the height), a keyboard's and an own
+/// part's width and a strip's length (of the width).
+const DEFAULT_RING: f64 = 0.15;
+const DEFAULT_KEYBOARD: f64 = 0.5;
+const DEFAULT_PART: f64 = 0.3;
+const DEFAULT_STRIP: f64 = 0.3;
+
+/// The zones and parts the user put on the screen (`lighting.screen_zones`).
+pub fn screen_zones(light: &Value) -> Vec<String> {
+    light["screen_zones"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect()
+}
 
 fn round4(v: f64) -> Value {
     json!((v * 1e4).round() / 1e4)
@@ -178,24 +189,30 @@ impl Zone {
 }
 
 /// Every segment of every zone in a grid, so nothing overlaps before the user arranges it.
-pub fn default_screen_layout(zones: &[Zone]) -> Map<String, Value> {
+pub fn default_screen_layout(zones: &[Zone], placed: &[String]) -> Map<String, Value> {
     let items: Vec<(&Zone, usize)> = zones.iter().flat_map(|z| (0..z.segs().len()).map(move |s| (z, s))).collect();
     let mut out = Map::new();
-    if items.is_empty() {
-        return out;
-    }
-    let cols = ((items.len() as f64 * ASPECT).sqrt().ceil() as usize).max(1);
-    let rows = items.len().div_ceil(cols);
+    // what is on the screen gets a cell of a grid over the picture, the rest waits in the middle
+    let shown = |z: &Zone, s| if z.kind == "matrix" { placed.contains(&z.id) } else { on_screen(placed, z, s) };
+    let count = items.iter().filter(|(z, s)| shown(z, *s)).count().max(1);
+    let cols = ((count as f64 * ASPECT).sqrt().ceil() as usize).max(1);
+    let rows = count.div_ceil(cols);
     let (cw, ch) = (1.0 / cols as f64, 1.0 / rows as f64);
-    for (k, (z, s)) in items.into_iter().enumerate() {
-        let (cx, cy) = (((k % cols) as f64 + 0.5) * cw, ((k / cols) as f64 + 0.5) * ch);
+    let mut k = 0;
+    for (z, s) in items {
+        let (cx, cy) = if shown(z, s) {
+            k += 1;
+            ((((k - 1) % cols) as f64 + 0.5) * cw, (((k - 1) / cols) as f64 + 0.5) * ch)
+        } else {
+            (0.5, 0.5)
+        };
+        // the same sizes as "Default size" beside one in the GUI (ScreenLayout.qml)
         let it = match z.seg_kind(s) {
-            "ring" => json!({"x": round4(cx), "y": round4(cy), "r": round4((cw * ASPECT).min(ch) * 0.35), "rot": 0}),
-            "matrix" | "custom" => {
-                let [kw, kh] = z.seg_size(s);
-                json!({"x": round4(cx), "y": round4(cy), "w": round4((cw * 0.9).min(ch * 0.9 / ASPECT * kw / kh))})
-            }
-            _ => json!({"x0": round4(cx - cw * 0.4), "y0": round4(cy), "x1": round4(cx + cw * 0.4), "y1": round4(cy)}),
+            "ring" => json!({"x": round4(cx), "y": round4(cy), "r": DEFAULT_RING, "rot": 0}),
+            "matrix" => json!({"x": round4(cx), "y": round4(cy), "w": DEFAULT_KEYBOARD}),
+            "custom" => json!({"x": round4(cx), "y": round4(cy), "w": DEFAULT_PART}),
+            _ => json!({"x0": round4(cx - DEFAULT_STRIP / 2.0), "y0": round4(cy),
+                        "x1": round4(cx + DEFAULT_STRIP / 2.0), "y1": round4(cy)}),
         };
         let list = out.entry(z.id.clone()).or_insert_with(|| json!([]));
         list.as_array_mut().unwrap().push(it);
@@ -205,8 +222,8 @@ pub fn default_screen_layout(zones: &[Zone]) -> Map<String, Value> {
 
 /// The stored places, and the default ones where a zone or segment has none (or one of
 /// the wrong kind, after a strip became a fan).
-pub fn resolve_screen_layout(zones: &[Zone], stored: &Value) -> Map<String, Value> {
-    let mut dflt = default_screen_layout(zones);
+pub fn resolve_screen_layout(zones: &[Zone], stored: &Value, placed: &[String]) -> Map<String, Value> {
+    let mut dflt = default_screen_layout(zones, placed);
     let mut out = Map::new();
     for z in zones {
         let want = |s| match z.seg_kind(s) {
@@ -742,14 +759,14 @@ mod tests {
         let fans = Zone { id: "fans".into(), ..zone(16, vec![8, 8], "ring") };
         let strip = Zone { id: "strip".into(), ..zone(10, vec![10], "linear") };
         let both = [fans.clone(), strip.clone()];
-        let dflt = resolve_screen_layout(&both, &Value::Null);
+        let dflt = resolve_screen_layout(&both, &Value::Null, &[]);
         assert_eq!(dflt["fans"].as_array().unwrap().len(), 2);
         assert!(dflt["strip"][0]["x0"].is_number());
         // fan 1 left, fan 2 right, the strip from right to left
         let stored = json!({"fans": [{"x": 0.2, "y": 0.5, "r": 0.1, "rot": 0}, {"x": 0.8, "y": 0.5, "r": 0.1, "rot": 0}],
                             "strip": [{"x0": 0.95, "y0": 0.1, "x1": 0.05, "y1": 0.1}]});
         let mut e = halves();
-        e.layout = resolve_screen_layout(&both, &stored);
+        e.layout = resolve_screen_layout(&both, &stored, &[]);
         e.placed = vec!["fans".into(), "strip".into()];
         let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
         let f = settled(&mut e, &fans, &spec);
@@ -760,6 +777,7 @@ mod tests {
         let bad = resolve_screen_layout(
             std::slice::from_ref(&fans),
             &json!({"fans": [{"x0": 0, "y0": 0, "x1": 1, "y1": 1}]}),
+            &[],
         );
         assert!(bad["fans"][0]["r"].is_number());
         assert_eq!(Engine::default().render(&fans, &spec, 0.0, &|_| None).len(), 48, "no screen: dark, no crash");
@@ -780,7 +798,7 @@ mod tests {
         let items = json!([{"component": "fan_8"}, {"component": "strip", "leds": 4}, {"component": "panel"}]);
         let parts = crate::components::chain(&items, &light).unwrap();
         let z = Zone { segments: vec![8, 4, 2], parts, ..zone(14, vec![], "linear") };
-        let dflt = resolve_screen_layout(std::slice::from_ref(&z), &Value::Null);
+        let dflt = resolve_screen_layout(std::slice::from_ref(&z), &Value::Null, &[]);
         let kinds: Vec<bool> = ["r", "x0", "w"].iter().enumerate().map(|(i, k)| dflt["z"][i][k].is_number()).collect();
         assert_eq!(kinds, [true, true, true], "a ring, a strip and a box");
         // the fan on the left, the strip on the right, the panel across the middle: red | blue
@@ -811,7 +829,7 @@ mod tests {
         let names: Vec<String> = ["Key: Escape", "Key: Number Pad +", ""].map(String::from).into();
         let map = keyboard::resolve(&names, None, &json!({"layout": "iso"}));
         let kb = Zone { keys: map.keys, kbsize: map.size, ..zone(3, vec![3], "matrix") };
-        assert!(resolve_screen_layout(std::slice::from_ref(&kb), &Value::Null)["z"][0]["w"].is_number());
+        assert!(resolve_screen_layout(std::slice::from_ref(&kb), &Value::Null, &[])["z"][0]["w"].is_number());
         let mut e = halves();
         for place in [json!({"x": 0.5, "y": 0.5, "w": 0.9}), json!({"x": 0.5, "y": 0.5, "w": 0.9, "h": 1.0})] {
             e.layout = serde_json::from_value(json!({"z": [place]})).unwrap();
