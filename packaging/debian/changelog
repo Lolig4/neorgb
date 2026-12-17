@@ -1,26 +1,56 @@
 neorgb (1.2.0-1) unstable; urgency=medium
 
-  * Layouts: chains of parts on addressable headers (fans, strips, arcs, grids, own parts), edited in a popup with live colours.
-  * Screen effect with an own layout: parts and keyboards placed one by one, live LED colours, stretchable fans, aspect lock and reset tools.
-  * Keyboards key by key, Home Assistant and WLED segments under Devices.
-  * Effects in two tabs, breathing smooth in the dark, Response in ms and Colour boost as a factor.
-  * Lights off before standby and shutdown, up to 60 fps.
-  * English texts with German as translation.
+  * Lighting: headers built from parts (fans, rings, double rings, strips, arcs, grids and freely set LEDs), edited in a popup with live colours, turned, mirrored and saved as own parts.
+  * Lighting: zone tiles draw the parts as they hang and the LEDs not set up yet as a bar; LEDs behind a header's count stay off.
+  * Lighting: effects and layout effects in two tabs, switching tab runs its first effect.
+  * Lighting: breathing smooth in the dark and adjustable, settings per effect, wide sparkles.
+  * Lighting: up to 60 fps, RAM updated up to 60 times a second, busy devices no longer hold up the others.
+  * Screen effect: own layout with parts and keyboards placed one by one on a picture of the screen, each LED showing the colour of its spot live.
+  * Screen effect: fans stretch into ovals, proportions lockable (locked by default), default size, horizontal and vertical strips.
+  * Screen effect: what is not on the screen stays off, the shared screen can be chosen again, capture stops a second after the effect ends.
+  * Screen effect: Response in ms, Colour boost as a factor.
+  * Keyboards key by key on an ISO or ANSI layout, with a setup page that lights each key to check it.
+  * Home Assistant under Devices like WLED, with its own card; room lights can flash when the screen spikes bright.
+  * WLED split into segments by LED address.
+  * Devices are looked for again once access to them comes with the login at the screen.
+  * Lights off before standby, restart and shutdown.
+  * A charging mouse shows within seconds.
+  * Cooling: a picked fan is tinted in its curve's colour, its percentage too.
+  * Scrolling: mouse wheel and touchpad told apart on Wayland, scroll distance adjustable in the settings.
+  * Fixed a deadlock when device settings move to a new name.
+  * All texts in English with German as translation.
 
  -- Lolig4 <Lolig4@users.noreply.github.com>  Thu, 17 Dec 2026 12:00:00 +0100
 
 neorgb (1.1.0-1) unstable; urgency=medium
 
-  * Mice: DPI, polling rate, light, battery and button assignment with a drawing of the mouse.
-  * Roccat Vulcan TKL Pro lighting, devices taken over again after standby.
-  * The first LEDs light green while the LED count of a header is set.
+  * Mice: DPI, polling rate, buttons and light stored in the mouse, for all mice libratbag supports and the ROCCAT Kone XP Air.
+  * Mice: buttons assigned in a window with a drawing of the mouse (from Piper, and our own).
+  * Mice: battery of wireless mice.
+  * ROCCAT Vulcan TKL Pro lighting; the Kone XP Air's receiver is locked while its light is driven.
+  * Devices are taken over again after standby or replugging, RAM is updated more often.
+  * Overview: lighting zones grouped by device.
+  * LED count of a header: the first LEDs light green while it is set, a typed count applies at once.
+  * Cooling: the selected fan is marked in the colour of its curve.
 
  -- Lolig4 <Lolig4@users.noreply.github.com>  Wed, 16 Dec 2026 12:00:00 +0100
 
 neorgb (1.0.0-1) unstable; urgency=medium
 
-  * Curves with several sensors and their own colours, fans with proper names.
-  * GPU memory temperature, settings apply at once.
+  * Rewritten in Rust: one service for lighting, a desktop app with the familiar pages, packages for Fedora 45, Debian 13 and Arch.
+  * Lighting for everything OpenRGB supports, built in without a separate OpenRGB server, plus the ROCCAT Kone XP Air and its dock.
+  * WLED through OpenRGB's DDP driver; improved drivers for Corsair Lighting Node, LS100 and LT100.
+  * Screen effect through the desktop portal and PipeWire.
+  * Fan control through CoolerControl that keeps running without the app; a root helper hands the fans back to the BIOS after a crash.
+  * Curves follow one sensor or the average or hottest of several, go to a failsafe speed when a sensor is lost, and have their own colours.
+  * Fan settings apply at once, curves without a sensor are allowed, presets fit the cooler.
+  * Fans: names of ASUS mainboard headers, renaming, proper names for GPU fans, ordered by AIO, CPU, GPU and case.
+  * Heat map with one tile per CPU core and the graphics card, including NVIDIA hotspot and memory, with the CPU and GPU model.
+  * Sensors grouped into combined and single ones, with the hottest reading and the average per chip.
+  * Autostart switches; an outdated service is restarted after an update.
+  * Device settings kept when OpenRGB renames a device.
+  * Faster, smooth scrolling with the mouse wheel.
+  * Lighting on Corsair Commander CORE is off by default until it has been tested on real hardware.
 
  -- Lolig4 <Lolig4@users.noreply.github.com>  Tue, 15 Dec 2026 17:30:00 +0100
 
