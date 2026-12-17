@@ -148,15 +148,15 @@ Flickable {
                         Rectangle {
                             property bool sel: page.target === modelData.id
                             width: modelData.kind === "ring" ? 150 : 300
-                            readonly property bool tall: modelData.kind === "ring" || modelData.kind === "matrix"
-                                || (modelData.parts || []).some(function (p) { return p.component !== "rest" && (p.kind !== "linear" || p.size[1] > 1) })
-                            height: tall ? 100 : 70
+                            // as much room below the LEDs as on their left (the drawing keeps 3 px itself)
+                            height: tileCol.y + tileCol.implicitHeight + 9
                             radius: 12
                             color: sel ? Theme.cardHi : Theme.panel
                             border.color: sel ? Theme.accent : Theme.line
                             border.width: sel ? 2 : 1
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.target = modelData.id }
                             Column {
+                                id: tileCol
                                 x: 12; y: 10; width: parent.width - 24; spacing: 6
                                 Row {
                                     id: tileHead
