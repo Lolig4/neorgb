@@ -193,9 +193,11 @@ Flickable {
                     width: Math.max(220, (col.width - Theme.gap * 3) / 4)
                     height: Math.max(168, cardCol.implicitHeight + 28)
                     radius: Theme.radius
-                    color: sel ? Theme.cardHi : Theme.card
-                    // the colour of the curve it runs by, blue without one
-                    readonly property color mark: modelData.cfg.mode === "curve" && page.curves[modelData.cfg.curve] ? page.curveColor(modelData.cfg.curve) : Theme.accent
+                    // picked: a breath of the colour it is marked in over the card, as cardHi is of blue
+                    color: sel ? Qt.tint(Theme.card, Qt.rgba(mark.r, mark.g, mark.b, 0.07)) : Theme.card
+                    // the colour of the curve it runs by; without one blue, green for pumps
+                    readonly property color mark: modelData.cfg.mode === "curve" && page.curves[modelData.cfg.curve]
+                        ? page.curveColor(modelData.cfg.curve) : modelData.pump ? Theme.good : Theme.accent
                     border.color: sel ? mark : Theme.line
                     border.width: sel ? 2 : 1
                     MouseArea { anchors.fill: parent; onClicked: { page.selFan = modelData.id; if (modelData.cfg.mode === "curve") page.selCurve = modelData.cfg.curve } }
@@ -228,7 +230,7 @@ Flickable {
                             Text { text: fc.lv.rpm === undefined ? "–" : fc.lv.rpm; color: Theme.text; font.pixelSize: 26; font.weight: Font.DemiBold }
                             Text { text: qsTr("rpm"); color: Theme.muted; font.pixelSize: 13; anchors.baseline: parent.children[0].baseline }
                             Item { width: 10; height: 1 }
-                            Text { text: fc.lv.duty == null ? "" : Math.round(fc.lv.duty) + " %"; color: modelData.pump ? Theme.good : Theme.accent; font.pixelSize: 15; font.weight: Font.DemiBold; anchors.baseline: parent.children[0].baseline }
+                            Text { text: fc.lv.duty == null ? "" : Math.round(fc.lv.duty) + " %"; color: fc.mark; font.pixelSize: 15; font.weight: Font.DemiBold; anchors.baseline: parent.children[0].baseline }
                         }
                         Text { visible: modelData.managed === false; width: parent.width; wrapMode: Text.WordWrap
                             text: qsTr("Regelt sich selbst (Lüftersteuerung für dieses Gerät aus, siehe Geräte)"); color: Theme.faint; font.pixelSize: 12 }
