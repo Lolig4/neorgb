@@ -41,7 +41,7 @@ jobs:
         with:
           path: cache
           key: build-${{ matrix.distro }}-${{ github.run_id }}
-          restore-keys: build-${{ matrix.distro }}-
+          restore-keys: build-${{ matrix.distro }}-${{ github.run_id }}-
       - name: Take the build cache of the last release
         if: steps.cache.outputs.cache-matched-key == ''
         env:
