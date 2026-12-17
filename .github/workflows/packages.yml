@@ -101,8 +101,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          # the notes are the newest entry of the Debian changelog
-          awk 'NR > 1 && /^ -- / { exit } /^  \* / { sub(/^  \* /, "- "); print }' packaging/debian/changelog > notes.md
+          # the notes are the newest entry of the Debian changelog, its [ sections ] as headings
+          awk 'NR > 1 && /^ -- / { exit }
+               /^  \[ .* \]$/ { h = $0; sub(/^  \[ /, "", h); sub(/ \]$/, "", h); if (n++) print ""; print "### " h; next }
+               /^  \* / { sub(/^  \* /, "- "); print }' packaging/debian/changelog > notes.md
           cd packages
           sha256sum * > SHA256SUMS
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
