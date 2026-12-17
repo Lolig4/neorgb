@@ -26,6 +26,8 @@ jobs:
           - { distro: fedora, file: "*.rpm" }
           - { distro: arch, file: "*.pkg.tar.zst" }
     steps:
+      # checkout runs git init: without a default branch name git prints a long hint
+      - run: git config --global init.defaultBranch main
       - uses: actions/checkout@v7
         with:
           submodules: true
@@ -91,6 +93,8 @@ jobs:
       contents: write
       actions: write
     steps:
+      # checkout runs git init: without a default branch name git prints a long hint
+      - run: git config --global init.defaultBranch main
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
