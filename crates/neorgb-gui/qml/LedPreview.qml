@@ -58,6 +58,16 @@ Canvas {
                         c.strokeStyle = "#1f2431"; c.lineWidth = Math.max(2, 5 * f)
                         c.beginPath(); c.arc(x0 + pw / 2, py + ph / 2, Math.min(pw, ph) * 0.42, 0, Math.PI * 2); c.stroke()
                     }
+                    // strips and arcs: the line through their LEDs, from the first to the last
+                    if (pt.kind === "linear" && pt.points.length > 1) {
+                        c.strokeStyle = "#353c4e"; c.lineWidth = 2     // a bit lighter than in the editor: the tile is lighter
+                        c.beginPath()
+                        for (var qi = 0; qi < pt.points.length; qi++) {
+                            var qx = x0 + pt.points[qi][0] * pw, qy = py + pt.points[qi][1] * ph
+                            if (qi) c.lineTo(qx, qy); else c.moveTo(qx, qy)
+                        }
+                        c.stroke()
+                    }
                     var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
                     for (var di = 0; di < pt.points.length; di++) {
                         c.fillStyle = col(first + di)

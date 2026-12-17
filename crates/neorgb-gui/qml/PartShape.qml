@@ -52,7 +52,8 @@ Canvas {
             var span = Math.max(10, Math.min(360, s.span || 180)), n = s.leds, path = []
             function at(f) { var a = (-span / 2 + span * f) * Math.PI / 180; return [Math.sin(a), -Math.cos(a)] }
             for (i = 0; i < n; i++) pts.push(at((i + 0.5) / n))
-            for (i = 0; i <= 48; i++) path.push(at(i / 48))
+            // the bow from the first LED to the last, not beyond
+            for (i = 0; i <= 48; i++) path.push(at((0.5 + (n - 1) * i / 48) / n))
             var pad = 0.15, xs = pts.map(function (p) { return p[0] }), ys = pts.map(function (p) { return p[1] })
             var x0 = Math.min.apply(null, xs) - pad, y0 = Math.min.apply(null, ys) - pad
             var bw = Math.max.apply(null, xs) + pad - x0, bh = Math.max.apply(null, ys) + pad - y0
@@ -139,8 +140,10 @@ Canvas {
             }
             c.stroke()
         }
-        if (l.line === "h") { c.beginPath(); c.moveTo(bx, by + bh / 2); c.lineTo(bx + bw, by + bh / 2); c.stroke() }
-        if (l.line === "v") { c.beginPath(); c.moveTo(bx + bw / 2, by); c.lineTo(bx + bw / 2, by + bh); c.stroke() }
+        if (l.line && g.px.length > 1) {     // from the first LED to the last
+            var e = g.px[g.px.length - 1]
+            c.beginPath(); c.moveTo(g.px[0][0], g.px[0][1]); c.lineTo(e[0], e[1]); c.stroke()
+        }
         for (var i = 0; i < l.pts.length; i++) {
             c.fillStyle = col(i)
             c.beginPath(); c.arc(g.px[i][0], g.px[i][1], dot, 0, Math.PI * 2); c.fill()
