@@ -128,7 +128,9 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         let mut devs: Vec<Dev> = session.devices()?.into_iter().map(|d| open(d, &wleds)).collect();
         name(&mut devs);
         let keys: Vec<String> = devs.iter().map(|d| d.key.clone()).collect();
-        for (old, new) in renamed(&shared.cfg.lock().unwrap().data, &keys) {
+        // collected first: the settings stay locked as long as the loop's expression lives
+        let moved = renamed(&shared.cfg.lock().unwrap().data, &keys);
+        for (old, new) in moved {
             eprintln!("INFO settings of {old} now belong to {new}");
             shared.change(|c| move_settings(c, &old, &new));
         }

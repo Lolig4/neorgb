@@ -118,7 +118,9 @@ pub fn find<'a>(list: &'a [Wled], location: &str) -> Option<&'a Wled> {
 /// Run until the service stops: notice controllers that come, go or change.
 pub fn run(shared: &Shared) {
     while !shared.stopping() {
-        for w in configured(&shared.cfg.lock().unwrap().data.clone()) {
+        // not in the loop's expression: the settings would stay locked while asking the network
+        let list = configured(&shared.cfg.lock().unwrap().data);
+        for w in list {
             let seen = probe(&w.host);
             let error = seen.as_ref().err().cloned().unwrap_or_default();
             shared.wled_errors.lock().unwrap().insert(w.key.clone(), error);
