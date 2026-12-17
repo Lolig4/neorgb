@@ -454,7 +454,8 @@ impl Engine {
             vec![smp([0.0, 0.0, 1.0, 1.0]); n]
         } else if area == "layout" {
             // only zones the user put on the screen take colours from it; the rest stays dark
-            let own = self.layout.get(&zone.id).cloned().unwrap_or_default();
+            // (layout_points would place a zone without places in the middle)
+            let Some(own) = self.layout.get(&zone.id) else { return vec![[0.0; 3]; n] };
             let items = own.as_array().map_or(&[][..], Vec::as_slice);
             let mut v: Vec<Rgb> = layout_points(zone, items, flag(spec, "reverse"))
                 .into_iter()
