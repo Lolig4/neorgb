@@ -1,10 +1,12 @@
 //! User interface languages.
 //!
-//! The source texts are German.  `data/en.json` maps each one to English;
-//! `PATTERNS` covers texts the daemon builds with numbers or names in them
-//! ("Lüfter 3", "WLED unter 10.0.5.120 nicht erreichbar (...)").  The Qt
-//! translator calls `translate()`, so QML's `qsTr()` and texts that come from
-//! the daemon go through the same table.
+//! The source texts are English.  `data/de.json` maps each one to German; `PATTERNS`
+//! covers texts the daemon builds with numbers or names in them ("Fan 3", "WLED at
+//! 10.0.5.120 not reachable (...)").  The Qt translator calls `translate()`, so QML's
+//! `qsTr()` and texts that come from the daemon go through the same table.
+//!
+//! Older versions spoke German at the source, and configs still hold some of it (names of
+//! curves and effects saved back then): in English those are looked up the other way round.
 //!
 //! Placeholders are Qt style (%1, %2) and stay in place; QML fills them with
 //! `.arg()` after translating.
@@ -19,47 +21,86 @@ pub fn is_language(id: &str) -> bool {
     LANGUAGES.iter().any(|(k, _)| *k == id)
 }
 
-static EN: LazyLock<HashMap<String, String>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/en.json")).expect("data/en.json"));
+static DE: LazyLock<HashMap<String, String>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/de.json")).expect("data/de.json"));
 
-/// Captured parts are translated too, so "Wasser (AIO) fehlt" becomes "Liquid (AIO) missing".
-static PATTERNS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
-    [
-        (r"Lüfter (\d+)", "Fan {0}"),
-        (r"GPU-Lüfter (\d+)", "GPU fan {0}"),
-        (r"Gehäuselüfter (\d+)", "Case fan {0}"),
-        (r"RGB-Port (\d+)", "RGB port {0}"),
-        (r"Kanal (\d+)", "Channel {0}"),
-        (r"Kanal (\d+) gibt es nicht", "There is no channel {0}"),
-        (r"Temperaturfühler (\d+)", "Temperature probe {0}"),
-        (r"Mainboard-Lüfter · (.+)", "Mainboard fans · {0}"),
-        (r"Profil (\d+)", "Profile {0}"),
-        (r"(\d+) LEDs", "{0} LEDs"),
-        (r"Wasser über (\d+) °C", "Liquid above {0} °C"),
-        (r"GStreamer/PyGObject fehlt: (.*)", "GStreamer/PyGObject missing: {0}"),
-        (r"(.+) fehlt", "{0} missing"),
-        (r"Easy-Shift \+ (.+)", "Easy-Shift + {0}"),
-        (r"Die Maus hat die Einstellung nicht angenommen \((.*)\)", "The mouse did not take the setting ({0})"),
-        (r"WLED unter (.+) nicht erreichbar \((.*)\)", "WLED at {0} not reachable ({1})"),
-        (r"(.+) ist kein WLED-Gerät", "{0} is not a WLED device"),
-        (r"(.+) ist schon eingetragen", "{0} is already added"),
-    ]
-    .into_iter()
-    .map(|(p, t)| (Regex::new(&format!(r"\A(?:{p})\z")).expect("pattern"), t))
-    .collect()
-});
+/// German back to English, for German texts from older configs.
+static EN: LazyLock<HashMap<String, String>> =
+    LazyLock::new(|| DE.iter().map(|(en, de)| (de.clone(), en.clone())).collect());
+
+/// (English, German); each side can be matched, and fills the other one.
+/// Captured parts are translated too, so "Liquid (AIO) missing" becomes "Wasser (AIO) fehlt".
+const PAIRS: [(&str, &str); 25] = [
+    (r"Fan (\d+)", r"Lüfter (\d+)"),
+    (r"GPU fan (\d+)", r"GPU-Lüfter (\d+)"),
+    (r"Case fan (\d+)", r"Gehäuselüfter (\d+)"),
+    (r"RGB port (\d+)", r"RGB-Port (\d+)"),
+    (r"Channel (\d+)", r"Kanal (\d+)"),
+    (r"There is no channel (\d+)", r"Kanal (\d+) gibt es nicht"),
+    (r"Temperature probe (\d+)", r"Temperaturfühler (\d+)"),
+    (r"Mainboard fans · (.+)", r"Mainboard-Lüfter · (.+)"),
+    (r"Profile (\d+)", r"Profil (\d+)"),
+    (r"(\d+) LEDs", r"(\d+) LEDs"),
+    (r"Liquid above (\d+) °C", r"Wasser über (\d+) °C"),
+    (r"GStreamer/PyGObject missing: (.*)", r"GStreamer/PyGObject fehlt: (.*)"),
+    (r"(.+) missing", r"(.+) fehlt"),
+    (r"Easy-Shift \+ (.+)", r"Easy-Shift \+ (.+)"),
+    (r"The mouse did not take the setting \((.*)\)", r"Die Maus hat die Einstellung nicht angenommen \((.*)\)"),
+    (r"WLED at (.+) not reachable \((.*)\)", r"WLED unter (.+) nicht erreichbar \((.*)\)"),
+    (r"(.+) is not a WLED device", r"(.+) ist kein WLED-Gerät"),
+    (r"(.+) is already added", r"(.+) ist schon eingetragen"),
+    (r"(\d+) LEDs do not fit, (\d+) are set", r"(\d+) LEDs passen nicht, eingestellt sind (\d+)"),
+    (r"at most (\d+) LEDs", r"höchstens (\d+) LEDs"),
+    (r"unknown shape (.+)", r"unbekannte Form (.+)"),
+    (r"unknown part (.+)", r"unbekanntes Bauteil (.+)"),
+    (r"Home Assistant not reachable \((.*)\)", r"Home Assistant nicht erreichbar \((.*)\)"),
+    (r"(.+): not built into the new service yet", r"(.+): im neuen Dienst noch nicht eingebaut"),
+    (r"(.+) not found", r"(.+) nicht gefunden"),
+];
+
+/// A pattern turned into what fills in the other side: groups become {0}, {1}, …
+fn template(p: &str) -> String {
+    let groups = Regex::new(r"\((?:\\d\+|\.\+|\.\*)\)").expect("groups");
+    let mut n = 0;
+    let out = groups.replace_all(p, |_: &regex::Captures| {
+        n += 1;
+        format!("{{{}}}", n - 1)
+    });
+    out.replace(r"\(", "(").replace(r"\)", ")").replace(r"\+", "+")
+}
+
+type Patterns = Vec<(Regex, String)>;
+
+fn patterns(german_side: bool) -> Patterns {
+    PAIRS
+        .iter()
+        .map(|(en, de)| {
+            let (from, to) = if german_side { (de, en) } else { (en, de) };
+            (Regex::new(&format!(r"\A(?:{from})\z")).expect("pattern"), template(to))
+        })
+        .collect()
+}
+
+/// English texts to German, and old German ones to English.
+static TO_DE: LazyLock<Patterns> = LazyLock::new(|| patterns(false));
+static TO_EN: LazyLock<Patterns> = LazyLock::new(|| patterns(true));
 
 /// `text` in `lang`; unknown texts (names the user typed, hardware labels) come back unchanged.
 pub fn translate(text: &str, lang: &str) -> String {
-    if lang != "en" || text.is_empty() {
-        return text.to_string();
+    let (table, pats) = match lang {
+        "de" => (&*DE, &*TO_DE),
+        "en" => (&*EN, &*TO_EN),
+        _ => return text.to_string(),
+    };
+    if text.is_empty() {
+        return String::new();
     }
-    if let Some(hit) = EN.get(text) {
+    if let Some(hit) = table.get(text) {
         return hit.clone();
     }
-    for (rx, tmpl) in PATTERNS.iter() {
+    for (rx, tmpl) in pats.iter() {
         if let Some(m) = rx.captures(text) {
-            let mut out = tmpl.to_string();
+            let mut out = tmpl.clone();
             for i in 1..m.len() {
                 out = out.replace(&format!("{{{}}}", i - 1), &translate(&m[i], lang));
             }
@@ -107,19 +148,49 @@ mod tests {
         out
     }
 
+    /// What QML makes of a literal: \\ and \" stand for one character.
+    fn unescape(lit: &str) -> String {
+        let (mut out, mut esc) = (String::new(), false);
+        for c in lit.chars() {
+            if esc || c != '\\' {
+                out.push(c);
+                esc = false;
+            } else {
+                esc = true;
+            }
+        }
+        out
+    }
+
     #[test]
-    fn every_qml_text_has_english() {
+    fn every_qml_text_has_german() {
         let mut missing = vec![];
         for (name, src) in qml_files() {
             for line in src.lines() {
                 for (start, lit) in literals(line) {
-                    if line[..start - 1].ends_with("qsTr(") && !EN.contains_key(lit) {
+                    if line[..start - 1].ends_with("qsTr(") && !DE.contains_key(&unescape(lit)) {
                         missing.push(format!("{name}: {lit}"));
                     }
                 }
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+
+    /// The source texts are English: German in qsTr() belongs in de.json.
+    #[test]
+    fn qml_texts_are_english() {
+        let mut found = vec![];
+        for (name, src) in qml_files() {
+            for line in src.lines() {
+                for (start, lit) in literals(line) {
+                    if line[..start - 1].ends_with("qsTr(") && lit.chars().any(|c| "äöüÄÖÜß".contains(c)) {
+                        found.push(format!("{name}: {lit}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
     }
 
     #[test]
@@ -144,7 +215,7 @@ mod tests {
 
     /// Names the daemon sends: effects, profile presets and curves.
     #[test]
-    fn daemon_names_have_english() {
+    fn daemon_names_have_german() {
         let b: serde_json::Value = serde_json::from_str(include_str!("../../neorgbd/src/builtin.json")).unwrap();
         let mut names = vec![];
         for part in [&b["effects"], &b["config"]["cooling"]["curves"]] {
@@ -154,28 +225,38 @@ mod tests {
         names.extend(b["kb_layouts"].as_object().unwrap().values().map(|v| v.as_str().unwrap().to_string()));
         names.extend(b["components"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()));
         assert!(names.len() > 10);
-        let missing: Vec<_> = names.iter().filter(|n| !EN.contains_key(n.as_str())).collect();
+        let missing: Vec<_> = names.iter().filter(|n| !DE.contains_key(n.as_str())).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]
     fn patterns() {
+        assert_eq!(translate("Fan 3", "de"), "Lüfter 3");
+        assert_eq!(translate("Liquid (AIO) missing", "de"), "Wasser (AIO) fehlt");
+        assert_eq!(
+            translate("WLED at 10.0.0.9 not reachable (timed out)", "de"),
+            "WLED unter 10.0.0.9 nicht erreichbar (timed out)"
+        );
+        assert_eq!(translate("There is no channel 2", "de"), "Kanal 2 gibt es nicht");
+        assert_eq!(translate("64 LEDs do not fit, 60 are set", "de"), "64 LEDs passen nicht, eingestellt sind 60");
+        assert_eq!(translate("My fan", "de"), "My fan"); // names the user typed stay
+        assert_eq!(translate("Fan 3", "en"), "Fan 3");
+    }
+
+    /// Configs from before still hold German names; in English they read English.
+    #[test]
+    fn older_german_texts() {
+        assert_eq!(translate("Leise", "en"), "Quiet");
         assert_eq!(translate("Lüfter 3", "en"), "Fan 3");
         assert_eq!(translate("Wasser (AIO) fehlt", "en"), "Liquid (AIO) missing");
-        assert_eq!(
-            translate("WLED unter 10.0.0.9 nicht erreichbar (timed out)", "en"),
-            "WLED at 10.0.0.9 not reachable (timed out)"
-        );
-        assert_eq!(translate("Kanal 2 gibt es nicht", "en"), "There is no channel 2");
-        assert_eq!(translate("Mein Lüfter", "en"), "Mein Lüfter"); // names the user typed stay
-        assert_eq!(translate("Lüfter 3", "de"), "Lüfter 3");
+        assert_eq!(translate("Leise", "de"), "Leise");
     }
 
     #[test]
     fn table_and_qt_placeholders() {
-        assert_eq!(translate("Kühlung", "en"), "Cooling");
-        assert_eq!(translate("%1 LEDs", "en"), "%1 LEDs");
-        assert_eq!(translate("", "en"), "");
-        assert!(EN.len() > 250);
+        assert_eq!(translate("Cooling", "de"), "Kühlung");
+        assert_eq!(translate("%1 LEDs", "de"), "%1 LEDs");
+        assert_eq!(translate("", "de"), "");
+        assert!(DE.len() > 250);
     }
 }

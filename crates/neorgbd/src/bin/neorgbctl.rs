@@ -17,12 +17,12 @@ type Result<T = ()> = std::result::Result<T, String>;
 
 fn call(method: &str, params: Value) -> Result<Value> {
     let path = neorgbd::ipc::socket_path();
-    let mut s = UnixStream::connect(path).map_err(|_| "neorgbd läuft nicht (systemctl --user start neorgbd)")?;
+    let mut s = UnixStream::connect(path).map_err(|_| "neorgbd is not running (systemctl --user start neorgbd)")?;
     let mut line = String::new();
     s.write_all(format!("{}\n", json!({"id": 1, "method": method, "params": params})).as_bytes())
         .and_then(|()| BufReader::new(s).read_line(&mut line))
         .map_err(|e| e.to_string())?;
-    let mut reply: Value = serde_json::from_str(&line).map_err(|_| "Verbindung zum Dienst verloren")?;
+    let mut reply: Value = serde_json::from_str(&line).map_err(|_| "Lost the connection to the service")?;
     match reply["error"].as_str() {
         Some(e) => Err(e.to_string()),
         None => Ok(reply["result"].take()),
@@ -39,12 +39,12 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 
 fn status() -> Result {
     let s = call("state", json!({}))?;
-    println!("Geräte:");
+    println!("Devices:");
     for d in list(&s, "devices") {
         let fw = Some(text(d, "firmware")).filter(|f| !f.is_empty()).map(|f| format!("  fw {f}")).unwrap_or_default();
         let err = Some(text(d, "error")).filter(|e| !e.is_empty()).map(|e| format!("  ! {e}")).unwrap_or_default();
         let b = &s["batteries"][text(d, "key")];
-        let plug = if b["charging"] == true { ", lädt" } else { "" };
+        let plug = if b["charging"] == true { ", loading" } else { "" };
         let bat = b["percent"].as_u64().map(|p| format!("  Akku {p} %{plug}")).unwrap_or_default();
         println!("  {}  [{}]{fw}{bat}{err}\n    key {}", text(d, "name"), text(d, "status"), text(d, "key"));
     }
@@ -53,11 +53,11 @@ fn status() -> Result {
         let v = t["value"].as_f64().map_or("–".into(), |v| format!("{v:.1} °C"));
         println!("  {:<22} {v}", text(t, "label"));
     }
-    println!("Lüfter / Pumpe:");
+    println!("Fans / pump:");
     for f in list(&s, "fans") {
         let c = &f["cfg"];
         let how = match text(c, "mode") {
-            "curve" => format!("Kurve {}", text(c, "curve")),
+            "curve" => format!("curve {}", text(c, "curve")),
             "fixed" => format!("fest {} %", c["fixed"]),
             _ => text(f, "hw_name").to_string(),
         };

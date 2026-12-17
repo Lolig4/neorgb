@@ -93,8 +93,8 @@ Flickable {
         spacing: Theme.gap
 
         Column {
-            Text { text: qsTr("Kühlung"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("Lüfter, Pumpe, Mainboard- und GPU-Lüfter folgen einer Kurve, laufen fest oder bleiben bei BIOS/GPU. Doppelklick auf einen Lüfternamen ändert ihn."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
+            Text { text: qsTr("Cooling"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+            Text { text: qsTr("Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Double-click a fan's name to change it."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
         // ------------------------------------------------------- temperature map
@@ -123,8 +123,8 @@ Flickable {
             readonly property bool hasGpu: gpuCore !== null || gpuHotspot !== null
             readonly property int chips: (cores.length ? 1 : 0) + (hasGpu ? 1 : 0)
             visible: chips > 0
-            title: qsTr("Wärmebild")
-            subtitle: hasGpu ? qsTr("CPU-Kerne und Grafikkarte") : qsTr("Temperatur jedes Kerns")
+            title: qsTr("Heat map")
+            subtitle: hasGpu ? qsTr("CPU cores and graphics card") : qsTr("Temperature of every core")
             component ModelName: Text { visible: !!text; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
             Column {
                 width: parent.width
@@ -144,7 +144,7 @@ Flickable {
                             value: win.sensor
                             total: win.sensor("cpu")
                         }
-                        HeatStats { width: map.chipW; temps: heat.cpuTemps; hottestLabel: qsTr("Wärmster Kern") }
+                        HeatStats { width: map.chipW; temps: heat.cpuTemps; hottestLabel: qsTr("Hottest core") }
                     }
                     Column {
                         visible: heat.hasGpu
@@ -154,7 +154,7 @@ Flickable {
                             width: map.chipW; height: width
                             core: heat.gpuCore; hotspot: heat.gpuHotspot; memory: heat.gpuMemory
                         }
-                        HeatStats { width: map.chipW; temps: heat.gpuTemps; hottestLabel: qsTr("Wärmster Punkt") }
+                        HeatStats { width: map.chipW; temps: heat.gpuTemps; hottestLabel: qsTr("Hottest point") }
                     }
                 }
                 Row {
@@ -172,7 +172,7 @@ Flickable {
                     }
                     Text { text: Theme.heatHi + " °C"; color: Theme.muted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
                     Text { visible: heat.cores.some(function (c) { return c.core === "E" }); leftPadding: 12; anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("P: Leistungskerne, E: Effizienzkerne"); color: Theme.faint; font.pixelSize: 12 }
+                        text: qsTr("P: performance cores, E: efficiency cores"); color: Theme.faint; font.pixelSize: 12 }
                 }
             }
         }
@@ -233,23 +233,23 @@ Flickable {
                             Text { text: fc.lv.duty == null ? "" : Math.round(fc.lv.duty) + " %"; color: fc.mark; font.pixelSize: 15; font.weight: Font.DemiBold; anchors.baseline: parent.children[0].baseline }
                         }
                         Text { visible: modelData.managed === false; width: parent.width; wrapMode: Text.WordWrap
-                            text: qsTr("Regelt sich selbst (Lüftersteuerung für dieses Gerät aus, siehe Geräte)"); color: Theme.faint; font.pixelSize: 12 }
+                            text: qsTr("Runs on its own (fan control is off for this device, see Devices)"); color: Theme.faint; font.pixelSize: 12 }
                         Text { visible: modelData.writable === false && modelData.managed !== false; width: parent.width; wrapMode: Text.WordWrap
-                            text: modelData.hint ? qsTr(modelData.hint) : qsTr("Nur Anzeige: keine Schreibrechte (siehe Geräte)"); color: Theme.faint; font.pixelSize: 12 }
+                            text: modelData.hint ? qsTr(modelData.hint) : qsTr("Read-only: no write access (see Devices)"); color: Theme.faint; font.pixelSize: 12 }
                         Row {
                             spacing: 6
                             visible: modelData.writable !== false && modelData.managed !== false
                             Chip { visible: !!modelData.hw_name; text: modelData.hw_name || ""; selected: modelData.cfg.mode === "hardware"; height: 26
                                 onClicked: backend.call("set_fan", { fan: modelData.id, mode: "hardware" }) }
-                            Chip { text: qsTr("Kurve"); selected: modelData.cfg.mode === "curve"; height: 26
+                            Chip { text: qsTr("Curve"); selected: modelData.cfg.mode === "curve"; height: 26
                                 onClicked: { backend.call("set_fan", { fan: modelData.id, mode: "curve", curve: page.defaultCurve(modelData) }); page.selFan = modelData.id } }
-                            Chip { text: qsTr("Fest"); selected: modelData.cfg.mode === "fixed"; height: 26
+                            Chip { text: qsTr("Fixed"); selected: modelData.cfg.mode === "fixed"; height: 26
                                 onClicked: { backend.call("set_fan", { fan: modelData.id, mode: "fixed", fixed: Math.round(fc.lv.duty || 50) }); page.selFan = modelData.id } }
                         }
                         Text { visible: !!modelData.mode_note && modelData.writable !== false && modelData.managed !== false; width: parent.width; wrapMode: Text.WordWrap
                             text: qsTr(modelData.mode_note || ""); color: Theme.warn; font.pixelSize: 11 }
                         Text { visible: modelData.cfg.mode === "curve" && !!page.curves[modelData.cfg.curve] && !page.sensorsOf(page.curves[modelData.cfg.curve]).length; width: parent.width; wrapMode: Text.WordWrap
-                            text: qsTr("Kurve ohne Sensor: regelt sich selbst"); color: Theme.warn; font.pixelSize: 11 }
+                            text: qsTr("Curve without a sensor: controls itself"); color: Theme.warn; font.pixelSize: 11 }
                         Loader {
                             width: parent.width
                             visible: modelData.writable !== false && modelData.managed !== false
@@ -261,7 +261,7 @@ Flickable {
             }
             Component {
                 id: hwC
-                Text { text: fan.hw_name === "GPU" ? qsTr("Die Grafikkarte regelt selbst") : fan.hw_name === "AIO" ? qsTr("Die AIO regelt selbst") : qsTr("Das Mainboard regelt nach BIOS-Einstellung")
+                Text { text: fan.hw_name === "GPU" ? qsTr("The graphics card controls itself") : fan.hw_name === "AIO" ? qsTr("The AIO controls itself") : qsTr("The mainboard follows its BIOS settings")
                     color: Theme.muted; font.pixelSize: 12; wrapMode: Text.WordWrap; height: 34; verticalAlignment: Text.AlignVCenter }
             }
             Component {
@@ -287,17 +287,17 @@ Flickable {
         // -------------------------------------------------------- curve editor
         Card {
             Layout.fillWidth: true
-            title: qsTr("Kurve: %1").arg(page.curCurve.name ? qsTr(page.curCurve.name) : page.selCurve)
+            title: qsTr("Curve: %1").arg(page.curCurve.name ? qsTr(page.curCurve.name) : page.selCurve)
             subtitle: {
                 var users = (st.fans || []).filter(function (f) { return f.cfg.mode === "curve" && f.cfg.curve === page.selCurve }).map(function (f) { return f.cfg.label || qsTr(f.name) })
-                return users.length ? qsTr("verwendet von %1").arg(users.join(", ")) : qsTr("von keinem Kanal verwendet")
+                return users.length ? qsTr("used by %1").arg(users.join(", ")) : qsTr("not used by any channel")
             }
             header: [
-                NButton { text: qsTr("Neue Kurve"); onClicked: {
+                NButton { text: qsTr("New curve"); onClicked: {
                     var id = page.newCurveId()
-                    backend.call("set_curve", { id: id, curve: { name: qsTr("Eigene %1").arg(id.substring(6)), sensors: page.curSensors, mix: page.curCurve.mix || "average", average: 0, points: page.curCurve.points.length > 1 ? page.curCurve.points : [[40, 30], [80, 100]] } })
+                    backend.call("set_curve", { id: id, curve: { name: qsTr("Custom %1").arg(id.substring(6)), sensors: page.curSensors, mix: page.curCurve.mix || "average", average: 0, points: page.curCurve.points.length > 1 ? page.curCurve.points : [[40, 30], [80, 100]] } })
                     page.selCurve = id } },
-                NButton { text: qsTr("Löschen"); danger: true; enabled: page.curveIds().length > 1; onClicked: backend.call("delete_curve", { id: page.selCurve }) }
+                NButton { text: qsTr("Delete"); danger: true; enabled: page.curveIds().length > 1; onClicked: backend.call("delete_curve", { id: page.selCurve }) }
             ]
             Column {
                 width: parent.width
@@ -330,10 +330,10 @@ Flickable {
                     }
                     Column {
                         spacing: 6
-                        SectionLabel { text: qsTr("Glätten") }
+                        SectionLabel { text: qsTr("Smoothing") }
                         NCombo {
                             width: 150
-                            model: [{ v: 0, name: qsTr("aus") }, { v: 4, name: qsTr("4 Sekunden") }, { v: 8, name: qsTr("8 Sekunden") }, { v: 15, name: qsTr("15 Sekunden") }, { v: 30, name: qsTr("30 Sekunden") }]
+                            model: [{ v: 0, name: qsTr("off") }, { v: 4, name: qsTr("4 seconds") }, { v: 8, name: qsTr("8 seconds") }, { v: 15, name: qsTr("15 seconds") }, { v: 30, name: qsTr("30 seconds") }]
                             textRole: "name"
                             currentIndex: [0, 4, 8, 15, 30].indexOf(Number(page.curCurve.average || 0))
                             onActivated: function (i) { page.saveCurve({ average: [0, 4, 8, 15, 30][i] }) }
@@ -341,9 +341,9 @@ Flickable {
                     }
                     Column {
                         spacing: 6
-                        SectionLabel { text: qsTr("Farbe") }
+                        SectionLabel { text: qsTr("Color") }
                         Rectangle {
-                            property string text: qsTr("Farbe")   // NEORGB_PRESS finds it by this
+                            property string text: qsTr("Color")   // NEORGB_PRESS finds it by this
                             signal clicked()
                             onClicked: picker.choose(page.selCurve)
                             width: 34; height: 34; radius: 9
@@ -354,10 +354,10 @@ Flickable {
                     Item { Layout.fillWidth: true }
                     Column {
                         spacing: 4
-                        SectionLabel { text: qsTr("Aktuell") }
+                        SectionLabel { text: qsTr("Now") }
                         Text {
-                            text: (page.curTemp === null ? "–" : Theme.fmt(page.curTemp) + " °C") + "  ·  " + (!page.curSensors.length ? qsTr("kein Sensor") : page.curSensors.length === 1 ? qsTr(win.sensorLabel(page.curSensors[0]))
-                                  : page.curCurve.mix === "max" ? qsTr("wärmster von %1").arg(page.curSensors.length) : qsTr("Durchschnitt von %1").arg(page.curSensors.length))
+                            text: (page.curTemp === null ? "–" : Theme.fmt(page.curTemp) + " °C") + "  ·  " + (!page.curSensors.length ? qsTr("no sensor") : page.curSensors.length === 1 ? qsTr(win.sensorLabel(page.curSensors[0]))
+                                  : page.curCurve.mix === "max" ? qsTr("hottest of %1").arg(page.curSensors.length) : qsTr("average of %1").arg(page.curSensors.length))
                             color: Theme.warn; font.pixelSize: 15; font.weight: Font.DemiBold
                         }
                     }
@@ -368,7 +368,7 @@ Flickable {
                     Column {
                         Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
                         spacing: 6
-                        SectionLabel { text: page.curSensors.length <= 1 ? qsTr("Sensor") : qsTr("Sensoren") }
+                        SectionLabel { text: page.curSensors.length <= 1 ? qsTr("Sensor") : qsTr("Sensors") }
                         Flow {
                             id: tags
                             // many sensors: the first few and how many more
@@ -380,22 +380,22 @@ Flickable {
                                 SensorTag { text: qsTr(win.sensorLabel(modelData)); temp: win.sensor(modelData); removable: true
                                     onRemoved: page.saveCurve({ sensors: page.curSensors.filter(function (s) { return s !== modelData }) }) }
                             }
-                            Chip { visible: page.curSensors.length > tags.shown; height: 32; radius: 9; text: qsTr("+%1 weitere").arg(page.curSensors.length - tags.shown)
+                            Chip { visible: page.curSensors.length > tags.shown; height: 32; radius: 9; text: qsTr("+%1 more").arg(page.curSensors.length - tags.shown)
                                 onClicked: sensorPicker.choose(page.selCurve) }
                             Text { visible: !page.curSensors.length; height: 32; verticalAlignment: Text.AlignVCenter; color: Theme.warn; font.pixelSize: 13
-                                text: qsTr("Ohne Sensor regelt das BIOS oder die Grafikkarte.") }
-                            Chip { height: 32; radius: 9; text: page.curSensors.length ? qsTr("Sensoren ändern") : qsTr("Sensoren wählen"); onClicked: sensorPicker.choose(page.selCurve) }
+                                text: qsTr("Without a sensor, the BIOS or the graphics card is in control.") }
+                            Chip { height: 32; radius: 9; text: page.curSensors.length ? qsTr("Change sensors") : qsTr("Choose sensors"); onClicked: sensorPicker.choose(page.selCurve) }
                         }
                     }
                     Column {
                         visible: page.curSensors.length > 1
                         Layout.alignment: Qt.AlignTop
                         spacing: 6
-                        SectionLabel { text: qsTr("Berechnung") }
+                        SectionLabel { text: qsTr("Calculation") }
                         Row {
                             spacing: 6
-                            Chip { height: 32; text: qsTr("Durchschnitt"); selected: page.curCurve.mix !== "max"; onClicked: page.saveCurve({ mix: "average" }) }
-                            Chip { height: 32; text: qsTr("Wärmster"); selected: page.curCurve.mix === "max"; onClicked: page.saveCurve({ mix: "max" }) }
+                            Chip { height: 32; text: qsTr("Average"); selected: page.curCurve.mix !== "max"; onClicked: page.saveCurve({ mix: "average" }) }
+                            Chip { height: 32; text: qsTr("Hottest"); selected: page.curCurve.mix === "max"; onClicked: page.saveCurve({ mix: "max" }) }
                         }
                     }
                 }
@@ -410,44 +410,44 @@ Flickable {
                     onEdited: function (p) { page.saveCurve({ points: p }) }
                 }
                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
-                    text: qsTr("Doppelklick: Punkt hinzufügen  ·  Ziehen: Punkt verschieben  ·  Rechtsklick: Punkt entfernen") }
+                    text: qsTr("Double-click: add a point  ·  Drag: move a point  ·  Right-click: remove a point") }
             }
         }
 
         // ---------------------------------------------------------- advanced
         Card {
             Layout.fillWidth: true
-            title: qsTr("Verhalten")
-            subtitle: qsTr("Gilt für alle Kurven")
+            title: qsTr("Behaviour")
+            subtitle: qsTr("Applies to all curves")
             GridLayout {
                 width: parent.width
                 columns: 2; columnSpacing: 24; rowSpacing: 12
-                Text { text: qsTr("Hysterese (erst bei so viel Grad weniger langsamer werden)"); color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true }
+                Text { text: qsTr("Hysteresis (slow down only after this many degrees less)"); color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true }
                 NSlider { Layout.preferredWidth: 300; from: 0; to: 5; stepSize: 0.5; decimals: 1; suffix: " °C"; set: (page.cooling.settings || {}).hysteresis || 0
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { hysteresis: value }) }
-                Text { text: qsTr("Hochregeln höchstens (pro Sekunde)"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Speed up at most (per second)"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.preferredWidth: 300; from: 1; to: 30; stepSize: 1; suffix: " %"; set: (page.cooling.settings || {}).ramp_up || 8
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { ramp_up: value }) }
-                Text { text: qsTr("Runterregeln höchstens (pro Sekunde)"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Slow down at most (per second)"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.preferredWidth: 300; from: 0.5; to: 20; stepSize: 0.5; decimals: 1; suffix: " %"; set: (page.cooling.settings || {}).ramp_down || 3
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { ramp_down: value }) }
                 Column {
                     Layout.fillWidth: true; spacing: 2
-                    Text { text: qsTr("Leistung, wenn der Sensor einer Kurve ausfällt"); color: Theme.muted; font.pixelSize: 13 }
-                    Text { text: qsTr("Gilt nur für Kanäle, deren eigener Sensor fehlt. Die Pumpe läuft nie unter 50 %. Ab 50 °C Wasser gehen immer alle auf 100 %.")
+                    Text { text: qsTr("Power when a curve's sensor fails"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { text: qsTr("Only for channels whose own sensor is missing. The pump never runs below 50 %. From 50 °C liquid, everything always goes to 100 %.")
                         color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
                 }
                 NSlider { Layout.preferredWidth: 300; from: 30; to: 100; stepSize: 5; suffix: " %"
                     set: (page.cooling.settings || {}).failsafe_duty !== undefined ? page.cooling.settings.failsafe_duty : 100
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { failsafe_duty: value }) }
-                Text { text: qsTr("Sensor gilt als ausgefallen nach"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Sensor counts as failed after"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.preferredWidth: 300; from: 3; to: 60; stepSize: 1; suffix: " s"
                     set: (page.cooling.settings || {}).sensor_timeout || 6
                     onPressedChanged: if (!pressed) backend.call("set_cooling", { sensor_timeout: value }) }
                 Column {
                     Layout.fillWidth: true; spacing: 2
-                    Text { text: qsTr("Kurven in der AIO speichern"); color: Theme.text; font.pixelSize: 13 }
-                    Text { text: qsTr("Läuft NeoRGB nicht (Boot, Absturz), regelt die AIO selbst nach Wassertemperatur. Kurven mit anderem Sensor werden dort durch „Ausgewogen“ ersetzt.")
+                    Text { text: qsTr("Store curves in the AIO"); color: Theme.text; font.pixelSize: 13 }
+                    Text { text: qsTr("When NeoRGB is not running (boot, crash), the AIO controls itself by liquid temperature. Curves with another sensor are replaced there by “Balanced”.")
                         color: Theme.faint; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
                 }
                 NSwitch { checked: page.cooling.hw_fallback !== false; onToggled: backend.call("set_cooling", { hw_fallback: checked }) }

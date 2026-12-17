@@ -15,9 +15,9 @@ Flickable {
 
     function isFans(kind) { return /_fans?$/.test(kind || "") }     // devices that are only fans
     readonly property var hwNames: ({
-        "auto": qsTr("Wie der globale Effekt"), "rainbow_wave": qsTr("Regenbogen-Welle"), "rainbow": qsTr("Regenbogen"),
-        "color_shift": qsTr("Farbwechsel"), "color_pulse": qsTr("Pulsieren"), "color_wave": qsTr("Farbwelle"), "static": qsTr("Statisch"),
-        "visor": "Visor", "marquee": qsTr("Lauflicht"), "blink": qsTr("Blinken"), "sequential": qsTr("Nacheinander"), "off": qsTr("Aus")
+        "auto": qsTr("Same as the global effect"), "rainbow_wave": qsTr("Rainbow wave"), "rainbow": qsTr("Rainbow"),
+        "color_shift": qsTr("Colour shift"), "color_pulse": qsTr("Pulse"), "color_wave": qsTr("Colour wave"), "static": qsTr("Static"),
+        "visor": "Visor", "marquee": qsTr("Marquee"), "blink": qsTr("Blink"), "sequential": qsTr("Sequential"), "off": qsTr("Off")
     })
     function devCfg(key) { return (((st.config || {}).devices || {})[key]) || ({}) }
     function chanCfg(key, ch) { return (devCfg(key).channels || {})[String(ch)] || ({}) }
@@ -62,17 +62,17 @@ Flickable {
         spacing: Theme.gap
 
         Column {
-            Text { text: qsTr("Geräte"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("Lighting Nodes erkennen nicht, was angeschlossen ist. Trag hier pro Kanal ein, was in welcher Reihenfolge dranhängt.")
+            Text { text: qsTr("Devices"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+            Text { text: qsTr("Lighting Nodes cannot detect what is connected. Enter here, per channel, what hangs on it and in which order.")
                 color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
         Card {
             Layout.fillWidth: true
-            title: qsTr("Gerät hinzufügen")
+            title: qsTr("Add device")
             subtitle: page.addKind === "wled"
-                      ? qsTr("IP-Adresse oder Hostname des WLED-Controllers. NeoRGB schickt ihm die Effekte per DDP.")
-                      : qsTr("Raumlicht aus Home Assistant, das mit hellen Spitzen auf dem Bildschirm mitblitzt. Das Zugriffstoken legst du in Home Assistant unter Profil → Sicherheit an.")
+                      ? qsTr("IP address or host name of the WLED controller. NeoRGB sends it the effects over DDP.")
+                      : qsTr("Room lights from Home Assistant that flash along with bright peaks on the screen. Create the access token in Home Assistant under Profile → Security.")
             Column {
                 width: parent.width; spacing: 12
                 Row {
@@ -86,7 +86,7 @@ Flickable {
                     TextField {
                         id: wHost
                         width: 240; height: 34
-                        placeholderText: qsTr("z. B. 10.0.5.120"); placeholderTextColor: Theme.faint
+                        placeholderText: qsTr("e.g. 10.0.5.120"); placeholderTextColor: Theme.faint
                         color: Theme.text; font.pixelSize: 13
                         background: Rectangle { radius: 9; color: Theme.panel; border.color: wHost.activeFocus ? Theme.accent : Theme.line }
                         onAccepted: page.addWled()
@@ -99,7 +99,7 @@ Flickable {
                         background: Rectangle { radius: 9; color: Theme.panel; border.color: wName.activeFocus ? Theme.accent : Theme.line }
                         onAccepted: page.addWled()
                     }
-                    NButton { text: qsTr("Hinzufügen"); primary: true; enabled: wHost.text.trim().length > 0; onClicked: page.addWled() }
+                    NButton { text: qsTr("Add"); primary: true; enabled: wHost.text.trim().length > 0; onClicked: page.addWled() }
                 }
                 Flow {
                     visible: page.addKind === "homeassistant"
@@ -116,7 +116,7 @@ Flickable {
                         id: haTokenNew
                         width: 260; height: 34
                         echoMode: TextInput.Password
-                        placeholderText: qsTr("Langlebiges Zugriffstoken"); placeholderTextColor: Theme.faint
+                        placeholderText: qsTr("Long-lived access token"); placeholderTextColor: Theme.faint
                         color: Theme.text; font.pixelSize: 13
                         background: Rectangle { radius: 9; color: Theme.panel; border.color: haTokenNew.activeFocus ? Theme.accent : Theme.line }
                         onAccepted: page.addHa()
@@ -129,13 +129,13 @@ Flickable {
                         background: Rectangle { radius: 9; color: Theme.panel; border.color: haNameNew.activeFocus ? Theme.accent : Theme.line }
                         onAccepted: page.addHa()
                     }
-                    NButton { text: qsTr("Hinzufügen"); primary: true
+                    NButton { text: qsTr("Add"); primary: true
                         enabled: haUrlNew.text.trim().length > 0 && haTokenNew.text.trim().length > 0; onClicked: page.addHa() }
                 }
                 Text {
                     visible: page.addKind === "homeassistant"
                     width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-                    text: qsTr("Nur http:// im Heimnetz, das hält die Verzögerung klein. Das Token bleibt im Dienst, die App bekommt es nicht wieder zu sehen.")
+                    text: qsTr("Only http:// on the home network, that keeps the delay short. The token stays in the service; the app never sees it again.")
                 }
             }
         }
@@ -150,12 +150,12 @@ Flickable {
                 Layout.fillWidth: true
                 opacity: off ? 0.6 : 1
                 title: qsTr(dev.name)
-                subtitle: off ? qsTr("Ausgeschlossen: NeoRGB fasst dieses Gerät nicht an")
-                              : [charge ? (charge.charging ? qsTr("Akku %1 %, lädt") : qsTr("Akku %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
+                subtitle: off ? qsTr("Excluded: NeoRGB does not touch this device")
+                              : [charge ? (charge.charging ? qsTr("Battery %1 %, charging") : qsTr("Battery %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [
-                    NButton { visible: dc.dev.key !== "openrgb" && dc.dev.kind !== "homeassistant"; text: dc.off ? qsTr("Wieder einbinden") : qsTr("Ausschließen"); primary: dc.off; danger: !dc.off
+                    NButton { visible: dc.dev.key !== "openrgb" && dc.dev.kind !== "homeassistant"; text: dc.off ? qsTr("Include again") : qsTr("Exclude"); primary: dc.off; danger: !dc.off
                         onClicked: backend.call("set_device", { key: dc.dev.key, disabled: !dc.off, name: dc.dev.name, kind: dc.dev.kind }) },
                     Rectangle { width: 10; height: 10; radius: 5; anchors.verticalCenter: parent.verticalCenter
                         color: dc.off ? Theme.faint : (dc.dev.status === "ok" ? Theme.good : (dc.dev.status === "starting" ? Theme.warn : Theme.bad)) }
@@ -165,8 +165,8 @@ Flickable {
                     width: parent.width; spacing: 14
                     Text { visible: dc.off; width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
                         text: dc.dev.kind === "commander_core"
-                              ? qsTr("Lüfter und Pumpe regelt dann die AIO selbst nach ihrer gespeicherten Kurve. Die Einstellung bleibt auch nach Neustarts.")
-                              : qsTr("Das Gerät behält sein eigenes Licht. Die Einstellung bleibt auch nach Neustarts.") }
+                              ? qsTr("The AIO then runs fans and pump on its stored curve. The setting survives restarts.")
+                              : qsTr("The device keeps its own lighting. The setting survives restarts.") }
                     Loader {
                         visible: !dc.off; active: !dc.off
                         width: parent.width
@@ -182,18 +182,18 @@ Flickable {
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0
                         width: parent.width; spacing: 4
-                        NSwitch { text: qsTr("Lüfter von NeoRGB steuern"); checked: page.devCfg(dc.dev.key).fan_control !== false
+                        NSwitch { text: qsTr("Let NeoRGB control the fans"); checked: page.devCfg(dc.dev.key).fan_control !== false
                             onToggled: backend.call("set_device", { key: dc.dev.key, fan_control: checked, restart: false }) }
                         Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
                             text: dc.dev.kind === "commander_core"
-                                  ? qsTr("Aus: Die AIO fährt ihre gespeicherte Kurve. Drehzahlen bleiben unter „Kühlung“ sichtbar.")
-                                  : dc.dev.kind === "amdgpu_fan" || dc.dev.kind === "nvidia_fan" ? qsTr("Aus: Die Grafikkarte regelt selbst. Drehzahlen bleiben unter „Kühlung“ sichtbar.")
-                                  : qsTr("Aus: Das BIOS regelt selbst. Drehzahlen bleiben unter „Kühlung“ sichtbar.") }
+                                  ? qsTr("Off: the AIO runs its stored curve. Speeds stay visible under “Cooling”.")
+                                  : dc.dev.kind === "amdgpu_fan" || dc.dev.kind === "nvidia_fan" ? qsTr("Off: the graphics card controls itself. Speeds stay visible under “Cooling”.")
+                                  : qsTr("Off: the BIOS is in control. Speeds stay visible under “Cooling”.") }
                     }
                     RowLayout {
                         visible: !dc.off && (dc.dev.zones || []).length > 0
                         width: Math.min(parent.width, 720); spacing: 24
-                        Text { text: qsTr("Mindesthelligkeit"); color: Theme.muted; font.pixelSize: 13 }
+                        Text { text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13 }
                         NSlider { Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.devCfg(dc.dev.key).min_brightness || 0
                             onPressedChanged: if (!pressed) backend.call("set_device", { key: dc.dev.key, min_brightness: Math.round(value), restart: false }) }
                     }
@@ -224,14 +224,14 @@ Flickable {
                         x: 14; y: 14; width: parent.width - 28; spacing: 10
                         RowLayout {
                             width: parent.width
-                            Text { text: qsTr("Kanal %1").arg(chBox.ch + 1); color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                            Text { text: qsTr("Channel %1").arg(chBox.ch + 1); color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
                             Text { text: chBox.total + " LEDs"; color: chBox.total > 204 ? Theme.bad : Theme.accent; font.pixelSize: 13 }
                             Item { Layout.fillWidth: true }
-                            NButton { text: chBox.testing ? qsTr("Zählen beenden") : qsTr("LEDs zählen"); primary: !chBox.its.length && !chBox.testing
+                            NButton { text: chBox.testing ? qsTr("Stop counting") : qsTr("Count LEDs"); primary: !chBox.its.length && !chBox.testing
                                 onClicked: backend.call("led_test", { key: dev.key, ch: chBox.ch, block: chBox.testPreset.leds, on: !chBox.testing }) }
-                            NButton { text: qsTr("Aufblinken"); enabled: page.zoneFor(dev.key, chBox.ch) !== null
+                            NButton { text: qsTr("Flash"); enabled: page.zoneFor(dev.key, chBox.ch) !== null
                                 onClicked: backend.call("identify", { zone: dev.key + "/ch" + chBox.ch }) }
-                            NButton { text: qsTr("Leeren"); danger: true; enabled: chBox.its.length > 0; onClicked: page.saveItems(dev.key, chBox.ch, []) }
+                            NButton { text: qsTr("Clear"); danger: true; enabled: chBox.its.length > 0; onClicked: page.saveItems(dev.key, chBox.ch, []) }
                         }
                         Rectangle {
                             visible: chBox.testing
@@ -241,11 +241,11 @@ Flickable {
                                 id: tcol
                                 x: 12; y: 12; width: parent.width - 24; spacing: 10
                                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.text; font.pixelSize: 13
-                                    text: qsTr("Jedes Teil an diesem Kanal leuchtet jetzt in einer eigenen Farbe (je %1 LEDs, Typ oben im Auswahlfeld). Schau ins Gehäuse und zähle die Farben in dieser Reihenfolge:").arg(dev.test ? dev.test.block : 10) }
+                                    text: qsTr("Each part on this channel now lights up in its own colour (%1 LEDs each, type from the list above). Look into the case and count the colours in this order:").arg(dev.test ? dev.test.block : 10) }
                                 Row {
                                     spacing: 10
                                     Repeater {
-                                        model: [["#ff0000", qsTr("Rot")], ["#00ff00", qsTr("Grün")], ["#003cff", qsTr("Blau")], ["#ffc800", qsTr("Gelb")], ["#dc00ff", qsTr("Lila")], ["#00e6e6", qsTr("Türkis")], ["#ffffff", qsTr("Weiß")], ["#ff5000", qsTr("Orange")]]
+                                        model: [["#ff0000", qsTr("Red")], ["#00ff00", qsTr("Green")], ["#003cff", qsTr("Blue")], ["#ffc800", qsTr("Yellow")], ["#dc00ff", qsTr("Purple")], ["#00e6e6", qsTr("Cyan")], ["#ffffff", qsTr("White")], ["#ff5000", qsTr("Orange")]]
                                         Column {
                                             spacing: 4
                                             Rectangle { width: 46; height: 14; radius: 7; color: modelData[0]; anchors.horizontalCenter: parent.horizontalCenter }
@@ -254,17 +254,17 @@ Flickable {
                                     }
                                 }
                                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-                                    text: qsTr("Was dunkel bleibt oder seine alten Farben behält, hängt nicht an diesem Kanal. Ist eine Farbe nur halb zu sehen, oben einen anderen Typ wählen und neu zählen.") }
+                                    text: qsTr("Whatever stays dark or keeps its old colours is not on this channel. If a colour only shows on half a part, pick another type above and count again.") }
                                 Row {
                                     spacing: 6
-                                    Text { text: qsTr("Ich sehe:"); color: Theme.text; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: qsTr("I see:"); color: Theme.text; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                                     Repeater {
                                         model: 8
-                                        NButton { text: (index + 1) === 1 ? qsTr("1 Farbe") : (index + 1) + ""; onClicked: {
+                                        NButton { text: (index + 1) === 1 ? qsTr("1 colour") : (index + 1) + ""; onClicked: {
                                             var a = []; for (var i = 0; i <= index; i++) a.push({ name: chBox.testPreset.name, leds: chBox.testPreset.leds, kind: chBox.testPreset.kind })
                                             page.saveItems(dev.key, chBox.ch, a) } }
                                     }
-                                    NButton { text: qsTr("nichts"); danger: true; onClicked: backend.call("led_test", { key: dev.key, ch: chBox.ch, on: false }) }
+                                    NButton { text: qsTr("nothing"); danger: true; onClicked: backend.call("led_test", { key: dev.key, ch: chBox.ch, on: false }) }
                                 }
                             }
                         }
@@ -288,11 +288,11 @@ Flickable {
                                             onClicked: { var a = chBox.its.slice(); a.splice(index, 1); page.saveItems(dev.key, chBox.ch, a) } } }
                                 }
                             }
-                            Text { visible: !chBox.its.length; text: qsTr("Nichts eingetragen: der Hub behält sein eigenes Licht"); color: Theme.faint; font.pixelSize: 12; height: 30; verticalAlignment: Text.AlignVCenter }
+                            Text { visible: !chBox.its.length; text: qsTr("Nothing entered: the hub keeps its own lighting"); color: Theme.faint; font.pixelSize: 12; height: 30; verticalAlignment: Text.AlignVCenter }
                         }
                         Row {
                             spacing: 8
-                            NCombo { id: pre; width: 340; model: page.presets.map(function (p) { return { name: qsTr(p.name) } }).concat([{ name: qsTr("Eigene Anzahl…") }]); textRole: "name" }
+                            NCombo { id: pre; width: 340; model: page.presets.map(function (p) { return { name: qsTr(p.name) } }).concat([{ name: qsTr("Custom count…") }]); textRole: "name" }
                             SpinBox {
                                 id: cnt
                                 visible: pre.currentIndex === page.presets.length
@@ -300,7 +300,7 @@ Flickable {
                                 height: 34
                                 palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
                             }
-                            NButton { text: qsTr("Hinzufügen"); primary: true; onClicked: {
+                            NButton { text: qsTr("Add"); primary: true; onClicked: {
                                 var p = pre.currentIndex < page.presets.length ? page.presets[pre.currentIndex] : { name: cnt.value + " LEDs", leds: cnt.value, kind: "linear" }
                                 var a = chBox.its.slice(); a.push({ name: p.name, leds: p.leds, kind: p.kind }); page.saveItems(dev.key, chBox.ch, a) } }
                         }
@@ -309,7 +309,7 @@ Flickable {
             }
             Row {
                 spacing: 12
-                Text { text: qsTr("Wenn NeoRGB nicht läuft:"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: qsTr("When NeoRGB is not running:"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                 NCombo {
                     width: 260
                     property var keys: st.hw_effects || []
@@ -326,20 +326,20 @@ Flickable {
         id: ccC
         Column {
             spacing: 10
-            Text { text: qsTr("Die angeschlossenen Lüfter und die Pumpe meldet der Commander CORE selbst."); color: Theme.muted; font.pixelSize: 13 }
+            Text { text: qsTr("The Commander CORE reports the connected fans and the pump itself."); color: Theme.muted; font.pixelSize: 13 }
             Repeater {
                 model: dev.detected || []
                 Row {
                     spacing: 12
-                    property var names: [qsTr("Pumpe"), qsTr("Lüfter %1").arg(1), qsTr("Lüfter %1").arg(2), qsTr("Lüfter %1").arg(3), qsTr("Lüfter %1").arg(4), qsTr("Lüfter %1").arg(5), qsTr("Lüfter %1").arg(6)]
+                    property var names: [qsTr("Pump"), qsTr("Fan %1").arg(1), qsTr("Fan %1").arg(2), qsTr("Fan %1").arg(3), qsTr("Fan %1").arg(4), qsTr("Fan %1").arg(5), qsTr("Fan %1").arg(6)]
                     property var over: (page.devCfg(dev.key).ports || {})[String(index)]
                     Text { text: names[index]; color: Theme.text; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: modelData ? qsTr("%1 LEDs erkannt").arg(modelData) : qsTr("nichts erkannt"); color: modelData ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 160; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: modelData ? qsTr("%1 LEDs detected").arg(modelData) : qsTr("nothing detected"); color: modelData ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 160; anchors.verticalCenter: parent.verticalCenter }
                     NCombo {
                         width: 220
                         visible: index > 0
                         property var opts: [-1, 0, 4, 8, 10, 12, 16, 34]
-                        model: opts.map(function (n) { return { name: n < 0 ? qsTr("automatisch") : (n === 0 ? qsTr("aus") : n + " LEDs") } }); textRole: "name"
+                        model: opts.map(function (n) { return { name: n < 0 ? qsTr("automatic") : (n === 0 ? qsTr("off") : n + " LEDs") } }); textRole: "name"
                         currentIndex: parent.over === undefined || parent.over === null ? 0 : opts.indexOf(parent.over)
                         onActivated: function (i) { var p = {}; p[String(index)] = opts[i] < 0 ? null : opts[i]; backend.call("set_device", { key: dev.key, ports: p }) }
                     }
@@ -354,9 +354,9 @@ Flickable {
         Column {
             spacing: 8
             Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
-                text: qsTr("%1 Lüfter · eingestellt wird unter „Kühlung“.").arg((dev.fans || []).length) + " " + (dev.kind === "hwmon_fans"
-                      ? qsTr("Anschlüsse erscheinen, sobald dort einmal ein Lüfter gedreht hat. Stoppt NeoRGB, regelt wieder das BIOS.")
-                      : dev.kind === "amdgpu_fan" ? qsTr("Die Kurve läuft in der Grafikkarte selbst, gegen die Hotspot-Temperatur.") : "") }
+                text: qsTr("%1 fans · set them up under “Cooling”.").arg((dev.fans || []).length) + " " + (dev.kind === "hwmon_fans"
+                      ? qsTr("Headers show up once a fan has spun on them. When NeoRGB stops, the BIOS takes over again.")
+                      : dev.kind === "amdgpu_fan" ? qsTr("The curve runs in the graphics card itself, against the hotspot temperature.") : "") }
             Text { visible: !!dev.error; width: parent.width; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 13; text: qsTr(dev.error || "") }
             Row {
                 visible: !!dev.fix_cmd
@@ -367,7 +367,7 @@ Flickable {
                     TextEdit { id: cmdText; anchors.centerIn: parent; text: dev.fix_cmd || ""; readOnly: true; selectByMouse: true
                         color: Theme.text; selectionColor: Theme.accent; font.family: "monospace"; font.pixelSize: 13 }
                 }
-                NButton { text: qsTr("Kopieren"); onClicked: backend.copyText(dev.fix_cmd) }
+                NButton { text: qsTr("Copy"); onClicked: backend.copyText(dev.fix_cmd) }
             }
         }
     }
@@ -389,8 +389,8 @@ Flickable {
             }
             Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13
                 color: dev.status === "offline" ? Theme.bad : Theme.muted
-                text: dev.status === "offline" ? qsTr("Nicht erreichbar, NeoRGB versucht es alle 30 s erneut.")
-                    : qsTr("Wird der Bildschirm kurz sehr hell (Strobo, Lichtstrahlen in Rave-Videos), schaltet NeoRGB diese Lichter mit. Danach bekommen sie ihren alten Zustand zurück.") }
+                text: dev.status === "offline" ? qsTr("Not reachable, NeoRGB tries again every 30 s.")
+                    : qsTr("When the screen briefly gets very bright (strobes, light beams in rave videos), NeoRGB switches these lights along. Afterwards they get their old state back.") }
             Row {
                 spacing: 10
                 TextField {
@@ -400,15 +400,15 @@ Flickable {
                     background: Rectangle { radius: 9; color: Theme.panel; border.color: haRename.activeFocus ? Theme.accent : Theme.line }
                     onEditingFinished: if (text.trim() !== dev.name) backend.call("set_homeassistant", { name: text.trim() })
                 }
-                NButton { text: qsTr("Home Assistant öffnen"); onClicked: Qt.openUrlExternally(dev.path) }
-                NButton { text: qsTr("Entfernen"); danger: true; onClicked: backend.call("remove_homeassistant", {}) }
+                NButton { text: qsTr("Open Home Assistant"); onClicked: Qt.openUrlExternally(dev.path) }
+                NButton { text: qsTr("Remove"); danger: true; onClicked: backend.call("remove_homeassistant", {}) }
             }
-            NSwitch { text: qsTr("Raumlicht blitzt mit dem Bildschirm"); checked: !!ha.cfg.enabled
+            NSwitch { text: qsTr("Room lights flash with the screen"); checked: !!ha.cfg.enabled
                 enabled: (ha.cfg.entities || []).length > 0
                 onToggled: backend.call("set_homeassistant", { enabled: checked }) }
             GridLayout {
                 width: parent.width; columns: 2; columnSpacing: 24; rowSpacing: 8
-                Text { text: qsTr("Lichter"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Lights"); color: Theme.muted; font.pixelSize: 13 }
                 TextField {
                     id: haEnt
                     Layout.fillWidth: true; Layout.preferredHeight: 34
@@ -418,29 +418,29 @@ Flickable {
                     background: Rectangle { radius: 9; color: Theme.panel; border.color: haEnt.activeFocus ? Theme.accent : Theme.line }
                     onAccepted: ha.save()
                 }
-                Text { text: qsTr("Schwelle"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Threshold"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.fillWidth: true; from: 5; to: 100; stepSize: 1; suffix: " %"; set: ha.cfg.threshold || 54
                     onPressedChanged: if (!pressed) backend.call("set_homeassistant", { threshold: value }) }
-                Text { text: qsTr("Blitze pro Sekunde höchstens"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Flashes per second at most"); color: Theme.muted; font.pixelSize: 13 }
                 NSlider { Layout.fillWidth: true; from: 1; to: 20; stepSize: 1; set: ha.cfg.max_rate || 10
                     onPressedChanged: if (!pressed) backend.call("set_homeassistant", { max_rate: value }) }
-                Text { text: qsTr("Neues Token"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("New token"); color: Theme.muted; font.pixelSize: 13 }
                 TextField {
                     id: haToken
                     Layout.fillWidth: true; Layout.preferredHeight: 34
                     echoMode: TextInput.Password
-                    placeholderText: qsTr("gespeichert, zum Ändern neu eintragen"); placeholderTextColor: Theme.faint
+                    placeholderText: qsTr("stored, enter a new one to change it"); placeholderTextColor: Theme.faint
                     color: Theme.text; font.pixelSize: 13
                     background: Rectangle { radius: 9; color: Theme.panel; border.color: haToken.activeFocus ? Theme.accent : Theme.line }
                     onAccepted: ha.save()
                 }
             }
             Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-                text: qsTr("Relais und Lampen schalten dabei sehr oft, nicht jedes Licht verträgt das auf Dauer.") }
+                text: qsTr("Relays and lamps switch very often this way; not every light takes that for long.") }
             Row {
                 spacing: 10
-                NButton { text: qsTr("Speichern"); primary: true; onClicked: ha.save() }
-                NButton { text: qsTr("Verbindung testen")
+                NButton { text: qsTr("Save"); primary: true; onClicked: ha.save() }
+                NButton { text: qsTr("Test connection")
                     onClicked: backend.call("test_homeassistant", { token: haToken.text, entities: haEnt.text }) }
             }
             Text {
@@ -448,9 +448,9 @@ Flickable {
                 width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12
                 color: ha.test && ha.test.ok ? Theme.muted : Theme.bad
                 text: !ha.test ? "" : !ha.test.ok ? qsTr(ha.test.error || "")
-                    : qsTr("Verbunden") + " · " + Object.keys(ha.test.entities || {}).map(function (k) {
+                    : qsTr("Connected") + " · " + Object.keys(ha.test.entities || {}).map(function (k) {
                           var e = ha.test.entities[k]
-                          return e.state === "missing" ? qsTr("%1 gibt es nicht").arg(k) : e.name + " (" + e.state + ")" }).join(", ")
+                          return e.state === "missing" ? qsTr("%1 does not exist").arg(k) : e.name + " (" + e.state + ")" }).join(", ")
             }
             Row {
                 visible: !!ha.live.active
@@ -462,12 +462,12 @@ Flickable {
                     Rectangle { x: parent.width * (ha.cfg.threshold || 54) / 100 - 1; y: -3; width: 2; height: 14; color: Theme.text }
                 }
                 Text { color: Theme.muted; font.pixelSize: 12
-                    text: qsTr("Bild %1 % · Licht %2 · %3 Blitze").arg(Math.round((ha.live.level || 0) * 100))
-                          .arg(ha.live.on ? qsTr("an") : qsTr("aus")).arg(ha.live.flashes || 0) }
+                    text: qsTr("Picture %1 % · light %2 · %3 flashes").arg(Math.round((ha.live.level || 0) * 100))
+                          .arg(ha.live.on ? qsTr("on") : qsTr("off")).arg(ha.live.flashes || 0) }
             }
             Text {
                 visible: !!ha.live.active
-                text: qsTr("Blitzt nur bei kurzen Spitzen über die Schwelle. Lange helle Stellen lassen das Licht aus.")
+                text: qsTr("Flashes only on short peaks above the threshold. Long bright stretches leave the light off.")
                 color: Theme.faint; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap
             }
             Text {
@@ -486,8 +486,8 @@ Flickable {
             Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13
                 color: dev.status === "ok" ? Theme.muted : Theme.bad
                 text: dev.status === "ok"
-                      ? qsTr("WLED über das Netzwerk · %1 LEDs. Läuft NeoRGB nicht, zeigt WLED nach ein paar Sekunden wieder seinen eigenen Effekt.").arg(dev.leds)
-                      : qsTr("Nicht erreichbar, NeoRGB versucht es alle 10 s erneut.") + (dev.error ? " (" + qsTr(dev.error) + ")" : "") }
+                      ? qsTr("WLED over the network · %1 LEDs. When NeoRGB is not running, WLED shows its own effect again after a few seconds.").arg(dev.leds)
+                      : qsTr("Not reachable, NeoRGB retries every 10 s.") + (dev.error ? " (" + qsTr(dev.error) + ")" : "") }
             Row {
                 spacing: 10
                 TextField {
@@ -497,8 +497,8 @@ Flickable {
                     background: Rectangle { radius: 9; color: Theme.panel; border.color: wRename.activeFocus ? Theme.accent : Theme.line }
                     onEditingFinished: if (text.trim() !== dev.name) backend.call("rename_wled", { key: dev.key, name: text.trim() })
                 }
-                NButton { text: qsTr("WLED-Oberfläche öffnen"); onClicked: Qt.openUrlExternally(dev.path) }
-                NButton { text: qsTr("Entfernen"); danger: true; onClicked: backend.call("remove_wled", { key: dev.key }) }
+                NButton { text: qsTr("Open WLED interface"); onClicked: Qt.openUrlExternally(dev.path) }
+                NButton { text: qsTr("Remove"); danger: true; onClicked: backend.call("remove_wled", { key: dev.key }) }
             }
             // own segments by LED address, e.g. one per edge of the monitor
             Column {
@@ -509,12 +509,12 @@ Flickable {
                 readonly property var starts: { var o = [], a = 0; for (var i = 0; i < segs.length; i++) { o.push(a); a += segs[i] } return o }
                 readonly property bool own: (dev.split || []).length > 0
                 Item { width: 1; height: 4 }
-                SectionLabel { text: qsTr("Segmente") }
+                SectionLabel { text: qsTr("Segments") }
                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-                    text: qsTr("Teilt den Strip nach LED-Adresse in Abschnitte, z. B. einen pro Monitorkante. Jeder Abschnitt lässt sich in der Bildschirm-Anordnung einzeln platzieren. Die erste LED hat die Adresse 0.") }
+                    text: qsTr("Splits the strip into sections by LED address, e.g. one per edge of the monitor. Each section can be placed on its own in the screen layout. The first LED has address 0.") }
                 Row {
                     spacing: 10
-                    Text { text: qsTr("Erste LED jedes Segments"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: qsTr("First LED of each segment"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                     TextField {
                         id: segF
                         width: 260; height: 34
@@ -525,13 +525,13 @@ Flickable {
                         validator: RegularExpressionValidator { regularExpression: /[0-9 ,;]*/ }
                         onAccepted: segApply.clicked()
                     }
-                    NButton { id: segApply; text: qsTr("Übernehmen"); primary: true
+                    NButton { id: segApply; text: qsTr("Apply"); primary: true
                         onClicked: {
                             var v = segF.text.split(/[ ,;]+/).map(function (x) { return parseInt(x) })
                                          .filter(function (x) { return x > 0 && x < dev.leds })
                             backend.call("set_device", { key: dev.key, split: v })
                         } }
-                    NButton { visible: wseg.own; text: qsTr("Segmente aus WLED verwenden")
+                    NButton { visible: wseg.own; text: qsTr("Use WLED's segments")
                         onClicked: backend.call("set_device", { key: dev.key, split: [] }) }
                 }
                 Flow {
@@ -551,10 +551,10 @@ Flickable {
                 Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12
                     readonly property bool fromWled: !wseg.own && (dev.wled_segs || []).length > 1
                     color: fromWled ? Theme.warn : Theme.faint
-                    text: (wseg.segs.length > 1 ? qsTr("Klick auf ein Segment lässt es 4 s weiß leuchten.") + " " : "")
-                        + (wseg.own ? qsTr("Eigene Aufteilung, in NeoRGB gespeichert. Sie bleibt auch, wenn WLED neu startet.")
-                        : fromWled ? qsTr("Diese Segmente kommen aus WLED. Sind sie dort nicht gespeichert, sind sie nach einem WLED-Neustart weg. „Übernehmen“ speichert sie in NeoRGB.")
-                        : qsTr("Noch keine Aufteilung. Startadressen eintragen und „Übernehmen“ klicken.")) }
+                    text: (wseg.segs.length > 1 ? qsTr("Click a segment to light it white for 4 s.") + " " : "")
+                        + (wseg.own ? qsTr("Own split, stored in NeoRGB. It stays when WLED restarts.")
+                        : fromWled ? qsTr("These segments come from WLED. If they are not saved there, they are gone after WLED restarts. “Apply” stores them in NeoRGB.")
+                        : qsTr("No split yet. Enter the start addresses and click “Apply”.")) }
             }
         }
     }
@@ -563,14 +563,14 @@ Flickable {
         id: otherC
         Column {
             spacing: 10
-            Text { text: qsTr("Über OpenRGB angebunden · %1").arg(dev.path || ""); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
+            Text { text: qsTr("Connected through OpenRGB · %1").arg(dev.path || ""); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
             Repeater {
                 model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && z.kind === "matrix" })
                 Row {
                     spacing: 12
-                    NButton { text: qsTr("Tastatur einrichten …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }
+                    NButton { text: qsTr("Set up keyboard …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }
                     Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
-                        text: qsTr("Ordnet die LEDs wie die echten Tasten an, für Bildschirm-Effekt und Farbverläufe.")
+                        text: qsTr("Arranges the LEDs like the real keys, for the screen effect and gradients.")
                         width: Math.max(0, parent.parent.width - x); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
             }
@@ -583,7 +583,7 @@ Flickable {
                     readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || []
                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: 220; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                     Text { text: modelData.count + " LEDs"; color: modelData.count ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 80; anchors.verticalCenter: parent.verticalCenter }
-                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 Teile · Layout bearbeiten").arg(zrow.chain.length); onClicked: page.win.openHeaderLayout(dev.key + "/z" + modelData.index) }
+                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 parts · edit layout").arg(zrow.chain.length); onClicked: page.win.openHeaderLayout(dev.key + "/z" + modelData.index) }
                     SpinBox {
                         id: zs
                         visible: modelData.max > modelData.min
@@ -612,14 +612,14 @@ Flickable {
                             }
                         }
                     }
-                    NButton { visible: zs.visible; text: qsTr("Übernehmen"); enabled: zs.value !== modelData.count
+                    NButton { visible: zs.visible; text: qsTr("Apply"); enabled: zs.value !== modelData.count
                         onClicked: backend.call("set_orgb_zone", { key: dev.key, zone: modelData.index, size: zs.value }) }
                 }
             }
             // once below the headers: in the rows it ran out of the card
             Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
                 visible: (dev.orgb_zones || []).some(function (z) { return z.max > z.min && z.count === 0 })
-                text: qsTr("ARGB-Anschluss: Anzahl der LEDs eintragen, dann unter Beleuchtung mit dem Stift die Teile eintragen") }
+                text: qsTr("ARGB header: enter the number of LEDs, then add the parts under Lighting with the pencil") }
         }
     }
 }

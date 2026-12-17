@@ -172,7 +172,7 @@ impl Client {
         let url = url.trim().trim_end_matches('/');
         if url.starts_with("https://") {
             return Err(
-                "Nur http:// geht, bitte die Adresse im Heimnetz eintragen (z. B. http://homeassistant.local:8123)"
+                "Only http:// works, please enter the address in the home network (e.g. http://homeassistant.local:8123)"
                     .into(),
             );
         }
@@ -207,10 +207,10 @@ impl Client {
         };
         let text = match reply.and_then(|mut r| r.body_mut().read_to_string()) {
             Ok(t) => t,
-            Err(ureq::Error::StatusCode(401)) => return Err("Home Assistant lehnt den Token ab".into()),
-            Err(ureq::Error::StatusCode(404)) => return Err(format!("{path} nicht gefunden")),
+            Err(ureq::Error::StatusCode(401)) => return Err("Home Assistant refuses the token".into()),
+            Err(ureq::Error::StatusCode(404)) => return Err(format!("{path} not found")),
             Err(ureq::Error::StatusCode(c)) => return Err(format!("Home Assistant antwortet {c}")),
-            Err(e) => return Err(format!("Home Assistant nicht erreichbar ({e})")),
+            Err(e) => return Err(format!("Home Assistant not reachable ({e})")),
         };
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
@@ -252,7 +252,7 @@ pub fn test_connection(url: &str, token: &str, entities: &Value) -> Value {
                 Ok(st) => {
                     json!({"name": st["attributes"]["friendly_name"].as_str().unwrap_or(&e), "state": st["state"]})
                 }
-                Err(err) if err.ends_with("nicht gefunden") => json!({"name": e, "state": "missing"}),
+                Err(err) if err.ends_with("not found") => json!({"name": e, "state": "missing"}),
                 Err(err) => return Err(err),
             };
             out.insert(e, v);

@@ -36,23 +36,23 @@ Flickable {
         spacing: Theme.gap
 
         Column {
-            Text { text: qsTr("Übersicht"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("%1 Geräte · %2 Lüfter/Pumpen · %3 Lichtzonen").arg((st.devices || []).length).arg((st.fans || []).length).arg((st.zones || []).length); color: Theme.muted; font.pixelSize: 13 }
+            Text { text: qsTr("Overview"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+            Text { text: qsTr("%1 devices · %2 fans/pumps · %3 lighting zones").arg((st.devices || []).length).arg((st.fans || []).length).arg((st.zones || []).length); color: Theme.muted; font.pixelSize: 13 }
         }
 
         GridLayout {
             Layout.fillWidth: true
             columns: page.width > 1100 ? (win.hasLiquid ? 4 : 3) : (win.hasLiquid ? 2 : 3)
             columnSpacing: Theme.gap; rowSpacing: Theme.gap
-            Stat { visible: win.hasLiquid; Layout.fillWidth: true; label: qsTr("Wasser"); value: Theme.fmt(win.sensor("liquid")); unit: "°C"
-                tint: Theme.accent; fill: (win.sensor("liquid") - 20) / 30; sub: qsTr("AIO-Kühlmittel") }
+            Stat { visible: win.hasLiquid; Layout.fillWidth: true; label: qsTr("Liquid"); value: Theme.fmt(win.sensor("liquid")); unit: "°C"
+                tint: Theme.accent; fill: (win.sensor("liquid") - 20) / 30; sub: qsTr("AIO coolant") }
             Stat { Layout.fillWidth: true; label: "CPU"; value: Theme.fmt(win.sensor("cpu")); unit: "°C"
                 tint: Theme.accent2; fill: (win.sensor("cpu") - 25) / 70; sub: "Tctl" }
             Stat { Layout.fillWidth: true; label: "GPU"; value: Theme.fmt(win.sensor("gpu")); unit: "°C"
                 tint: Theme.pink; fill: (win.sensor("gpu") - 25) / 85; sub: qsTr("Hotspot") }
-            Stat { Layout.fillWidth: true; label: qsTr("Pumpe"); value: page.pump() && page.pump().rpm != null ? page.pump().rpm : "–"; unit: "rpm"
+            Stat { Layout.fillWidth: true; label: qsTr("Pump"); value: page.pump() && page.pump().rpm != null ? page.pump().rpm : "–"; unit: "rpm"
                 tint: Theme.good; fill: page.pump() && page.pump().duty != null ? page.pump().duty / 100 : -1
-                sub: page.pump() && page.pump().duty != null ? qsTr("%1 % Leistung").arg(Math.round(page.pump().duty)) : "" }
+                sub: page.pump() && page.pump().duty != null ? qsTr("%1 % power").arg(Math.round(page.pump().duty)) : "" }
         }
 
         RowLayout {
@@ -62,10 +62,10 @@ Flickable {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 3
                 Layout.alignment: Qt.AlignTop
-                title: qsTr("Temperaturen"); subtitle: qsTr("letzte 10 Minuten")
+                title: qsTr("Temperatures"); subtitle: qsTr("last 10 minutes")
                 header: [
                     Row { spacing: 14
-                        Repeater { model: (win.hasLiquid ? [[qsTr("Wasser"), Theme.accent]] : []).concat([["CPU", Theme.accent2], ["GPU", Theme.pink]])
+                        Repeater { model: (win.hasLiquid ? [[qsTr("Liquid"), Theme.accent]] : []).concat([["CPU", Theme.accent2], ["GPU", Theme.pink]])
                             Row { spacing: 6
                                 Rectangle { width: 10; height: 3; radius: 2; color: modelData[1]; anchors.verticalCenter: parent.verticalCenter }
                                 Text { text: modelData[0]; color: Theme.muted; font.pixelSize: 12 } } } }
@@ -83,7 +83,7 @@ Flickable {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 2
                 Layout.alignment: Qt.AlignTop
-                title: qsTr("Lüfter & Pumpe")
+                title: qsTr("Fans & pump")
                 Column {
                     width: parent.width; spacing: 14
                     Repeater {
@@ -106,25 +106,25 @@ Flickable {
                             }
                         }
                     }
-                    Text { visible: !(st.fans || []).length; text: qsTr("Keine Lüftersteuerung gefunden"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: !(st.fans || []).length; text: qsTr("No fan controller found"); color: Theme.muted; font.pixelSize: 13 }
                 }
             }
         }
 
         Card {
             Layout.fillWidth: true
-            title: qsTr("Beleuchtung")
+            title: qsTr("Lighting")
             subtitle: {
                 var g = ((st.config || {}).lighting || {}).global || {}
                 var e = (st.effects || {})[g.effect]
-                return qsTr("Aktueller Effekt: %1").arg(e ? qsTr(e.name) : (g.effect || "–"))
+                return qsTr("Current effect: %1").arg(e ? qsTr(e.name) : (g.effect || "–"))
             }
-            header: [ NButton { text: qsTr("Bearbeiten"); onClicked: win.page = 2 } ]
+            header: [ NButton { text: qsTr("Edit"); onClicked: win.page = 2 } ]
             Column {
                 width: parent.width; spacing: 14
                 Row {
                     width: parent.width; spacing: 14
-                    Text { text: qsTr("Helligkeit"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter; width: 80 }
+                    Text { text: qsTr("Brightness"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter; width: 80 }
                     NSlider {
                         width: Math.min(420, parent.width - 100); from: 0; to: 100; suffix: " %"
                         set: ((st.config || {}).lighting || {}).brightness || 0

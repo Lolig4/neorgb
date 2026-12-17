@@ -17,7 +17,7 @@ Row {
     }
     Column {
         width: stats.width * 0.4; spacing: 4
-        SectionLabel { text: qsTr("Durchschnitt") }
+        SectionLabel { text: qsTr("Average") }
         Text { text: stats.known.length ? Theme.fmt(stats.known.reduce(function (a, b) { return a + b.t }, 0) / stats.known.length) + " °C" : "–"
             color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold }
     }

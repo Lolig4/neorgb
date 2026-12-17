@@ -29,8 +29,8 @@ Popup {
         Column {
             id: head
             width: parent.width; spacing: 2
-            Text { text: qsTr("Sensoren wählen"); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
-            Text { text: qsTr("%1 ausgewählt").arg(pop.chosen.length); color: Theme.muted; font.pixelSize: 12 }
+            Text { text: qsTr("Choose sensors"); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text { text: qsTr("%1 selected").arg(pop.chosen.length); color: Theme.muted; font.pixelSize: 12 }
         }
         ListView {
             id: lv
@@ -66,6 +66,6 @@ Popup {
                 }
             }
         }
-        NButton { id: done; anchors { right: parent.right; bottom: parent.bottom } text: qsTr("Fertig"); primary: true; onClicked: pop.close() }
+        NButton { id: done; anchors { right: parent.right; bottom: parent.bottom } text: qsTr("Done"); primary: true; onClicked: pop.close() }
     }
 }

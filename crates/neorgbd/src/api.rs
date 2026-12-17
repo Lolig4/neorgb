@@ -105,7 +105,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let zone = text(p, "zone")?;
             let layout = p["layout"].as_str();
             if layout.is_some_and(|l| !keyboard::LAYOUTS.contains(&l)) {
-                return Err("unbekanntes Layout".into());
+                return Err("unknown layout".into());
             }
             s.change(|c| keymap(entry(entry(&mut c["lighting"], "keymaps", json!({})), zone, json!({})), layout, p));
             s.keymaps.store(true, Ordering::Relaxed);
@@ -180,14 +180,14 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             // the LED count set up for the header, as the service reports it
             let now = {
                 let view = s.view.lock().unwrap();
-                let dev = view.devices.iter().find(|d| d["key"] == key).ok_or("Gerät nicht gefunden")?;
+                let dev = view.devices.iter().find(|d| d["key"] == key).ok_or("Device not found")?;
                 let z = dev["orgb_zones"].as_array().into_iter().flatten().find(|z| z["index"] == zone);
                 z.and_then(|z| z["count"].as_u64()).unwrap_or(0) as usize
             };
             let light = s.cfg.lock().unwrap().data["lighting"].clone();
             let (chain, total) = components::clean_chain(&p["chain"], &light)?;
             if !chain.is_empty() && total > now {
-                return Err(format!("{total} LEDs passen nicht, eingestellt sind {now}"));
+                return Err(format!("{total} LEDs do not fit, {now} are set"));
             }
             s.change(|c| {
                 let d = entry(&mut c["devices"], key, json!({}));
@@ -214,7 +214,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let id = s.change(|c| -> Result<String> {
                 // the part is looked up first: nothing is saved for a place that is not there
                 if place.as_ref().is_some_and(|at| c.pointer(at).is_none()) {
-                    return Err("Teil nicht gefunden".into());
+                    return Err("There is no part at this place".into());
                 }
                 let id = components::save_component(&mut c["lighting"], p)?;
                 if let Some(item) = place.as_ref().and_then(|at| c.pointer_mut(at)) {
@@ -237,7 +237,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         "set_mouse" => {
             let key = text(p, "key")?;
             let mut mice = s.mice.lock().unwrap();
-            let d = mice.get_mut(key).ok_or("Die Einstellungen der Maus sind noch nicht gelesen")?;
+            let d = mice.get_mut(key).ok_or("The settings of the mouse have not been read yet")?;
             if p["reload"] != true {
                 mouse::expect(d, p);
             }
@@ -281,7 +281,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let text = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
             let (url, token) = (text("url"), text("token"));
             if url.is_empty() || token.is_empty() {
-                return Err("Bitte Adresse und Zugriffstoken eintragen".into());
+                return Err("Please enter the address and access token".into());
             }
             // only a server that answers and takes the token becomes a device
             Client::new(&url, &token)?.ping()?;
@@ -316,7 +316,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             return Ok(res);
         }
         "led_test" | "hw_config" | "set_openrgb" => {
-            return Err(format!("{method}: im neuen Dienst noch nicht eingebaut"));
+            return Err(format!("{method}: not built into the new service yet"));
         }
         _ => return Err(format!("unknown method {method}")),
     }
@@ -340,7 +340,7 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
             let pair = |v: &Value| Some((v[0].as_f64()?, v[1].as_f64()?.clamp(0.0, 100.0)));
             let mut points: Vec<_> = p["curve"]["points"].as_array().into_iter().flatten().filter_map(pair).collect();
             if points.len() < 2 {
-                return Err("eine Kurve braucht mindestens 2 Punkte".into());
+                return Err("a curve needs at least 2 points".into());
             }
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
             let curve = entry(&mut c["curves"], text(p, "id")?, json!({}));
@@ -366,7 +366,7 @@ fn cooling(c: &mut Value, method: &str, p: &Value, pump: bool) -> Result<()> {
             let id = text(p, "id")?;
             if c["channels"].as_object().into_iter().flatten().any(|(_, ch)| ch["mode"] == "curve" && ch["curve"] == id)
             {
-                return Err("Kurve wird noch verwendet".into());
+                return Err("The curve is still in use".into());
             }
             c["curves"].as_object_mut().and_then(|m| m.shift_remove(id));
         }
@@ -471,7 +471,7 @@ fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
     }
     let own = zone.map(|z| &l["zones"][z]["spec"]).filter(|s| s.is_object());
     let spec = lighting::snapshot(own.unwrap_or(&l["global"]));
-    let effect = BUILTIN["effects"][spec["effect"].as_str().unwrap_or("")]["name"].as_str().unwrap_or("Effekt");
+    let effect = BUILTIN["effects"][spec["effect"].as_str().unwrap_or("")]["name"].as_str().unwrap_or("Effect");
     let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(effect);
     let item = json!({"name": name, "spec": spec});
     put_named(&mut l["saved"][slot], item);
@@ -608,7 +608,7 @@ mod tests {
         run("save_effect", json!({"target": "b", "name": "Meins"})).unwrap();
         let st = run("state", json!({})).unwrap();
         assert_eq!(st["active_profile"], "Rot");
-        assert_eq!(st["config"]["lighting"]["saved"]["global"][0]["name"], "Statisch");
+        assert_eq!(st["config"]["lighting"]["saved"]["global"][0]["name"], "Static");
         run("set_global", json!({"spec": {"effect": "rainbow"}})).unwrap();
         run("load_effect", json!({"target": "b", "index": 0})).unwrap();
         let st = run("state", json!({})).unwrap();
@@ -768,7 +768,7 @@ mod tests {
         run("set_screen_layout", json!({"reset": ["a"]})).unwrap();
         let lay = s.cfg.lock().unwrap().data["lighting"]["screen_layout"].clone();
         assert!(lay["a"].is_null() && lay["b"].is_array(), "other zones keep their place");
-        assert_eq!(run("state", json!({})).unwrap()["kb_layouts"]["iso"], "ISO (Europa)");
+        assert_eq!(run("state", json!({})).unwrap()["kb_layouts"]["iso"], "ISO (Europe)");
     }
 
     #[test]

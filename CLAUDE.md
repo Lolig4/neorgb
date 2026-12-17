@@ -57,8 +57,8 @@ be there, or QML drawing code stops at the first missing one without an error.
   some devices have a factory reset among them.
 - Build or install packages (`cargo xtask package`) only when the user asks.
 - Commits: one subject line, no body apart from trailers.
-- Interface texts are German in the QML, English in `crates/neorgb-gui/data/en.json`. A test
-  fails if a translation is missing.
+- Interface texts are English in the QML and in what the daemon sends, German in
+  `crates/neorgb-gui/data/de.json`. A test fails if a translation is missing.
 - Some files in `openrgb/` have CRLF line endings. Keep them.
 
 ## Code graph

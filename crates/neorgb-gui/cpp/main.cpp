@@ -117,7 +117,7 @@ extern "C" int neorgb_run(int argc, char **argv)
         if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND"))
             qputenv("QT_QUICK_BACKEND", "software");
         if (!qEnvironmentVariableIsSet("NEORGB_LANG"))
-            qputenv("NEORGB_LANG", "de");
+            qputenv("NEORGB_LANG", "en");
         qInstallMessageHandler(collect);
     }
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
@@ -143,7 +143,7 @@ extern "C" int neorgb_run(int argc, char **argv)
         if (smoke) {
             for (const QString &p : problems)
                 printf("QML: %s\n", qPrintable(p));
-            printf("FEHLER: Oberfläche lädt nicht sauber\n");
+            printf("ERROR: the interface does not load cleanly\n");
         }
         return 1;
     }
@@ -223,7 +223,7 @@ extern "C" int neorgb_run(int argc, char **argv)
             win->setProperty("page", page++);
             QTimer::singleShot(300, nextPage);
         } else {   // switch while running: every page re-renders in English
-            backend.setLanguage("en");
+            backend.setLanguage("de");
             QTimer::singleShot(300, &app, &QApplication::quit);
         }
     };
@@ -233,13 +233,13 @@ extern "C" int neorgb_run(int argc, char **argv)
     int rc = app.exec();
     if (!smoke)
         return rc;
-    QString english = engine.evaluate(QString::fromUtf8("qsTr(\"Kühlung\")")).toString();
+    QString german = engine.evaluate(QString::fromUtf8("qsTr(\"Cooling\")")).toString();
     QStringList qml;
     for (const QString &p : problems)
         if (p.contains("qml", Qt::CaseInsensitive) || p.contains("module", Qt::CaseInsensitive))
             qml << p;
-    if (english != "Cooling")
-        qml << "Sprachwechsel greift nicht: '" + english + "'";
+    if (german != QString::fromUtf8("Kühlung"))
+        qml << "switching the language does not work: '" + german + "'";
     // settings must reach the service the way the pages send them
     win->setProperty("page", 1);
     QQuickItem *field = textField(win->contentItem());
@@ -268,9 +268,9 @@ extern "C" int neorgb_run(int argc, char **argv)
     for (const QString &p : qml)
         printf("QML: %s\n", p.toUtf8().constData());
     if (!qml.isEmpty()) {
-        printf("FEHLER: Oberfläche lädt nicht sauber\n");
+        printf("ERROR: the interface does not load cleanly\n");
         return 1;
     }
-    printf("OK: alle %d Seiten geladen, Wechsel auf Englisch geht\n", win->property("pageCount").toInt());
+    printf("OK: all %d pages loaded, switching to German works\n", win->property("pageCount").toInt());
     return rc;
 }

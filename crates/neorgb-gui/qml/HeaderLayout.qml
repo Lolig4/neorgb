@@ -63,7 +63,7 @@ Popup {
         return c.variable && it.leds ? Object.assign({}, c.shape, { leds: it.leds }) : c.shape
     }
     function itemLeds(it) { return shapeLeds(itemShape(it)) }
-    function itemName(it) { var c = comp(it.component); return it.name || (c ? qsTr(c.name) : qsTr("Eigene Form")) }
+    function itemName(it) { var c = comp(it.component); return it.name || (c ? qsTr(c.name) : qsTr("Own shape")) }
     // the LED count only where the name does not already say it (built-in fans do)
     function itemLabel(it) {
         var c = comp(it.component), n = itemName(it)
@@ -188,7 +188,7 @@ Popup {
             color: xMa.containsMouse ? Theme.bad : Theme.card; border.color: Theme.line
             Text { anchors.centerIn: parent; text: "×"; color: xMa.containsMouse ? Theme.bg : Theme.muted; font.pixelSize: 16 }
             MouseArea { id: xMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tile.removeClicked() }
-            ToolTip.visible: xMa.containsMouse; ToolTip.delay: 400; ToolTip.text: qsTr("Bauteil löschen")
+            ToolTip.visible: xMa.containsMouse; ToolTip.delay: 400; ToolTip.text: qsTr("Delete part")
         }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; z: -1
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -212,12 +212,12 @@ Popup {
                 Text { text: pop.zone ? qsTr(pop.zone.name) : (pop.oz ? qsTr(pop.oz.name) : ""); color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
                     width: parent.width; elide: Text.ElideRight }
                 Text { color: pop.total > pop.budget || !pop.budget || full.running ? Theme.bad : Theme.muted; font.pixelSize: 13
-                    text: !pop.budget ? qsTr("Unter Geräte ist für diesen Anschluss noch keine LED-Zahl eingestellt.")
-                                      : full.running ? qsTr("Alle %1 LEDs belegt: erst ein Teil kleiner machen").arg(pop.budget)
-                                      : qsTr("%1 von %2 eingestellten LEDs belegt").arg(pop.total).arg(pop.budget) }
+                    text: !pop.budget ? qsTr("No LED count is set for this header under Devices yet.")
+                                      : full.running ? qsTr("All %1 LEDs used: make a part smaller first").arg(pop.budget)
+                                      : qsTr("%1 of %2 set LEDs used").arg(pop.total).arg(pop.budget) }
             }
-            NButton { visible: pop.chain.length > 0; text: qsTr("Leeren"); danger: true; onClicked: { pop.pick(-1); pop.save([]) } }
-            NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.close() }
+            NButton { visible: pop.chain.length > 0; text: qsTr("Clear"); danger: true; onClicked: { pop.pick(-1); pop.save([]) } }
+            NButton { text: qsTr("Done"); primary: true; onClicked: pop.close() }
         }
 
         Flickable {
@@ -235,7 +235,7 @@ Popup {
                 spacing: 12
 
                 // ---------------------------------------------- on the wire
-                SectionLabel { text: qsTr("Am Kabel, ab dem Anschluss") }
+                SectionLabel { text: qsTr("On the wire, from the header") }
                 Flow {
                     width: parent.width; spacing: 10
                     Repeater {
@@ -274,7 +274,7 @@ Popup {
                         color: "transparent"; border.color: Theme.line
                         Text { anchors.fill: parent; anchors.margins: 16; wrapMode: Text.WordWrap; verticalAlignment: Text.AlignVCenter
                             color: Theme.faint; font.pixelSize: 13
-                            text: qsTr("Noch keine Teile eingetragen.") }
+                            text: qsTr("No parts entered yet.") }
                     }
                 }
 
@@ -290,7 +290,7 @@ Popup {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 12
-                            Text { text: qsTr("Teil %1 ändern").arg(pop.sel + 1); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+                            Text { text: qsTr("Edit part %1").arg(pop.sel + 1); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
                             Item { width: 8 }
                             Text { text: qsTr("Name"); color: Theme.muted; font.pixelSize: 13 }
                             Field {
@@ -301,12 +301,12 @@ Popup {
                             }
                             Item { Layout.fillWidth: true }
                             // an own part saved before: change it everywhere, or keep it and save a copy
-                            NButton { visible: !!pop.origin && !!pop.origin.own; text: qsTr("Speichern")
+                            NButton { visible: !!pop.origin && !!pop.origin.own; text: qsTr("Save")
                                 enabled: !!pop.picked && (!!pop.picked.shape || !!pop.picked.name)
                                 onClicked: pop.store(false) }
-                            NButton { text: qsTr("Als neu speichern"); onClicked: pop.store(true) }
+                            NButton { text: qsTr("Save as new"); onClicked: pop.store(true) }
                             // changes count already: this only closes the editor (saving is for templates)
-                            NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.select(-1) }
+                            NButton { text: qsTr("Done"); primary: true; onClicked: pop.select(-1) }
                         }
                         ShapeEditor {
                             id: shapeEd
@@ -322,7 +322,7 @@ Popup {
 
                 // ------------------------------------------------- to add
                 Item { width: 1; height: 8 }
-                SectionLabel { text: qsTr("Hinzufügen") }
+                SectionLabel { text: qsTr("Add") }
                 Flow {
                     width: parent.width; spacing: 10
                     // a new part starts as a strip; type and LED count are set in the editor
@@ -330,7 +330,7 @@ Popup {
                         width: 132; height: 124; radius: 12
                         color: newMa.containsMouse ? Theme.cardHi : "transparent"; border.color: Theme.line
                         Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -12; text: "+"; color: Theme.accent; font.pixelSize: 34 }
-                        Text { x: 8; y: 86; width: parent.width - 16; text: qsTr("Neues Teil"); color: Theme.text; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter }
+                        Text { x: 8; y: 86; width: parent.width - 16; text: qsTr("New part"); color: Theme.text; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter }
                         MouseArea { id: newMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.add(null) }
                     }
                     Repeater {

@@ -146,13 +146,13 @@ fn asus_header(vendor: &str, chip: &str, n: u32) -> Option<(&'static str, &'stat
         return None;
     }
     Some(match n {
-        1 => ("Gehäuselüfter 1", "CHA_FAN1"),
-        2 => ("CPU-Lüfter", "CPU_FAN"),
-        3 => ("Gehäuselüfter 2", "CHA_FAN2"),
-        4 => ("Gehäuselüfter 3", "CHA_FAN3"),
-        5 => ("Gehäuselüfter 4", "CHA_FAN4"),
+        1 => ("Case fan 1", "CHA_FAN1"),
+        2 => ("CPU fan", "CPU_FAN"),
+        3 => ("Case fan 2", "CHA_FAN2"),
+        4 => ("Case fan 3", "CHA_FAN3"),
+        5 => ("Case fan 4", "CHA_FAN4"),
         6 => ("Wasserpumpe", "W_PUMP+"),
-        7 => ("AIO-Pumpe", "AIO_PUMP"),
+        7 => ("AIO pump", "AIO_PUMP"),
         _ => return None,
     })
 }
@@ -181,9 +181,9 @@ fn fans(devices: &[Device], vendor: &str) -> Vec<Fan> {
             let name = match (label, source) {
                 (Some(l), _) => l.clone(),
                 (_, "board") => known.map_or_else(|| format!("Mainboard {n}"), |(name, _)| name.into()),
-                (_, "nvidia" | "gpu") => format!("GPU-Lüfter {}", n.max(1)),
-                _ if pump => "Pumpe".into(),
-                _ => format!("Lüfter {n}"),
+                (_, "nvidia" | "gpu") => format!("GPU fan {}", n.max(1)),
+                _ if pump => "Pump".into(),
+                _ => format!("Fan {n}"),
             };
             out.push(Fan {
                 id: format!("{key}/{channel}"),
@@ -255,8 +255,8 @@ fn tick(shared: &Shared, l: &mut Link) -> Result<(), Error> {
             "gpu" if src.temp_name.ends_with("Hotspot") => "GPU (Hotspot)",
             "gpu:core" => "GPU Chip",
             "gpu:hotspot" => "GPU Hotspot",
-            "gpu:memory" => "GPU Speicher",
-            "liquid" => "Wasser (AIO)",
+            "gpu:memory" => "GPU memory",
+            "liquid" => "Liquid (AIO)",
             _ => "GPU",
         };
         shared.sensors.push(id, label, id == "gpu" || id == "liquid", reading(&status, src));
@@ -529,7 +529,7 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let temp = follows.then(|| curve_temp(&shared.sensors, curve)).flatten();
         let failsafe = follows && temp.is_none() && !curve_sensors(curve).is_empty();
         let gone = curve_sensors(curve).into_iter().find(|s| shared.sensors.get(s).is_none());
-        let why = gone.filter(|_| failsafe).map(|s| format!("{} fehlt", shared.sensors.label(s)));
+        let why = gone.filter(|_| failsafe).map(|s| format!("{} missing", shared.sensors.label(s)));
         let stored = &cfg.data["cooling"]["channels"][&f.id];
         view.fans.push(json!({
             "id": f.id, "port": port(&f.channel), "pump": f.pump, "name": f.name, "header": f.header, "rpm": rpm,
@@ -545,7 +545,7 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let Some(f) = l.fans.iter().find(|f| f.key == key) else { continue };
         let Some(d) = l.devices.iter().find(|d| d.uid == f.uid) else { continue };
         let (kind, name) = match f.source {
-            "board" => ("hwmon_fans", format!("Mainboard-Lüfter · {}", d.name.to_uppercase())),
+            "board" => ("hwmon_fans", format!("Mainboard fans · {}", d.name.to_uppercase())),
             "gpu" => ("amdgpu_fan", d.name.clone()),
             "nvidia" => ("nvidia_fan", d.name.clone()),
             _ => ("aio_fan", d.name.clone()),
@@ -603,7 +603,7 @@ mod tests {
         let d = [nvidia()];
         let f = fans(&d, "");
         assert_eq!((f.len(), f[0].id.as_str(), f[0].source), (1, "gpu:00000000:01:00.0/fan1", "nvidia"));
-        assert_eq!(f[0].name, "GPU-Lüfter 1");
+        assert_eq!(f[0].name, "GPU fan 1");
         let s = extra_sources(&d);
         assert_eq!(s["gpu"].temp_name, "GPU Temp Hotspot");
         assert_eq!(s["gpu:core"].temp_name, "GPU Temp");
@@ -664,9 +664,9 @@ mod tests {
             nvidia(),
         ];
         let names = |v| fans(&d, v).iter().map(|f| (f.name.clone(), f.pump)).collect::<Vec<_>>();
-        let asus = [("AIO-Pumpe", true), ("CPU-Lüfter", false), ("GPU-Lüfter 1", false), ("Gehäuselüfter 1", false)];
+        let asus = [("AIO pump", true), ("CPU fan", false), ("GPU fan 1", false), ("Case fan 1", false)];
         assert_eq!(names("ASUSTeK COMPUTER INC."), asus.map(|(n, p)| (n.to_string(), p)));
-        let other = ["GPU-Lüfter 1", "Mainboard 1", "Mainboard 2", "Mainboard 7"];
+        let other = ["GPU fan 1", "Mainboard 1", "Mainboard 2", "Mainboard 7"];
         assert_eq!(names("Micro-Star"), other.map(|n| (n.to_string(), false)));
     }
 

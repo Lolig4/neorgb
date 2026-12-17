@@ -17,7 +17,7 @@ pub fn socket_path() -> PathBuf {
 /// never drive the same devices.
 pub fn listen(path: &Path) -> std::io::Result<UnixListener> {
     if UnixStream::connect(path).is_ok() {
-        return Err(Error::new(ErrorKind::AddrInUse, "neorgbd läuft bereits (systemctl --user stop neorgbd)"));
+        return Err(Error::new(ErrorKind::AddrInUse, "neorgbd is already running (systemctl --user stop neorgbd)"));
     }
     let _ = std::fs::remove_file(path);
     let l = UnixListener::bind(path)?;

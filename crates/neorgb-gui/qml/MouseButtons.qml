@@ -42,13 +42,13 @@ Popup {
             Layout.fillWidth: true; spacing: 10
             Column {
                 Layout.fillWidth: true; spacing: 2
-                Text { text: qsTr("Tastenbelegung"); color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold }
+                Text { text: qsTr("Button assignment"); color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold }
                 Text { width: parent.width; elide: Text.ElideRight; color: Theme.muted; font.pixelSize: 12
-                    text: (pop.mouse.name || "") + ((pop.mouse.profiles || []).length > 1 ? " · " + qsTr("Profil %1").arg(pop.settings.at + 1) : "") }
+                    text: (pop.mouse.name || "") + ((pop.mouse.profiles || []).length > 1 ? " · " + qsTr("Profile %1").arg(pop.settings.at + 1) : "") }
             }
             Chip { visible: pop.layers; height: 32; text: qsTr("Normal"); selected: !pop.shifted; onClicked: pop.shifted = false }
-            Chip { visible: pop.layers; height: 32; text: qsTr("Mit Easy-Shift"); selected: pop.shifted; onClicked: pop.shifted = true }
-            NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.close() }
+            Chip { visible: pop.layers; height: 32; text: qsTr("With Easy-Shift"); selected: pop.shifted; onClicked: pop.shifted = true }
+            NButton { text: qsTr("Done"); primary: true; onClicked: pop.close() }
         }
         Text { visible: !!pop.mouse.error; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.bad; font.pixelSize: 13; text: qsTr(pop.mouse.error || "") }
 
@@ -109,7 +109,7 @@ Popup {
                     width: pop.sideW; height: pop.rowH
                     HoverHandler { onHoveredChanged: if (hovered) pop.hovered = line.modelData; else if (pop.hovered === line.modelData) pop.hovered = -1 }
                     Text { width: parent.width; elide: Text.ElideRight; font.pixelSize: 11; color: pop.hovered === line.modelData ? Theme.accent : Theme.muted
-                        text: qsTr((pop.mouse.names || [])[line.modelData] || "") || qsTr("Taste %1").arg(line.modelData + 1) }
+                        text: qsTr((pop.mouse.names || [])[line.modelData] || "") || qsTr("Button %1").arg(line.modelData + 1) }
                     NCombo {
                         id: combo
                         y: 16; width: parent.width
@@ -128,8 +128,8 @@ Popup {
             Layout.fillWidth: true; elide: Text.ElideRight; color: Theme.faint; font.pixelSize: 12
             visible: pop.layers || picture.kind === "fallback"
             text: pop.shifted && !pop.buttons.slice(0, pop.perLayer).some(function (b) { return b.action === "special:second_mode" })
-                  ? qsTr("Wirkt erst, wenn unter „Normal“ eine Taste mit „Zweite Belegung, solange gedrückt“ belegt ist.")
-                  : (picture.kind !== "fallback" ? "" : qsTr("Allgemeine Zeichnung: Bei dieser Maus können die Tasten anders liegen."))
+                  ? qsTr("Only takes effect once a button under “Normal” is set to “Second assignment while held”.")
+                  : (picture.kind !== "fallback" ? "" : qsTr("Generic drawing: the buttons of this mouse may be in other places."))
         }
     }
 }

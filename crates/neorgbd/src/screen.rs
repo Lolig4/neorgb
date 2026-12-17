@@ -236,12 +236,12 @@ enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Error::NoPortal => "Kein Desktop-Portal erreichbar",
-            Error::Declined => "Bildschirmfreigabe abgelehnt",
-            Error::Portal => "Portal-Fehler",
-            Error::NoScreen => "Portal lieferte keinen Bildschirm",
-            Error::Pipewire => "PipeWire nicht erreichbar",
-            Error::Ended => "Bildschirmfreigabe beendet",
+            Error::NoPortal => "No desktop portal reachable",
+            Error::Declined => "Screen sharing declined",
+            Error::Portal => "Portal error",
+            Error::NoScreen => "The portal returned no screen",
+            Error::Pipewire => "PipeWire not reachable",
+            Error::Ended => "Screen sharing ended",
         })
     }
 }

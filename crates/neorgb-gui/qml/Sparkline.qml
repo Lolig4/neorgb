@@ -28,7 +28,7 @@ Canvas {
             c.fillText(g + "°", 4, gy + 4)
         }
         c.fillText("-" + Math.round(span / 60) + " min", padL, height - 3)
-        var nowTxt = qsTr("jetzt")
+        var nowTxt = qsTr("now")
         c.fillText(nowTxt, padL + w - c.measureText(nowTxt).width, height - 3)
         for (s = 0; s < series.length; s++) {
             d = series[s].data || []

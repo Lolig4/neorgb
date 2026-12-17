@@ -88,10 +88,10 @@ Flickable {
         RowLayout {
             Layout.fillWidth: true
             spacing: 14
-            NButton { text: qsTr("← Zurück"); onClicked: { page.stopLight(); win.page = win.kbBack } }
+            NButton { text: qsTr("← Back"); onClicked: { page.stopLight(); win.page = win.kbBack } }
             Column {
                 Layout.fillWidth: true
-                Text { text: qsTr("Tastatur einrichten"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+                Text { text: qsTr("Keyboard setup"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
                 Text { text: page.kb ? qsTr(page.kb.name) : ""; color: Theme.muted; font.pixelSize: 13 }
             }
             Row {
@@ -105,14 +105,14 @@ Flickable {
         }
 
         Text { visible: !page.kb; color: Theme.muted; font.pixelSize: 14; Layout.fillWidth: true; wrapMode: Text.WordWrap
-            text: qsTr("Keine Tastatur gefunden. Tastaturen kommen über OpenRGB.") }
+            text: qsTr("No keyboard found. Keyboards come through OpenRGB.") }
 
         // step indicator
         Row {
             visible: page.kb !== null
             spacing: 8
             Repeater {
-                model: [qsTr("1  Layout"), qsTr("2  Prüfen und korrigieren"), qsTr("3  Fertig")]
+                model: [qsTr("1  Layout"), qsTr("2  Check and correct"), qsTr("3  Done")]
                 Chip { text: modelData; selected: page.step === index; onClicked: { page.stopLight(); page.step = index } }
             }
         }
@@ -120,11 +120,11 @@ Flickable {
         Card {
             visible: page.kb !== null
             Layout.fillWidth: true
-            title: page.step === 0 ? qsTr("Welches Layout hat deine Tastatur?")
-                 : page.step === 1 ? qsTr("Stimmt jede Taste?") : qsTr("Fertig")
-            subtitle: page.step === 0 ? qsTr("NeoRGB ordnet die LEDs anhand ihrer Tastennamen an. ISO hat die hohe Enter-Taste und die <>-Taste neben Shift.")
-                    : page.step === 1 ? qsTr("Klick auf eine Taste: genau diese LED leuchtet weiß auf der echten Tastatur. Leuchtet eine andere, die Taste an die richtige Stelle ziehen.")
-                    : qsTr("Die Tastatur erscheint jetzt Taste für Taste in der Bildschirm-Anordnung und in allen Effekten.")
+            title: page.step === 0 ? qsTr("Which layout does your keyboard have?")
+                 : page.step === 1 ? qsTr("Is every key right?") : qsTr("Done")
+            subtitle: page.step === 0 ? qsTr("NeoRGB arranges the LEDs by their key names. ISO has the tall Enter key and the <> key next to Shift.")
+                    : page.step === 1 ? qsTr("Click a key: exactly this LED lights white on the real keyboard. If another one lights up, drag the key to the right spot.")
+                    : qsTr("The keyboard now shows up key by key in the screen layout and in all effects.")
 
             Column {
                 width: parent.width
@@ -221,7 +221,7 @@ Flickable {
                 }
 
                 Text { visible: page.step === 0; color: Theme.faint; font.pixelSize: 12
-                    text: qsTr("%1 von %2 LEDs haben einen Platz.").arg(page.placed.length).arg(page.kb ? page.kb.leds : 0) }
+                    text: qsTr("%1 of %2 LEDs have a spot.").arg(page.placed.length).arg(page.kb ? page.kb.leds : 0) }
 
                 // ------------------------------------------------ step 2 tools
                 Column {
@@ -230,23 +230,23 @@ Flickable {
                     spacing: 10
                     Row {
                         spacing: 10
-                        NButton { text: run.running ? qsTr("Lauflicht stoppen") : qsTr("Lauflicht starten"); primary: !run.running
+                        NButton { text: run.running ? qsTr("Stop running light") : qsTr("Start running light"); primary: !run.running
                             onClicked: { if (run.running) page.stopLight(); else { run.pos = 0; run.running = true } } }
-                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("LED hat keine Taste")
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("LED has no key")
                             onClicked: page.setKey(page.sel, null) }
-                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("Breiter")
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel]; text: qsTr("Wider")
                             onClicked: { var k = page.keys[page.sel].slice(); k[2] += 0.25; page.setKey(page.sel, k) } }
-                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel] && page.keys[page.sel][2] > 0.5; text: qsTr("Schmaler")
+                        NButton { visible: page.sel >= 0 && !!page.keys[page.sel] && page.keys[page.sel][2] > 0.5; text: qsTr("Narrower")
                             onClicked: { var k = page.keys[page.sel].slice(); k[2] -= 0.25; page.setKey(page.sel, k) } }
-                        NButton { text: qsTr("Alles zurücksetzen"); danger: true
+                        NButton { text: qsTr("Reset everything"); danger: true
                             onClicked: { page.stopLight(); backend.call("set_keymap", { zone: page.kb.id, reset: true }) } }
                     }
                     Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
-                        text: page.sel < 0 ? qsTr("Das Lauflicht geht alle Tasten Zeile für Zeile durch. Weicht die Tastatur ab, dort anhalten und die Taste anklicken.")
-                            : page.keys[page.sel] ? qsTr("Ausgewählt: %1 (LED %2). Leuchtet auf der Tastatur eine andere Taste, diese hier an deren Stelle ziehen.").arg(page.label(page.sel)).arg(page.sel + 1)
-                            : qsTr("%1 (LED %2) leuchtet jetzt auf der Tastatur. Klick in der Zeichnung auf die Stelle, wo sie sitzt.").arg(page.label(page.sel)).arg(page.sel + 1) }
+                        text: page.sel < 0 ? qsTr("The running light goes through all keys row by row. Where the keyboard differs, stop there and click the key.")
+                            : page.keys[page.sel] ? qsTr("Selected: %1 (LED %2). If another key lights up on the keyboard, drag this one to its spot.").arg(page.label(page.sel)).arg(page.sel + 1)
+                            : qsTr("%1 (LED %2) is now lit on the keyboard. Click the spot in the drawing where it sits.").arg(page.label(page.sel)).arg(page.sel + 1) }
 
-                    SectionLabel { text: qsTr("LEDs ohne Platz (%1)").arg(page.unplaced.length) }
+                    SectionLabel { text: qsTr("LEDs without a spot (%1)").arg(page.unplaced.length) }
                     Flow {
                         width: parent.width; spacing: 8
                         Repeater {
@@ -255,14 +255,14 @@ Flickable {
                                 onClicked: { run.running = false; page.light(modelData) } }
                         }
                     }
-                    NSwitch { text: qsTr("Auch LEDs ohne Namen zeigen (meist gibt es sie gar nicht)"); checked: page.showUnnamed
+                    NSwitch { text: qsTr("Also show LEDs without a name (mostly they do not exist)"); checked: page.showUnnamed
                         onToggled: page.showUnnamed = checked }
                 }
 
                 Row {
                     spacing: 10
-                    NButton { visible: page.step < 2; text: qsTr("Weiter"); primary: true; onClicked: { page.stopLight(); page.sel = -1; page.step++ } }
-                    NButton { visible: page.step === 2; text: qsTr("Zur Bildschirm-Anordnung"); primary: true; onClicked: win.openScreenPlacement() }
+                    NButton { visible: page.step < 2; text: qsTr("Next"); primary: true; onClicked: { page.stopLight(); page.sel = -1; page.step++ } }
+                    NButton { visible: page.step === 2; text: qsTr("To the screen layout"); primary: true; onClicked: win.openScreenPlacement() }
                 }
             }
         }

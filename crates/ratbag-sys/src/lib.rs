@@ -199,11 +199,9 @@ const LED_MODES: [&str; 4] = ["off", "on", "cycle", "breathing"];
 fn check(rc: c_int) -> Result<(), String> {
     match rc {
         0 => Ok(()),
-        -1001 => Err("Das kann diese Maus nicht".into()),
-        -1002 => Err("Diesen Wert nimmt die Maus nicht".into()),
-        rc => Err(format!(
-            "Die Maus hat die Einstellung nicht angenommen ({rc})"
-        )),
+        -1001 => Err("This mouse cannot do that".into()),
+        -1002 => Err("The mouse does not take this value".into()),
+        rc => Err(format!("The mouse did not take the setting ({rc})")),
     }
 }
 
@@ -366,12 +364,10 @@ impl Mouse {
                 }
                 if let Some(on) = p["enabled"].as_bool() {
                     if !on && ffi::ratbag_resolution_is_active(r.0) {
-                        return Err(
-                            "Die gerade benutzte DPI-Stufe lässt sich nicht ausschalten".into()
-                        );
+                        return Err("The DPI step in use cannot be switched off".into());
                     }
                     if !on && ffi::ratbag_resolution_is_default(r.0) {
-                        return Err("Die Standardstufe lässt sich nicht ausschalten".into());
+                        return Err("The default step cannot be switched off".into());
                     }
                     check(ffi::ratbag_resolution_set_disabled(r.0, !on))?;
                 }
@@ -400,7 +396,7 @@ impl Mouse {
                         *j != i && action(b.0) == "button:1"
                     };
                     if i < n && !(0..n).any(|j| clicks(&j)) {
-                        return Err("Eine Taste muss der Linksklick bleiben".into());
+                        return Err("One button has to stay the left click".into());
                     }
                 }
                 set_action(b.0, &p["action"])?;

@@ -68,9 +68,9 @@ fn http(host: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
 
 /// Ask a controller who it is.  The error is meant for the user.
 fn probe(host: &str) -> Result<(Value, Vec<usize>), String> {
-    let info = http(host, "/json/info", None).map_err(|e| format!("WLED unter {host} nicht erreichbar ({e})"))?;
+    let info = http(host, "/json/info", None).map_err(|e| format!("WLED at {host} not reachable ({e})"))?;
     if info["leds"]["count"].as_u64().is_none() {
-        return Err(format!("{host} ist kein WLED-Gerät"));
+        return Err(format!("{host} is not a WLED device"));
     }
     let state = http(host, "/json/state", None).unwrap_or_default();
     let segment = |s: &Value| s["stop"].as_u64()?.checked_sub(s["start"].as_u64()?).filter(|n| *n > 0);
@@ -184,7 +184,7 @@ pub fn call(shared: &Shared, method: &str, p: &Value) -> Result<Value, String> {
 
 fn add(shared: &Shared, host: &str, name: &str) -> Result<Value, String> {
     if host.is_empty() {
-        return Err("Bitte eine IP-Adresse oder einen Hostnamen eintragen".into());
+        return Err("Please enter an IP address or a host name".into());
     }
     let (info, segments) = probe(host)?;
     let key = format!("wled:{}", info["mac"].as_str().filter(|m| !m.is_empty()).unwrap_or(host));
@@ -197,7 +197,7 @@ fn add(shared: &Shared, host: &str, name: &str) -> Result<Value, String> {
         }
         let list = c["wled"]["devices"].as_array_mut().unwrap();
         if list.iter().any(|d| d["key"] == key.as_str() || d["host"] == host) {
-            return Err(format!("{host} ist schon eingetragen"));
+            return Err(format!("{host} is already added"));
         }
         list.push(json!({"host": host, "key": key, "name": name, "leds": leds, "segments": segments}));
         Ok(())

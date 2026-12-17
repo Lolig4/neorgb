@@ -90,10 +90,10 @@ Flickable {
             Layout.fillWidth: true
             Column {
                 Layout.fillWidth: true
-                Text { text: qsTr("Beleuchtung"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-                Text { text: qsTr("Ein Effekt für alles oder eigene Effekte pro Zone."); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Lighting"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+                Text { text: qsTr("One effect for everything, or separate effects per zone."); color: Theme.muted; font.pixelSize: 13 }
             }
-            Text { text: qsTr("Gesamthelligkeit"); color: Theme.muted; font.pixelSize: 13 }
+            Text { text: qsTr("Overall brightness"); color: Theme.muted; font.pixelSize: 13 }
             NSlider { Layout.preferredWidth: 260; from: 0; to: 100; suffix: " %"; set: page.lighting.brightness || 0
                 onMoved: backend.call("set_brightness", { value: value }) }
         }
@@ -101,8 +101,8 @@ Flickable {
         // ----------------------------------------------------------- profiles
         Card {
             Layout.fillWidth: true
-            title: qsTr("Profile")
-            subtitle: qsTr("Ein Profil speichert die Effekte aller Zonen auf einmal")
+            title: qsTr("Profiles")
+            subtitle: qsTr("A profile stores the effects of all zones at once")
             Column {
                 width: parent.width
                 spacing: 8
@@ -123,24 +123,24 @@ Flickable {
                         leftPadding: 12
                         onAccepted: profBtn.clicked()
                     }
-                    NButton { id: profBtn; text: qsTr("Alles speichern"); height: 30
+                    NButton { id: profBtn; text: qsTr("Save all"); height: 30
                         onClicked: { backend.call("save_profile", { name: profName.text }); profName.text = "" } }
                 }
                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                    text: (page.lighting.profiles || []).length ? qsTr("Klick lädt das Profil. Rechtsklick löscht. Gleicher Name überschreibt.")
-                                                                : qsTr("Noch keine Profile. Speichert den globalen Effekt und alle Zonen mit eigenem Effekt.") }
+                    text: (page.lighting.profiles || []).length ? qsTr("Click loads the profile. Right-click deletes it. Saving under the same name overwrites it.")
+                                                                : qsTr("No profiles yet. A profile stores the global effect and every zone with its own effect.") }
             }
         }
 
         // ----------------------------------------------------------- targets
         Card {
             Layout.fillWidth: true
-            title: qsTr("Zonen")
-            subtitle: qsTr("Klick auf eine Zone, um ihr einen eigenen Effekt zu geben. Der Stift legt fest, was physisch am Gerät hängt.")
+            title: qsTr("Zones")
+            subtitle: qsTr("Click a zone to give it its own effect. The pencil sets what physically hangs on the device.")
             Column {
                 width: parent.width
                 spacing: 12
-                Chip { text: qsTr("Alle (globaler Effekt)"); selected: page.target === ""; onClicked: page.target = "" }
+                Chip { text: qsTr("All (global effect)"); selected: page.target === ""; onClicked: page.target = "" }
                 Flow {
                     width: parent.width; spacing: 12
                     Repeater {
@@ -163,7 +163,7 @@ Flickable {
                                     width: parent.width
                                     readonly property bool editable: page.layoutKind(modelData) !== ""
                                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50 - (tileHead.editable ? 26 : 0); elide: Text.ElideRight }
-                                    Text { text: modelData.cfg.follow === false ? qsTr("eigen") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
+                                    Text { text: modelData.cfg.follow === false ? qsTr("own") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
                                     Rectangle {
                                         visible: tileHead.editable
                                         width: 22; height: 22; radius: 6; y: -3; x: 4
@@ -172,7 +172,7 @@ Flickable {
                                         MouseArea { id: editMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: page.editLayout(modelData) }
                                         ToolTip.visible: editMa.containsMouse; ToolTip.delay: 500
-                                        ToolTip.text: page.layoutKind(modelData) === "keys" ? qsTr("Tastatur einrichten") : qsTr("Layout bearbeiten")
+                                        ToolTip.text: page.layoutKind(modelData) === "keys" ? qsTr("Keyboard setup") : qsTr("Edit layout")
                                     }
                                 }
                                 LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
@@ -182,27 +182,27 @@ Flickable {
                     }
                 }
                 Text { visible: !(st.zones || []).length; color: Theme.muted; font.pixelSize: 13
-                    text: qsTr("Noch keine Lichtzonen. Unter „Geräte“ eintragen, was an den Lighting Nodes hängt.") }
+                    text: qsTr("No lighting zones yet. Enter under “Devices” what hangs on the Lighting Nodes.") }
             }
         }
 
         // ------------------------------------------- zone switch + saved effects
         Card {
             Layout.fillWidth: true
-            title: page.tzone ? qsTr(page.tzone.name) : qsTr("Globaler Effekt")
-            subtitle: page.tzone ? qsTr("%1 LEDs").arg(page.tzone.leds) : qsTr("Gilt für alle Zonen ohne eigenen Effekt")
-            header: [ NButton { visible: page.tzone !== null; text: qsTr("Aufblinken lassen"); onClicked: backend.call("identify", { zone: page.target }) } ]
+            title: page.tzone ? qsTr(page.tzone.name) : qsTr("Global effect")
+            subtitle: page.tzone ? qsTr("%1 LEDs").arg(page.tzone.leds) : qsTr("Applies to all zones without their own effect")
+            header: [ NButton { visible: page.tzone !== null; text: qsTr("Flash it"); onClicked: backend.call("identify", { zone: page.target }) } ]
             Column {
                 width: parent.width
                 spacing: 8
                 NSwitch {
                     visible: page.tzone !== null
-                    text: qsTr("Eigener Effekt für diese Zone")
+                    text: qsTr("Own effect for this zone")
                     checked: page.own
                     onToggled: backend.call("set_zone", { zone: page.target, follow: !checked })
                 }
                 Item { visible: page.tzone !== null; width: 1; height: 6 }
-                SectionLabel { text: qsTr("Gespeicherte Effekte") }
+                SectionLabel { text: qsTr("Saved effects") }
                 Flow {
                     width: parent.width; spacing: 8
                     Repeater {
@@ -221,13 +221,13 @@ Flickable {
                         leftPadding: 12
                         onAccepted: saveBtn.clicked()
                     }
-                    NButton { id: saveBtn; text: qsTr("Aktuellen speichern"); height: 30
+                    NButton { id: saveBtn; text: qsTr("Save current"); height: 30
                         onClicked: { backend.call("save_effect", { target: page.target, name: saveName.text }); saveName.text = "" } }
                 }
                 Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                    text: !page.saved.length ? qsTr("Noch nichts gespeichert. Ohne Namen wird der Effektname verwendet.")
-                        : page.target === "" ? qsTr("Klick lädt den Effekt. Rechtsklick löscht. Gleicher Name überschreibt.")
-                        : qsTr("Klick lädt den Effekt (die Zone bekommt dann ihren eigenen Effekt). Rechtsklick löscht. Gleicher Name überschreibt.") }
+                    text: !page.saved.length ? qsTr("Nothing saved yet. Without a name, the effect's name is used.")
+                        : page.target === "" ? qsTr("Click loads the effect. Right-click deletes it. Saving under the same name overwrites it.")
+                        : qsTr("Click loads the effect (the zone then gets its own effect). Right-click deletes it. Saving under the same name overwrites it.") }
             }
         }
 
@@ -236,8 +236,8 @@ Flickable {
             Layout.fillWidth: true
             opacity: page.editable ? 1 : 0.45
             enabled: page.editable
-            title: page.target === "" ? qsTr("Effekt für alle Zonen") : qsTr("Effekt für %1").arg(page.tzone ? qsTr(page.tzone.name) : "")
-            subtitle: page.editable ? "" : qsTr("Diese Zone folgt dem globalen Effekt")
+            title: page.target === "" ? qsTr("Effect for all zones") : qsTr("Effect for %1").arg(page.tzone ? qsTr(page.tzone.name) : "")
+            subtitle: page.editable ? "" : qsTr("This zone follows the global effect")
             Column {
                 width: parent.width
                 spacing: 18
@@ -245,7 +245,7 @@ Flickable {
                 Row {
                     spacing: 22
                     Repeater {
-                        model: [["normal", qsTr("Effekte")], ["layout", qsTr("Layout-Effekte")]]
+                        model: [["normal", qsTr("Effects")], ["layout", qsTr("Layout effects")]]
                         Column {
                             id: tab
                             spacing: 6
@@ -262,10 +262,10 @@ Flickable {
                 Row {
                     visible: page.shownTab === "layout"
                     spacing: 12
-                    NButton { text: qsTr("Geräte auf dem Bildschirm platzieren …"); primary: true; onClicked: placement.open() }
+                    NButton { text: qsTr("Place devices on the screen …"); primary: true; onClicked: placement.open() }
                     Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
-                        text: page.layoutZones.length ? qsTr("%1 Zonen mit eigener Anordnung").arg(page.layoutZones.length)
-                                                      : qsTr("Gilt für den Bildschirm-Effekt mit „Eigene Anordnung“") }
+                        text: page.layoutZones.length ? qsTr("%1 zones with their own layout").arg(page.layoutZones.length)
+                                                      : qsTr("Applies to the screen effect with “Own layout”") }
                 }
                 Flow {
                     width: parent.width; spacing: 10
@@ -280,7 +280,7 @@ Flickable {
                 Column {
                     visible: page.colorsWanted() > 0
                     spacing: 8
-                    SectionLabel { text: page.has("colors2") ? (page.spec.effect === "temperature" ? qsTr("Farben: kalt · heiß") : qsTr("Farben: Vordergrund · Hintergrund")) : qsTr("Farben") }
+                    SectionLabel { text: page.has("colors2") ? (page.spec.effect === "temperature" ? qsTr("Colours: cold · hot") : qsTr("Colours: foreground · background")) : qsTr("Colours") }
                     Row {
                         spacing: 10
                         Repeater {
@@ -306,58 +306,58 @@ Flickable {
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 onClicked: { var cs = (page.spec.colors || []).slice(); cs.push("#ffffff"); page.apply({ colors: cs }); picker.idx = cs.length - 1; picker.field = "colors"; picker.openWith("#ffffff") } }
                         }
-                        Text { visible: page.has("colors"); text: qsTr("Rechtsklick entfernt"); color: Theme.faint; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                        Text { visible: page.has("colors"); text: qsTr("Right-click removes"); color: Theme.faint; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
                     }
                 }
 
                 // what only this effect has, then what every effect has
-                SectionLabel { visible: ownSettings.visible; text: qsTr("Einstellungen für %1").arg(qsTr((page.effects[page.spec.effect] || { name: "" }).name)) }
+                SectionLabel { visible: ownSettings.visible; text: qsTr("Settings for %1").arg(qsTr((page.effects[page.spec.effect] || { name: "" }).name)) }
                 GridLayout {
                     id: ownSettings
                     visible: page.params.some(function (p) { return p.indexOf("colors") !== 0 })
                     width: Math.min(parent.width, 720)
                     columns: 2; columnSpacing: 24; rowSpacing: 10
-                    Text { visible: page.has("dark"); text: qsTr("Variante"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("dark"); text: qsTr("Look"); color: Theme.muted; font.pixelSize: 13 }
                     Row { id: looks; visible: page.has("dark"); spacing: 8
                         readonly property real dark: page.spec.dark === undefined ? 12 : page.spec.dark
                         readonly property real blend: page.spec.blend === undefined ? 100 : page.spec.blend
-                        Chip { text: qsTr("Fließend"); selected: looks.dark === 12 && looks.blend === 100; onClicked: page.apply({ dark: 12, blend: 100 }) }
-                        Chip { text: qsTr("Ganz aus"); selected: looks.dark === 0 && looks.blend === 0; onClicked: page.apply({ dark: 0, blend: 0 }) } }
-                    Text { visible: page.has("screen_area"); text: qsTr("Bildbereich"); color: Theme.muted; font.pixelSize: 13 }
+                        Chip { text: qsTr("Flowing"); selected: looks.dark === 12 && looks.blend === 100; onClicked: page.apply({ dark: 12, blend: 100 }) }
+                        Chip { text: qsTr("Fully dark"); selected: looks.dark === 0 && looks.blend === 0; onClicked: page.apply({ dark: 0, blend: 0 }) } }
+                    Text { visible: page.has("screen_area"); text: qsTr("Screen area"); color: Theme.muted; font.pixelSize: 13 }
                     Row { visible: page.has("screen_area"); spacing: 8
-                        Chip { text: qsTr("Rand rundum"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
-                        Chip { text: qsTr("Ganzes Bild"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) }
-                        Chip { text: qsTr("Eigene Anordnung"); selected: page.spec.screen_area === "layout"; onClicked: page.apply({ screen_area: "layout" }) } }
-                    Text { visible: page.has("saturation"); text: qsTr("Farbverstärkung"); color: Theme.muted; font.pixelSize: 13 }
+                        Chip { text: qsTr("Edges all around"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
+                        Chip { text: qsTr("Whole picture"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) }
+                        Chip { text: qsTr("Own layout"); selected: page.spec.screen_area === "layout"; onClicked: page.apply({ screen_area: "layout" }) } }
+                    Text { visible: page.has("saturation"); text: qsTr("Colour boost"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }
                     Text { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
                         readonly property var sc: st.screen || ({})
                         color: sc.error ? Theme.warn : Theme.faint
-                        text: sc.error ? qsTr("Bildschirmaufnahme: %1").arg(qsTr(sc.error))
-                            : (sc.live ? qsTr("Bildschirm wird aufgenommen.") : qsTr("Beim ersten Mal fragt KDE, welcher Bildschirm geteilt werden soll. Danach läuft es ohne Nachfrage.")) }
-                    Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Reaktion") : qsTr("Geschwindigkeit"); color: Theme.muted; font.pixelSize: 13 }
+                        text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
+                            : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking.")) }
+                    Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Response") : qsTr("Speed"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
                         onPressedChanged: if (!pressed) page.apply({ speed: Math.round(value) }) }
-                    Text { visible: page.has("dark"); text: qsTr("Dunkelste Stelle"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("dark"); text: qsTr("Darkest point"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("dark"); Layout.fillWidth: true; from: 0; to: 80; stepSize: 1; suffix: " %"; set: looks.dark
                         onPressedChanged: if (!pressed) page.apply({ dark: Math.round(value) }) }
-                    Text { visible: page.has("blend"); text: qsTr("Farbübergang"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("blend"); text: qsTr("Colour transition"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("blend"); Layout.fillWidth: true; from: 0; to: 100; stepSize: 5; suffix: " %"; set: looks.blend
                         onPressedChanged: if (!pressed) page.apply({ blend: Math.round(value) }) }
-                    Text { visible: page.has("scale"); text: qsTr("Wiederholungen"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("scale"); text: qsTr("Repeats"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("scale"); Layout.fillWidth: true; from: 0.25; to: 4; stepSize: 0.25; decimals: 2; suffix: "×"; set: page.spec.scale || 1
                         onPressedChanged: if (!pressed) page.apply({ scale: value }) }
-                    Text { visible: page.has("tail"); text: qsTr("Schweif"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("tail"); text: qsTr("Tail"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("tail"); Layout.fillWidth: true; from: 1; to: 20; stepSize: 1; suffix: " LEDs"; set: page.spec.tail || 3
                         onPressedChanged: if (!pressed) page.apply({ tail: value }) }
-                    Text { visible: page.has("density"); text: qsTr("Dichte"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("density"); text: qsTr("Density"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("density"); Layout.fillWidth: true; from: 1; to: 100; suffix: " %"; set: page.spec.density || 30
                         onPressedChanged: if (!pressed) page.apply({ density: Math.round(value) }) }
-                    Text { visible: page.has("width"); text: qsTr("Breite"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("width"); text: qsTr("Width"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("width"); Layout.fillWidth: true; from: 1; to: 10; stepSize: 1; suffix: " LEDs"; set: page.spec.width || 1
                         onPressedChanged: if (!pressed) page.apply({ width: value }) }
-                    Text { visible: page.has("background"); text: qsTr("Hintergrund"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("background"); text: qsTr("Background"); color: Theme.muted; font.pixelSize: 13 }
                     Rectangle { visible: page.has("background"); width: 32; height: 32; radius: 16; color: page.spec.background || "#000000"; border.color: Theme.line; border.width: 2
                         MouseArea { anchors.fill: parent; onClicked: { picker.field = "background"; picker.openWith(parent.color) } } }
                     Text { visible: page.has("sensor"); text: qsTr("Sensor"); color: Theme.muted; font.pixelSize: 13 }
@@ -368,25 +368,25 @@ Flickable {
                         detail: function (i) { var t = list[i] ? win.sensor(list[i].id) : null; return t === null ? "–" : Theme.fmt(t) + " °C" }
                         currentIndex: list.map(function (s) { return s.id }).indexOf(page.spec.sensor || "cpu")
                         onActivated: function (i) { page.apply({ sensor: list[i].id }) } }
-                    Text { visible: page.has("temp_low"); text: qsTr("Kalt bis"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("temp_low"); text: qsTr("Cold up to"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("temp_low"); Layout.fillWidth: true; from: 15; to: 80; suffix: " °C"; set: page.spec.temp_low || 30
                         onPressedChanged: if (!pressed) page.apply({ temp_low: Math.round(value) }) }
-                    Text { visible: page.has("temp_high"); text: qsTr("Heiß ab"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("temp_high"); text: qsTr("Hot from"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("temp_high"); Layout.fillWidth: true; from: 25; to: 100; suffix: " °C"; set: page.spec.temp_high || 80
                         onPressedChanged: if (!pressed) page.apply({ temp_high: Math.round(value) }) }
-                    Text { visible: page.has("reverse"); text: qsTr("Richtung umkehren"); color: Theme.muted; font.pixelSize: 13 }
+                    Text { visible: page.has("reverse"); text: qsTr("Reverse direction"); color: Theme.muted; font.pixelSize: 13 }
                     NSwitch { visible: page.has("reverse"); checked: !!page.spec.reverse; onToggled: page.apply({ reverse: checked }) }
                 }
-                SectionLabel { visible: common.visible; text: qsTr("Allgemein") }
+                SectionLabel { visible: common.visible; text: qsTr("General") }
                 GridLayout {
                     id: common
                     visible: page.spec.effect !== "off"
                     width: Math.min(parent.width, 720)
                     columns: 2; columnSpacing: 24; rowSpacing: 10
-                    Text { text: qsTr("Helligkeit dieses Effekts"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
+                    Text { text: qsTr("Brightness of this effect"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
                     NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.brightness === undefined ? 100 : page.spec.brightness
                         onPressedChanged: if (!pressed) page.apply({ brightness: Math.round(value) }) }
-                    Text { text: qsTr("Mindesthelligkeit"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
+                    Text { text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
                     NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.min_brightness || 0
                         onPressedChanged: if (!pressed) page.apply({ min_brightness: Math.round(value) }) }
                 }

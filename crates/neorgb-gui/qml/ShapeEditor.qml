@@ -114,42 +114,42 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Repeater {
-            model: [["ring", qsTr("Ring")], ["line", qsTr("Linie")], ["grid", qsTr("Raster")], ["double", qsTr("Doppelring")], ["arc", qsTr("Bogen")], ["free", qsTr("Frei setzen")]]
+            model: [["ring", qsTr("Ring")], ["line", qsTr("Line")], ["grid", qsTr("Grid")], ["double", qsTr("Double ring")], ["arc", qsTr("Arc")], ["free", qsTr("Set freely")]]
             Chip { text: modelData[1]; selected: ed.type === modelData[0]; onClicked: ed.switchTo(modelData[0]) }
         }
         Item { Layout.fillWidth: true }
-        Text { text: qsTr("%1 von höchstens %2 LEDs").arg(ed.count).arg(ed.limit); color: ed.fits ? Theme.accent : Theme.bad; font.pixelSize: 14 }
+        Text { text: qsTr("%1 of at most %2 LEDs").arg(ed.count).arg(ed.limit); color: ed.fits ? Theme.accent : Theme.bad; font.pixelSize: 14 }
     }
     Row {
         spacing: 12
         Text { visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; text: qsTr("LEDs"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; to: ed.loading ? 600 : Math.max(1, ed.limit) }
-        Text { visible: ed.type === "arc"; text: qsTr("Winkel"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Text { visible: ed.type === "arc"; text: qsTr("Angle"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: span; visible: ed.type === "arc"; from: 10; to: 360 }
-        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Breite"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Width"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gh.value))
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[0] < value }) }
-        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Höhe"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Height"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gw.value))
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[1] < value }) }
-        NSwitch { id: snake; visible: ed.type === "grid"; text: qsTr("Jede zweite Reihe zurück") }
-        Text { visible: ed.type === "double"; text: qsTr("Außen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        NSwitch { id: snake; visible: ed.type === "grid"; text: qsTr("Every second row runs back") }
+        Text { visible: ed.type === "double"; text: qsTr("Outer"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: outer; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - inner.value) }
-        Text { visible: ed.type === "double"; text: qsTr("Innen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+        Text { visible: ed.type === "double"; text: qsTr("Inner"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: inner; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - outer.value) }
-        NButton { visible: ed.type === "free"; text: qsTr("Letzte entfernen"); enabled: ed.points.length > 0
+        NButton { visible: ed.type === "free"; text: qsTr("Remove the last"); enabled: ed.points.length > 0
             onClicked: ed.points = ed.points.slice(0, ed.points.length - 1) }
-        NButton { visible: ed.type === "free"; text: qsTr("Leeren"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
+        NButton { visible: ed.type === "free"; text: qsTr("Clear"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
         Item { width: 16; height: 1 }
         NButton { text: "⟲"; onClicked: ed.turnBy(-1) }
         NButton { text: "⟳"; onClicked: ed.turnBy(1) }
-        Text { text: qsTr("Drehung %1°").arg(Math.round(ed.turn * 10) / 10); color: Theme.muted; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
-        NSwitch { id: mirrorSw; text: qsTr("Spiegeln"); onToggled: ed.mirror = checked }
+        Text { text: qsTr("Turned %1°").arg(Math.round(ed.turn * 10) / 10); color: Theme.muted; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
+        NSwitch { id: mirrorSw; text: qsTr("Mirror"); onToggled: ed.mirror = checked }
     }
     Text {
         visible: ed.type === "free"
         color: Theme.faint; font.pixelSize: 12
-        text: qsTr("Klick setzt eine LED (in der Reihenfolge am Kabel), Rechtsklick entfernt, Ziehen verschiebt.")
+        text: qsTr("Click sets an LED (in cable order), right click removes, drag moves.")
     }
 
     // drawn like the tiles; a click on an LED is for finding it
@@ -175,6 +175,7 @@ ColumnLayout {
             enabled: ed.type === "free"
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             hoverEnabled: true
+            preventStealing: drag >= 0      // dragging up or down moves the LED, not the page
             property int drag: -1
             property bool moved: false
             cursorShape: drag >= 0 ? Qt.ClosedHandCursor : !enabled ? Qt.ArrowCursor

@@ -37,7 +37,7 @@ ApplicationWindow {
     function battery(key) { return (st.batteries || {})[key] || null }
     readonly property var batteryDevices: (st.devices || []).filter(function (d) { return !!win.battery(d.key) })
     readonly property bool hasLiquid: (st.sensor_list || []).some(function (s) { return s.id === "liquid" })
-    function sensorGroup(g) { return g === "combined" ? qsTr("Zusammengefasst") : qsTr("Einzelne Sensoren") }
+    function sensorGroup(g) { return g === "combined" ? qsTr("Combined") : qsTr("Single sensors") }
     function sensorLabel(id) {
         var l = st.sensors || []
         for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].label
@@ -64,15 +64,15 @@ ApplicationWindow {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Text { text: "NeoRGB"; color: Theme.text; font.pixelSize: 19; font.weight: Font.Bold }
-                        Text { text: backend.connected ? qsTr("verbunden") : qsTr("Dienst aus"); color: backend.connected ? Theme.good : Theme.bad; font.pixelSize: 11 }
+                        Text { text: backend.connected ? qsTr("connected") : qsTr("service off"); color: backend.connected ? Theme.good : Theme.bad; font.pixelSize: 11 }
                     }
                 }
                 Item { width: 1; height: 14 }
-                NavItem { label: qsTr("Übersicht"); icon: "../icons/overview.svg"; active: win.page === 0; onClicked: win.page = 0 }
-                NavItem { label: qsTr("Kühlung"); icon: "../icons/fan.svg"; active: win.page === 1; onClicked: win.page = 1 }
-                NavItem { label: qsTr("Beleuchtung"); icon: "../icons/light.svg"; active: win.page === 2 || (win.page === 5 && win.kbBack === 2); onClicked: win.page = 2 }
-                NavItem { label: qsTr("Geräte"); icon: "../icons/devices.svg"; active: win.page === 3 || (win.page === 5 && win.kbBack !== 2); onClicked: win.page = 3 }
-                NavItem { label: qsTr("Einstellungen"); icon: "../icons/settings.svg"; active: win.page === 4; onClicked: win.page = 4 }
+                NavItem { label: qsTr("Overview"); icon: "../icons/overview.svg"; active: win.page === 0; onClicked: win.page = 0 }
+                NavItem { label: qsTr("Cooling"); icon: "../icons/fan.svg"; active: win.page === 1; onClicked: win.page = 1 }
+                NavItem { label: qsTr("Lighting"); icon: "../icons/light.svg"; active: win.page === 2 || (win.page === 5 && win.kbBack === 2); onClicked: win.page = 2 }
+                NavItem { label: qsTr("Devices"); icon: "../icons/devices.svg"; active: win.page === 3 || (win.page === 5 && win.kbBack !== 2); onClicked: win.page = 3 }
+                NavItem { label: qsTr("Settings"); icon: "../icons/settings.svg"; active: win.page === 4; onClicked: win.page = 4 }
             }
             // mini status at the bottom
             Column {
@@ -90,7 +90,7 @@ ApplicationWindow {
                     }
                 }
                 Repeater {
-                    model: (win.hasLiquid ? [["liquid", qsTr("Wasser")]] : []).concat([["cpu", "CPU"], ["gpu", "GPU"]])
+                    model: (win.hasLiquid ? [["liquid", qsTr("Liquid")]] : []).concat([["cpu", "CPU"], ["gpu", "GPU"]])
                     Row {
                         width: parent.width
                         Text { text: modelData[1]; color: Theme.muted; font.pixelSize: 12; width: parent.width - 60 }
@@ -127,11 +127,11 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     spacing: 14
                     Text { anchors.horizontalCenter: parent.horizontalCenter; color: Theme.text; font.pixelSize: 22; font.weight: Font.DemiBold
-                        text: backend.serviceMode === "restarting" ? qsTr("Der NeoRGB-Dienst startet …")
-                            : backend.serviceMode === "off" ? qsTr("NeoRGB ist bis zum nächsten Neustart aus")
-                            : qsTr("Der NeoRGB-Dienst läuft nicht") }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Ohne ihn bleibt die Beleuchtung aus. Die Lüfter laufen weiter."); color: Theme.muted; font.pixelSize: 14 }
-                    NButton { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Dienst starten"); primary: true
+                        text: backend.serviceMode === "restarting" ? qsTr("The NeoRGB service is starting …")
+                            : backend.serviceMode === "off" ? qsTr("NeoRGB is off until the next restart")
+                            : qsTr("The NeoRGB service is not running") }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Without it, lighting stays off. The fans keep running."); color: Theme.muted; font.pixelSize: 14 }
+                    NButton { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Start service"); primary: true
                         visible: backend.serviceMode !== "restarting"; onClicked: backend.startDaemon() }
                 }
             }

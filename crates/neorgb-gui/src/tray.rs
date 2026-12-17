@@ -3,10 +3,10 @@
 /// `serviceMode`: "" while nothing special happens, "restarting", or "off" (until the next login or boot).
 pub fn status(connected: bool, mode: &str) -> (&'static str, &'static str) {
     match (connected, mode) {
-        (true, _) => ("Dienst läuft", "Ausschalten bis zum Neustart"),
-        (_, "restarting") => ("Dienst startet …", "Ausschalten bis zum Neustart"),
-        (_, "off") => ("Ausgeschaltet bis zum Neustart", "Dienst starten"),
-        _ => ("Dienst läuft nicht", "Dienst starten"),
+        (true, _) => ("Service running", "Switch off until restart"),
+        (_, "restarting") => ("Service starting …", "Switch off until restart"),
+        (_, "off") => ("Switched off until restart", "Start service"),
+        _ => ("Service not running", "Start service"),
     }
 }
 
@@ -22,10 +22,10 @@ mod tests {
 
     #[test]
     fn texts_per_state() {
-        assert_eq!(status(true, "").0, "Dienst läuft");
-        assert_eq!(status(false, "restarting").0, "Dienst startet …");
-        assert_eq!(status(false, "off"), ("Ausgeschaltet bis zum Neustart", "Dienst starten"));
-        assert_eq!(status(false, "").1, "Dienst starten");
+        assert_eq!(status(true, "").0, "Service running");
+        assert_eq!(status(false, "restarting").0, "Service starting …");
+        assert_eq!(status(false, "off"), ("Switched off until restart", "Start service"));
+        assert_eq!(status(false, "").1, "Start service");
     }
 
     #[test]
@@ -35,11 +35,11 @@ mod tests {
     }
 
     #[test]
-    fn every_tray_text_has_english() {
+    fn every_tray_text_has_german() {
         for (c, m) in [(true, ""), (false, "restarting"), (false, "off"), (false, "")] {
             let (s, p) = status(c, m);
-            for t in [s, p, "Fenster öffnen", "Dienst neu starten", "Beenden (Dienst läuft weiter)"] {
-                assert_ne!(translate(t, "en"), t, "{t}");
+            for t in [s, p, "Open window", "Restart service", "Quit (service keeps running)"] {
+                assert_ne!(translate(t, "de"), t, "{t}");
             }
         }
     }

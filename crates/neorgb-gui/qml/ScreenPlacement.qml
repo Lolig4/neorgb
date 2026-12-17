@@ -33,19 +33,19 @@ Popup {
             spacing: 12
             Column {
                 Layout.fillWidth: true
-                Text { text: qsTr("Bildschirm-Anordnung"); color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
-                Text { text: qsTr("Wo auf dem Bildschirm jeder Lüfter und Strip seine Farbe abnimmt"); color: Theme.muted; font.pixelSize: 13 }
+                Text { text: qsTr("Screen layout"); color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold }
+                Text { text: qsTr("Where on the screen each fan and strip takes its colour from"); color: Theme.muted; font.pixelSize: 13 }
             }
-            NButton { visible: (pop.st.zones || []).some(function (z) { return z.kind === "matrix" }); text: qsTr("Tastatur einrichten …")
+            NButton { visible: (pop.st.zones || []).some(function (z) { return z.kind === "matrix" }); text: qsTr("Set up keyboard …")
                 onClicked: { pop.close(); pop.win.openKeyboard("", 2) } }
-            NButton { text: qsTr("Zurücksetzen"); enabled: pop.zones.length > 0
+            NButton { text: qsTr("Reset"); enabled: pop.zones.length > 0
                 onClicked: backend.call("set_screen_layout", { reset: pop.zones.map(function (z) { return z.id }) }) }
-            NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.close() }
+            NButton { text: qsTr("Done"); primary: true; onClicked: pop.close() }
         }
 
         Text {
             Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-            text: qsTr("Lüfter, Strips und Tastatur dorthin ziehen, wo sie die Farbe abnehmen sollen. Mausrad ändert die Größe, Shift+Mausrad dreht einen Lüfter (weißer Ring = LED 1). Strips an den Enden ziehen, Rechtsklick dreht die Richtung (Quadrat = LED 1). Die Tastatur an den Ecken frei in Breite und Höhe ziehen, Rechtsklick stellt die echten Proportionen wieder her.")
+            text: qsTr("Drag fans, strips and the keyboard to the spot whose colour they should take. The wheel resizes, Shift+wheel turns a fan (white ring = LED 1). Drag strips by their ends, right-click flips the direction (square = LED 1). Stretch the keyboard freely by its corners, right-click brings back its real proportions.")
         }
 
         Item {         // the editor, as large as fits while staying 16:9
@@ -68,7 +68,7 @@ Popup {
                 anchors.centerIn: parent; width: Math.min(parent.width, 520)
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 color: Theme.muted; font.pixelSize: 14
-                text: qsTr("Keine Zone nutzt gerade den Bildschirm-Effekt mit eigener Anordnung. Den Effekt „Bildschirm“ und „Eigene Anordnung“ wählen.")
+                text: qsTr("No zone uses the screen effect with its own layout right now. Choose the effect “Screen” and “Own layout”.")
             }
         }
 
@@ -76,8 +76,8 @@ Popup {
             Layout.fillWidth: true; font.pixelSize: 12
             readonly property var sc: pop.st.screen || ({})
             color: sc.error ? Theme.warn : Theme.faint
-            text: sc.error ? qsTr("Bildschirmaufnahme: %1").arg(qsTr(sc.error))
-                : (sc.live ? qsTr("Bildschirm wird aufgenommen.") : qsTr("Beim ersten Mal fragt KDE, welcher Bildschirm geteilt werden soll. Danach läuft es ohne Nachfrage."))
+            text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
+                : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking."))
         }
     }
 }

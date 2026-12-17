@@ -139,7 +139,7 @@ fn unturned(s: &Value, leds: Option<usize>) -> Result<Part, String> {
         "grid" => {
             let (w, h) = (n("w")?, n("h")?);
             if w * h > MAX_LEDS {
-                return Err(format!("höchstens {MAX_LEDS} LEDs"));
+                return Err(format!("at most {MAX_LEDS} LEDs"));
             }
             let snake = s["snake"] == true;
             let at = |i: usize| {
@@ -162,12 +162,12 @@ fn unturned(s: &Value, leds: Option<usize>) -> Result<Part, String> {
             }
             let inside = |p: &[f64; 2]| (0.0..w as f64).contains(&p[0]) && (0.0..h as f64).contains(&p[1]);
             if !points.iter().all(inside) {
-                return Err("eine LED liegt außerhalb des Rasters".into());
+                return Err("an LED lies outside the grid".into());
             }
             let norm = points.iter().map(|p| [(p[0] + 0.5) / w as f64, (p[1] + 0.5) / h as f64]).collect();
             part("custom", norm, [w as f64, h as f64])
         }
-        t => Err(format!("unbekannte Form {t:?}")),
+        t => Err(format!("unknown shape {t:?}")),
     }
 }
 
@@ -207,8 +207,8 @@ fn item_part(lib: &[Value], item: &Value) -> Result<Part, String> {
     let mut part = if item["shape"].is_object() {
         shape(&item["shape"], None)?
     } else {
-        let comp = comp
-            .ok_or_else(|| if id.is_empty() { "Bauteil fehlt".into() } else { format!("unbekanntes Bauteil {id}") })?;
+        let comp =
+            comp.ok_or_else(|| if id.is_empty() { "No part given".into() } else { format!("unknown part {id}") })?;
         shape(&comp["shape"], leds(comp, item))?
     };
     let own = item["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
@@ -230,7 +230,7 @@ pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize
     let lib = library(lighting);
     let mut out = vec![];
     let mut total = 0;
-    for item in items.as_array().ok_or("chain fehlt")? {
+    for item in items.as_array().ok_or("chain missing")? {
         total += item_part(&lib, item)?.leds();
         let id = item["component"].as_str().filter(|id| find(&lib, id).is_some());
         let mut v = json!({});
@@ -252,7 +252,7 @@ pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize
 
 /// A new or changed own part: `{"id"?, "name", "shape"}`.  Returns its id.
 pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String> {
-    let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("Bitte einen Namen eintragen")?;
+    let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("Please enter a name")?;
     shape(&p["shape"], None)?;
     let s = clean_shape(&p["shape"]);
     if !lighting["components"].is_array() {
@@ -261,7 +261,7 @@ pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String>
     let list = lighting["components"].as_array_mut().unwrap();
     let id = match p["id"].as_str() {
         Some(id) if list.iter().any(|c| c["id"] == id) => id.to_string(),
-        Some(id) => return Err(format!("unbekanntes Bauteil {id}")),
+        Some(id) => return Err(format!("unknown part {id}")),
         None => {
             let n = (1..).find(|n| !list.iter().any(|c| c["id"] == format!("own{n}"))).unwrap();
             format!("own{n}")
@@ -278,7 +278,7 @@ pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String>
 /// Remove an own part, unless a chain still uses it.
 pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
     let list = cfg["lighting"]["components"].as_array().cloned().unwrap_or_default();
-    let comp = list.iter().find(|c| c["id"] == id).ok_or("Bauteil nicht gefunden")?.clone();
+    let comp = list.iter().find(|c| c["id"] == id).ok_or("Part not found")?.clone();
     // where it hangs, the part stays as it is: with the shape and name it had
     for d in cfg["devices"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
         for chain in d["chains"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {

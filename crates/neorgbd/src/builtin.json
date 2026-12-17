@@ -26,7 +26,7 @@
    },
    "curves": {
     "quiet": {
-     "name": "Leise",
+     "name": "Quiet",
      "sensor": "cpu",
      "average": 4,
      "points": [
@@ -57,7 +57,7 @@
      ]
     },
     "balanced": {
-     "name": "Ausgewogen",
+     "name": "Balanced",
      "sensor": "cpu",
      "average": 4,
      "points": [
@@ -88,7 +88,7 @@
      ]
     },
     "performance": {
-     "name": "Leistung",
+     "name": "Performance",
      "sensor": "cpu",
      "average": 4,
      "points": [
@@ -115,7 +115,7 @@
      ]
     },
     "pump_balanced": {
-     "name": "Pumpe ausgewogen",
+     "name": "Pump balanced",
      "sensor": "cpu",
      "average": 4,
      "points": [
@@ -138,7 +138,7 @@
      ]
     },
     "cpu": {
-     "name": "CPU-Temperatur",
+     "name": "CPU temperature",
      "sensor": "cpu",
      "average": 8,
      "points": [
@@ -165,7 +165,7 @@
      ]
     },
     "gpu": {
-     "name": "GPU-Hotspot",
+     "name": "GPU hotspot",
      "sensor": "gpu",
      "average": 0,
      "points": [
@@ -216,13 +216,13 @@
  },
  "effects": {
   "static": {
-   "name": "Statisch",
+   "name": "Static",
    "params": [
     "colors1"
    ]
   },
   "breathing": {
-   "name": "Atmen",
+   "name": "Breathing",
    "params": [
     "colors",
     "speed",
@@ -231,13 +231,13 @@
    ]
   },
   "spectrum": {
-   "name": "Farbwechsel",
+   "name": "Colour shift",
    "params": [
     "speed"
    ]
   },
   "rainbow": {
-   "name": "Regenbogen",
+   "name": "Rainbow",
    "params": [
     "speed",
     "scale",
@@ -245,7 +245,7 @@
    ]
   },
   "gradient": {
-   "name": "Farbverlauf",
+   "name": "Gradient",
    "params": [
     "colors",
     "speed",
@@ -254,7 +254,7 @@
    ]
   },
   "spin": {
-   "name": "Kreisen",
+   "name": "Spin",
    "params": [
     "colors2",
     "speed",
@@ -263,7 +263,7 @@
    ]
   },
   "comet": {
-   "name": "Komet",
+   "name": "Comet",
    "params": [
     "colors2",
     "speed",
@@ -272,7 +272,7 @@
    ]
   },
   "twinkle": {
-   "name": "Funkeln",
+   "name": "Twinkle",
    "params": [
     "colors",
     "background",
@@ -282,7 +282,7 @@
    ]
   },
   "temperature": {
-   "name": "Temperatur",
+   "name": "Temperature",
    "params": [
     "sensor",
     "temp_low",
@@ -291,7 +291,7 @@
    ]
   },
   "screen": {
-   "name": "Bildschirm",
+   "name": "Screen",
    "layout": true,
    "params": [
     "screen_area",
@@ -301,7 +301,7 @@
    ]
   },
   "off": {
-   "name": "Aus",
+   "name": "Off",
    "params": []
   }
  },
@@ -309,7 +309,7 @@
  "components": [
   {
    "id": "fan_4",
-   "name": "Lüfter, 4 LEDs",
+   "name": "Fan, 4 LEDs",
    "shape": {
     "type": "ring",
     "leds": 4
@@ -317,7 +317,7 @@
   },
   {
    "id": "fan_6",
-   "name": "Lüfter, 6 LEDs",
+   "name": "Fan, 6 LEDs",
    "shape": {
     "type": "ring",
     "leds": 6
@@ -325,7 +325,7 @@
   },
   {
    "id": "fan_8",
-   "name": "Lüfter, 8 LEDs",
+   "name": "Fan, 8 LEDs",
    "shape": {
     "type": "ring",
     "leds": 8
@@ -333,7 +333,7 @@
   },
   {
    "id": "fan_9",
-   "name": "Lüfter, 9 LEDs",
+   "name": "Fan, 9 LEDs",
    "shape": {
     "type": "ring",
     "leds": 9
@@ -341,7 +341,7 @@
   },
   {
    "id": "fan_12",
-   "name": "Lüfter, 12 LEDs",
+   "name": "Fan, 12 LEDs",
    "shape": {
     "type": "ring",
     "leds": 12
@@ -349,7 +349,7 @@
   },
   {
    "id": "fan_16",
-   "name": "Lüfter, 16 LEDs",
+   "name": "Fan, 16 LEDs",
    "shape": {
     "type": "ring",
     "leds": 16
@@ -357,7 +357,7 @@
   },
   {
    "id": "fan_18",
-   "name": "Lüfter, 18 LEDs",
+   "name": "Fan, 18 LEDs",
    "shape": {
     "type": "ring",
     "leds": 18
@@ -365,7 +365,7 @@
   },
   {
    "id": "fan_24",
-   "name": "Lüfter, 24 LEDs",
+   "name": "Fan, 24 LEDs",
    "shape": {
     "type": "ring",
     "leds": 24
@@ -373,7 +373,7 @@
   },
   {
    "id": "fan_double",
-   "name": "Lüfter mit Doppelring, 12 + 8 LEDs",
+   "name": "Fan with a double ring, 12 + 8 LEDs",
    "shape": {
     "type": "double",
     "outer": 12,
@@ -382,7 +382,7 @@
   },
   {
    "id": "ring",
-   "name": "Ring, eigene Anzahl",
+   "name": "Ring, any count",
    "variable": true,
    "shape": {
     "type": "ring",
@@ -391,7 +391,7 @@
   },
   {
    "id": "strip",
-   "name": "LED-Streifen",
+   "name": "LED strip",
    "variable": true,
    "shape": {
     "type": "line",
@@ -400,63 +400,63 @@
   }
  ],
  "kb_layouts": {
-  "iso": "ISO (Europa)",
+  "iso": "ISO (Europe)",
   "ansi": "ANSI (US)",
-  "matrix": "Raster von OpenRGB"
+  "matrix": "OpenRGB's grid"
  },
  "presets": [
   {
-   "name": "RGB-LED-Streifen (Lighting Node PRO Kit)",
+   "name": "RGB LED strip (Lighting Node PRO kit)",
    "leds": 10,
    "kind": "linear"
   },
   {
-   "name": "LS100 Streifen 250 mm",
+   "name": "LS100 strip 250 mm",
    "leds": 15,
    "kind": "linear"
   },
   {
-   "name": "LS100 Streifen 350 mm",
+   "name": "LS100 strip 350 mm",
    "leds": 21,
    "kind": "linear"
   },
   {
-   "name": "LS100 Streifen 450 mm",
+   "name": "LS100 strip 450 mm",
    "leds": 27,
    "kind": "linear"
   },
   {
-   "name": "LT100 Turm",
+   "name": "LT100 tower",
    "leds": 27,
    "kind": "linear"
   },
   {
-   "name": "SP/AF RGB Elite Lüfter (8 LEDs)",
+   "name": "SP/AF RGB Elite fan (8 LEDs)",
    "leds": 8,
    "kind": "ring"
   },
   {
-   "name": "HD RGB Lüfter (12 LEDs)",
+   "name": "HD RGB fan (12 LEDs)",
    "leds": 12,
    "kind": "ring"
   },
   {
-   "name": "LL RGB Lüfter (16 LEDs)",
+   "name": "LL RGB fan (16 LEDs)",
    "leds": 16,
    "kind": "ring"
   },
   {
-   "name": "QL RGB Lüfter (34 LEDs)",
+   "name": "QL RGB fan (34 LEDs)",
    "leds": 34,
    "kind": "ring"
   },
   {
-   "name": "ML PRO RGB Lüfter (4 LEDs)",
+   "name": "ML PRO RGB fan (4 LEDs)",
    "leds": 4,
    "kind": "ring"
   },
   {
-   "name": "SP RGB Lüfter (1 LED)",
+   "name": "SP RGB fan (1 LED)",
    "leds": 1,
    "kind": "ring"
   }

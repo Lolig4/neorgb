@@ -218,7 +218,7 @@ void Backend::setPreview(bool on)
 void Backend::copyText(const QString &text)
 {
     QApplication::clipboard()->setText(text);
-    emit toast(t("Kopiert"));
+    emit toast(t("Copied"));
 }
 
 void Backend::setScrollSpeed(int percent)
@@ -309,7 +309,7 @@ void Backend::restartDaemon()
 {
     setMode("restarting");
     if (unitActive()) {
-        systemctl("restart", t("Neustart fehlgeschlagen"));
+        systemctl("restart", t("Restart failed"));
     } else if (m_connected) {
         m_quitThenStart = true;
         send("quit");
@@ -331,7 +331,7 @@ void Backend::stopDaemon()
     setMode("off");
     m_quitThenStart = false;
     if (unitActive())
-        systemctl("stop", t("Ausschalten fehlgeschlagen"));
+        systemctl("stop", t("Switching off failed"));
     else if (m_connected)
         send("quit");
 }
@@ -388,12 +388,12 @@ void Backend::change(const QString &program, const QStringList &args, const QStr
 // Only for the next login; a running service keeps running.
 void Backend::setAutostart(bool on)
 {
-    change("systemctl", {"--user", on ? "enable" : "disable", UNIT}, t("Autostart konnte nicht geändert werden"));
+    change("systemctl", {"--user", on ? "enable" : "disable", UNIT}, t("Could not change the autostart"));
 }
 
 void Backend::setFanService(bool on)
 {
-    change("pkexec", {fanHelper(), on ? "enable" : "disable"}, t("Lüftersteuerung konnte nicht geändert werden"));
+    change("pkexec", {fanHelper(), on ? "enable" : "disable"}, t("Could not change the fan control"));
 }
 
 // ----------------------------------------------------------------- tray
@@ -437,9 +437,9 @@ void Tray::refresh()
     QByteArray mode = b->serviceMode().toUtf8();
     QString status = b->t(take(neorgb_tray_status(b->connected(), mode.constData())));
     QString power = b->t(take(neorgb_tray_power(b->connected(), mode.constData())));
-    aShow->setText(b->t("Fenster öffnen"));
-    aRestart->setText(b->t("Dienst neu starten"));
-    aQuit->setText(b->t("Beenden (Dienst läuft weiter)"));
+    aShow->setText(b->t("Open window"));
+    aRestart->setText(b->t("Restart service"));
+    aQuit->setText(b->t("Quit (service keeps running)"));
     aStatus->setText(status);
     aPower->setText(power);
     icon->setToolTip("NeoRGB · " + status);

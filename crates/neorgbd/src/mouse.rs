@@ -195,20 +195,20 @@ fn is_kone_xp_air(ids: (u32, u32)) -> bool {
 /// Names of the buttons where we know them; the others are counted.
 fn button_names(ids: (u32, u32)) -> Vec<String> {
     const KONE_XP_AIR: [&str; 15] = [
-        "Linke Taste",
-        "Rechte Taste",
-        "Mausrad-Klick",
-        "Rad hoch",
-        "Rad runter",
+        "Left button",
+        "Right button",
+        "Wheel click",
+        "Wheel up",
+        "Wheel down",
         "Daumentaste 1",
         "Daumentaste 2",
-        "Plus-Taste",
-        "Minus-Taste",
+        "Plus button",
+        "Minus button",
         "Daumentaste 3",
         "Daumentaste 4",
-        "Rad nach links",
-        "Rad nach rechts",
-        "Easy-Shift-Taste",
+        "Wheel left",
+        "Wheel right",
+        "Easy-Shift button",
         "Profiltaste",
     ];
     if !is_kone_xp_air(ids) {
