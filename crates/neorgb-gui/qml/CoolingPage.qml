@@ -94,7 +94,6 @@ Flickable {
 
         Column {
             Text { text: qsTr("Cooling"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
-            Text { text: qsTr("Fans, pump, mainboard and GPU fans follow a curve, run at a fixed speed or stay with the BIOS/GPU. Double-click a fan's name to change it."); color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap; width: col.width }
         }
 
         // ------------------------------------------------------- temperature map
@@ -178,6 +177,7 @@ Flickable {
         }
 
         // ---------------------------------------------------- channel cards
+        Text { text: qsTr("Double-click a fan's name to change it."); color: Theme.muted; font.pixelSize: 13 }
         Flow {
             Layout.fillWidth: true
             spacing: Theme.gap
@@ -207,10 +207,10 @@ Flickable {
                         Row {
                             width: parent.width
                             Item {
-                                width: parent.width - fsb.width; height: nameText.implicitHeight
+                                width: parent.width - fsb.width - (onChip.visible ? onChip.width : 0); height: nameText.implicitHeight
                                 Text { id: nameText; visible: !nameEdit.visible; text: modelData.cfg.label || qsTr(modelData.name); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold
                                     width: Math.min(implicitWidth, parent.width); elide: Text.ElideRight }
-                                Text { visible: nameText.visible && !!modelData.header; x: nameText.width + 8; width: parent.width - x; text: modelData.header || ""; color: Theme.faint; font.pixelSize: 11
+                                Text { visible: nameText.visible && !!modelData.header; x: nameText.width + 8; width: parent.width - x - (onChip.visible ? 6 : 0); text: modelData.header || ""; color: Theme.faint; font.pixelSize: 11
                                     anchors.baseline: nameText.baseline; elide: Text.ElideRight }
                                 MouseArea { anchors.fill: parent; enabled: !nameEdit.visible
                                     onClicked: { page.selFan = modelData.id; if (modelData.cfg.mode === "curve") page.selCurve = modelData.cfg.curve }
@@ -220,6 +220,26 @@ Flickable {
                                     Keys.onEscapePressed: visible = false
                                     onEditingFinished: if (visible) { visible = false; var n = text.trim()
                                         backend.call("set_fan", { fan: modelData.id, label: n === qsTr(modelData.name) ? "" : n }) } }
+                            }
+                            // the curve in the device's own chip (AIO, mainboard, AMD card), where it can; up
+                            // here, its label under it over the empty right of the speed line: the card keeps its size
+                            Item {
+                                id: onChip
+                                visible: !!modelData.in_device && modelData.cfg.mode === "curve" && modelData.writable !== false && modelData.managed !== false
+                                width: chipSw.width; height: chipSw.height; anchors.verticalCenter: parent.verticalCenter
+                                readonly property bool on: modelData.cfg.in_device === true
+                                readonly property string where: modelData.source === "aio" ? qsTr("In AIO") : modelData.hw_name === "GPU" ? qsTr("In card") : qsTr("In chip")
+                                NSwitch { id: chipSw; checked: onChip.on; padding: 0; implicitHeight: 22; implicitWidth: 40   // no room for a text
+                                    onColor: fc.mark
+                                    onToggled: backend.call("set_fan", { fan: modelData.id, in_device: checked })
+                                    ToolTip.visible: hovered; ToolTip.delay: 400
+                                    ToolTip.text: onChip.where + ": " + (!onChip.on ? qsTr("Let the device run this curve itself, by its own temperature, also while NeoRGB is not running. Only works with one of its own temperatures as the only sensor.")
+                                        : modelData.in_device_now ? qsTr("The device runs this curve itself, also while NeoRGB is not running.")
+                                        : qsTr("Only with one of the device's own temperatures as the only sensor; until then the computer runs the curve.")) }
+                                // purple while switched on
+                                Text { anchors.right: parent.right; anchors.top: chipSw.bottom; anchors.topMargin: 3
+                                    text: onChip.where; font.pixelSize: 11
+                                    color: onChip.on ? Theme.accent2 : Theme.muted }
                             }
                             Text { id: fsb; text: fc.lv.failsafe ? "FAILSAFE" + (fc.lv.why ? ": " + qsTr(fc.lv.why) : "") : ""
                                 color: Theme.bad; font.pixelSize: 11; font.weight: Font.Bold; width: Math.min(implicitWidth, parent.width * 0.7)
@@ -274,33 +294,12 @@ Flickable {
             }
             Component {
                 id: curveC
-                Column {
-                    spacing: 6
-                    NCombo {
-                        width: parent.width
-                        property var ids: page.fanCurveIds(fan)
-                        model: ids.map(function (k) { return { id: k, name: page.curveName(k) } })
-                        textRole: "name"
-                        currentIndex: ids.indexOf(fan.cfg.curve)
-                        onActivated: function (i) { var id = ids[i]; backend.call("set_fan", { fan: fan.id, mode: "curve", curve: id }); page.selCurve = id; page.selFan = fan.id }
-                    }
-                    // only where the AIO can keep a curve in its firmware (CoolerControl tells)
-                    NSwitch {
-                        visible: !!fan.in_device
-                        text: fan.hw_name === "GPU" ? qsTr("Run the curve in the graphics card") : qsTr("Run the curve in the AIO")
-                        checked: fan.cfg.in_device === true
-                        onToggled: backend.call("set_fan", { fan: fan.id, in_device: checked })
-                    }
-                    Text {
-                        visible: !!fan.in_device && fan.cfg.in_device === true
-                        width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 11
-                        color: fan.in_device_now ? Theme.faint : Theme.warn
-                        text: fan.hw_name === "GPU"
-                              ? (fan.in_device_now ? qsTr("The graphics card runs it by its own temperature, also while NeoRGB is not running.")
-                                                   : qsTr("Only with a temperature of this graphics card as the only sensor; runs on the computer until then."))
-                              : (fan.in_device_now ? qsTr("The AIO runs it by its liquid temperature, also while NeoRGB is not running.")
-                                                   : qsTr("Only with the AIO's liquid temperature as the only sensor; runs on the computer until then."))
-                    }
+                NCombo {
+                    property var ids: page.fanCurveIds(fan)
+                    model: ids.map(function (k) { return { id: k, name: page.curveName(k) } })
+                    textRole: "name"
+                    currentIndex: ids.indexOf(fan.cfg.curve)
+                    onActivated: function (i) { var id = ids[i]; backend.call("set_fan", { fan: fan.id, mode: "curve", curve: id }); page.selCurve = id; page.selFan = fan.id }
                 }
             }
         }

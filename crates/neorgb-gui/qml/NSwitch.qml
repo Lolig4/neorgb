@@ -4,11 +4,12 @@ import "."
 
 Switch {
     id: sw
+    property color onColor: Theme.accent
     implicitHeight: 28
     indicator: Rectangle {
         x: sw.leftPadding; y: parent.height / 2 - height / 2
         width: 40; height: 22; radius: 11
-        color: sw.checked ? Theme.accent : Theme.line
+        color: sw.checked ? sw.onColor : Theme.line
         Behavior on color { ColorAnimation { duration: 120 } }
         Rectangle {
             x: sw.checked ? parent.width - width - 3 : 3
