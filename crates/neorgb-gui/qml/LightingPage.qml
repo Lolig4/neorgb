@@ -329,8 +329,11 @@ Flickable {
                         Chip { text: qsTr("Whole picture"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) }
                         Chip { text: qsTr("Own layout"); selected: page.spec.screen_area === "layout"; onClicked: page.apply({ screen_area: "layout" }) } }
                     Text { visible: page.has("saturation"); text: qsTr("Colour boost"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
-                        onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }
+                    // how many times as saturated as on the screen; stored as "saturation" 0–100,
+                    // which the service turns into 1 + 1.5 × saturation / 100 (effects.rs screen())
+                    NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 1; to: 2.5; stepSize: 0.1; decimals: 1; suffix: "×"
+                        set: 1 + 1.5 * (page.spec.saturation === undefined ? 40 : page.spec.saturation) / 100
+                        onPressedChanged: if (!pressed) page.apply({ saturation: Math.round((value - 1) / 1.5 * 100) }) }
                     RowLayout { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; spacing: 12
                         Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
                             readonly property var sc: st.screen || ({})
@@ -340,8 +343,13 @@ Flickable {
                         // forget the shared screen: KDE asks again
                         NButton { text: qsTr("Choose screen again"); onClicked: backend.call("choose_screen", {}) } }
                     Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Response") : qsTr("Speed"); color: Theme.muted; font.pixelSize: 13 }
-                    NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
+                    NSlider { visible: page.has("speed") && !page.has("screen_area"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
                         onPressedChanged: if (!pressed) page.apply({ speed: Math.round(value) }) }
+                    // the screen effect: how long an LED takes to follow the screen, in ms. Stored as
+                    // "speed" like the other effects: 1000 ms at 0, 30 ms at 100 (effects.rs period())
+                    NSlider { visible: page.has("speed") && page.has("screen_area"); Layout.fillWidth: true; from: 30; to: 1000; stepSize: 10; suffix: " ms"
+                        set: Math.round(1000 * Math.pow(0.03, (page.spec.speed === undefined ? 50 : page.spec.speed) / 100))
+                        onPressedChanged: if (!pressed) page.apply({ speed: Math.round(100 * Math.log(value / 1000) / Math.log(0.03) * 100) / 100 }) }
                     Text { visible: page.has("dark"); text: qsTr("Darkest point"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("dark"); Layout.fillWidth: true; from: 0; to: 80; stepSize: 1; suffix: " %"; set: looks.dark
                         onPressedChanged: if (!pressed) page.apply({ dark: Math.round(value) }) }
