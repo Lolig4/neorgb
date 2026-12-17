@@ -20,8 +20,11 @@ Popup {
 
     // effect each zone really runs (its own or the global one)
     function effSpec(z) { return z.cfg && z.cfg.follow === false && z.cfg.spec ? z.cfg.spec : (lighting.global || ({})) }
-    readonly property var zones: (st.zones || []).filter(function (z) {
-        var s = effSpec(z); return s.effect === "screen" && s.screen_area === "layout" })
+    // every zone can be placed, whatever runs now: the layout counts once a zone runs the
+    // screen effect with its own layout
+    readonly property var zones: st.zones || []
+    readonly property int using: zones.filter(function (z) {
+        var s = effSpec(z); return s.effect === "screen" && s.screen_area === "layout" }).length
     readonly property var reversed: {
         var r = {}; zones.forEach(function (z) { r[z.id] = !!effSpec(z).reverse }); return r }
 
@@ -68,10 +71,15 @@ Popup {
                 anchors.centerIn: parent; width: Math.min(parent.width, 520)
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 color: Theme.muted; font.pixelSize: 14
-                text: qsTr("No zone uses the screen effect with its own layout right now. Choose the effect “Screen” and “Own layout”.")
+                text: qsTr("No lighting zones yet.")
             }
         }
 
+        Text {
+            visible: pop.zones.length > 0 && pop.using === 0
+            Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 12
+            text: qsTr("Takes effect with the effect “Screen” and the screen area “Own layout”.")
+        }
         Text {
             Layout.fillWidth: true; font.pixelSize: 12
             readonly property var sc: pop.st.screen || ({})

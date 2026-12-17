@@ -89,8 +89,18 @@ ColumnLayout {
     Timer { id: settle; interval: 300; onTriggered: ed.send() }
     function flush() { if (settle.running) { settle.stop(); send() } }
 
+    // what the user just changed may not go past the limit: taken back to the most that fits.
+    // Only then: a limit bound to `to` would also cut the value whenever the service's state
+    // shows a smaller header for a moment
+    function capped(spin) {
+        var over = leds_() - limit
+        if (over <= 0 || limit < 1) return
+        if (type === "grid") spin.value = Math.max(1, Math.floor(limit / (spin === gw ? gh.value : gw.value)))
+        else spin.value = Math.max(spin.from, spin.value - over)
+    }
     component Num: SpinBox {
         id: num
+        onValueModified: ed.capped(num)
         from: 1; to: 600; editable: true; height: 34; width: 120
         palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
         // a typed number counts at once, not only after Enter: for the drawing and for + and -;
@@ -106,6 +116,7 @@ ColumnLayout {
                 var n = parseInt(text)
                 if (isNaN(n) || n < num.from) return
                 num.value = Math.min(num.to, n)
+                ed.capped(num)
             }
         }
     }
@@ -123,20 +134,20 @@ ColumnLayout {
     Row {
         spacing: 12
         Text { visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; text: qsTr("LEDs"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; to: ed.loading ? 600 : Math.max(1, ed.limit) }
+        Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc" }
         Text { visible: ed.type === "arc"; text: qsTr("Angle"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: span; visible: ed.type === "arc"; from: 10; to: 360 }
         Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Width"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gh.value))
+        Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: 60
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[0] < value }) }
         Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Height"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gw.value))
+        Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: 60
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[1] < value }) }
         NSwitch { id: snake; visible: ed.type === "grid"; text: qsTr("Every second row runs back") }
         Text { visible: ed.type === "double"; text: qsTr("Outer"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: outer; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - inner.value) }
+        Num { id: outer; visible: ed.type === "double" }
         Text { visible: ed.type === "double"; text: qsTr("Inner"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: inner; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - outer.value) }
+        Num { id: inner; visible: ed.type === "double" }
         NButton { visible: ed.type === "free"; text: qsTr("Remove the last"); enabled: ed.points.length > 0
             onClicked: ed.points = ed.points.slice(0, ed.points.length - 1) }
         NButton { visible: ed.type === "free"; text: qsTr("Clear"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
