@@ -77,7 +77,9 @@ fn main() -> ExitCode {
     let s = shared.clone();
     std::thread::spawn(move || wled::run(&s));
     let s = shared.clone();
-    std::thread::spawn(move || sleep::run(&s));
+    std::thread::spawn(move || sleep::run(&s, sleep::Event::Sleep));
+    let s = shared.clone();
+    std::thread::spawn(move || sleep::run(&s, sleep::Event::Shutdown));
     let s = shared.clone();
     let mice = std::thread::spawn(move || mouse::run(&s)); // waited for: it may be writing to a mouse
     let s = shared.clone();

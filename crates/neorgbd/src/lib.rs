@@ -76,6 +76,8 @@ pub struct Shared {
     pub cooling_changed: AtomicBool,
     /// The PC is about to sleep: lights off.  `dark` answers that they are.
     pub sleeping: AtomicBool,
+    /// It is about to shut down or restart: lights off until the service stops.
+    pub halting: AtomicBool,
     pub dark: AtomicBool,
     /// Look for devices again.
     pub rescan: AtomicBool,
@@ -106,6 +108,7 @@ impl Shared {
             keymaps: false.into(),
             cooling_changed: false.into(),
             sleeping: false.into(),
+            halting: false.into(),
             dark: false.into(),
             rescan: false.into(),
             stop: Default::default(),

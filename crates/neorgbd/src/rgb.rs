@@ -153,6 +153,7 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
             }
             if shared.sleeping.load(Ordering::Relaxed) {
                 standby(shared, &mut devs);
+                continue; // no frame if the service stops now: it would light them up again
             }
             frame(shared, &mut engine, &mut devs);
         }
@@ -358,6 +359,7 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
 
 /// Switch all lights off and wait for the PC to wake up again.  The clock stands still in
 /// standby, so the limit only counts when standby does not come about and nobody says so.
+/// Before shutting down there is no limit: a slow shutdown must not light them up again.
 fn standby(shared: &Shared, devs: &mut [Dev]) {
     let begin = Instant::now();
     for d in devs.iter_mut().filter(|d| d.direct) {
@@ -378,7 +380,8 @@ fn standby(shared: &Shared, devs: &mut [Dev]) {
     // the mouse and its dock write from a queue of their own
     std::thread::sleep(Duration::from_millis(400));
     shared.dark.store(true, Ordering::Relaxed);
-    while shared.sleeping.load(Ordering::Relaxed) && !shared.stopping() && begin.elapsed() < Duration::from_secs(30) {
+    let waiting = || shared.halting.load(Ordering::Relaxed) || begin.elapsed() < Duration::from_secs(30);
+    while shared.sleeping.load(Ordering::Relaxed) && !shared.stopping() && waiting() {
         std::thread::sleep(Duration::from_millis(20));
     }
     shared.sleeping.store(false, Ordering::Relaxed);
