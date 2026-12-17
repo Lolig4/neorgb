@@ -65,9 +65,10 @@ jobs:
         with:
           path: cache
           key: build-${{ matrix.distro }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # for the next release (a manual run leaves one too); a tar keeps the build scripts executable
+      # for the next release (a manual run leaves one too); a tar keeps the build scripts executable.
+      # sccache goes along: a change in OpenRGB or libratbag then compiles only the files it touched
       - name: Pack the build cache for the next release
-        run: tar --zstd -cf cache.tar.zst -C cache --exclude=./sccache .
+        run: tar --zstd -cf cache.tar.zst -C cache .
       - uses: actions/upload-artifact@v7
         with:
           name: build-cache-${{ matrix.distro }}
