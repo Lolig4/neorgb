@@ -4,7 +4,7 @@
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
 use crate::effects::resolve_screen_layout;
-use crate::homeassistant::{parse_entities, test_connection};
+use crate::homeassistant::{Client, parse_entities, test_connection};
 use crate::{Shared, components, keyboard, lighting, mouse, screen, sensors, wled};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
@@ -238,6 +238,9 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 if let Some(u) = p["url"].as_str() {
                     h["url"] = json!(u.trim());
                 }
+                if let Some(n) = p["name"].as_str() {
+                    h["name"] = json!(n.trim());
+                }
                 // an empty field keeps the stored token: the app never gets to see it
                 if let Some(t) = p["token"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
                     h["token"] = json!(t);
@@ -259,6 +262,31 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             if moved {
                 s.ha_reload.store(true, Ordering::Relaxed); // other lights or another server: start over
             }
+        }
+        "add_homeassistant" => {
+            let text = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
+            let (url, token) = (text("url"), text("token"));
+            if url.is_empty() || token.is_empty() {
+                return Err("Bitte Adresse und Zugriffstoken eintragen".into());
+            }
+            // only a server that answers and takes the token becomes a device
+            Client::new(&url, &token)?.ping()?;
+            s.change(|c| {
+                let h = entry(c, "homeassistant", json!({}));
+                (h["url"], h["token"], h["name"]) = (json!(url), json!(token), json!(text("name")));
+            });
+            *s.ha.lock().unwrap() = Default::default();
+            s.ha_reload.store(true, Ordering::Relaxed);
+        }
+        "remove_homeassistant" => {
+            s.change(|c| {
+                let h = entry(c, "homeassistant", json!({}));
+                for k in ["url", "token", "name", "entities", "enabled"] {
+                    h.as_object_mut().map(|h| h.shift_remove(k));
+                }
+            });
+            *s.ha.lock().unwrap() = Default::default();
+            s.ha_reload.store(true, Ordering::Relaxed); // gives the lights their old state back
         }
         "test_homeassistant" => {
             // what the app has in its fields, else what is stored
@@ -461,6 +489,21 @@ fn state(s: &Shared) -> Value {
             d["error"] = json!(e);
             d["status"] = json!("offline");
         }
+    }
+    // Home Assistant is a device like WLED, once it is added
+    let ha = &config["homeassistant"];
+    if let Some(url) = ha["url"].as_str().filter(|u| !u.is_empty() && ha["has_token"] == true) {
+        let link = s.ha.lock().unwrap();
+        let name = ha["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("Home Assistant");
+        let status = if !link.error.is_empty() {
+            "offline"
+        } else if link.reachable {
+            "ok"
+        } else {
+            "starting"
+        };
+        devices.push(json!({"key": "homeassistant", "kind": "homeassistant", "name": name, "label": "",
+            "firmware": "", "status": status, "error": link.error, "path": url, "zones": [], "fans": []}));
     }
     // excluded devices that are not listed otherwise, so they can be switched back on
     for (key, d) in config["devices"].as_object().into_iter().flatten() {
@@ -715,5 +758,16 @@ mod tests {
         let res = run("test_homeassistant", json!({"url": "https://ha"})).unwrap();
         assert_eq!(res["ok"], false);
         assert_eq!(run("state", json!({})).unwrap()["ha"]["test"], res);
+        let kinds =
+            |st: &Value| st["devices"].as_array().unwrap().iter().filter(|d| d["kind"] == "homeassistant").count();
+        assert_eq!(kinds(&run("state", json!({})).unwrap()), 1, "listed among the devices");
+        assert!(run("add_homeassistant", json!({"url": "http://ha:8123"})).is_err(), "no token");
+        assert!(run("add_homeassistant", json!({"url": "https://ha", "token": "x"})).is_err(), "no answer");
+        run("remove_homeassistant", json!({})).unwrap();
+        let h = s.cfg.lock().unwrap().data["homeassistant"].clone();
+        assert!(
+            h["url"].is_null() && h["token"].is_null() && h["entities"].is_null() && h["threshold"] == json!(100.0)
+        );
+        assert_eq!(kinds(&run("state", json!({})).unwrap()), 0);
     }
 }

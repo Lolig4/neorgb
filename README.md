@@ -21,7 +21,8 @@ RGB lighting and fan control for Linux in one app.
   all mice [libratbag](https://github.com/libratbag/libratbag) supports and the ROCCAT Kone XP Air.
   Buttons are assigned on a drawing of the mouse. Also shows the battery of the Kone XP Air.
 - **WLED** over the network, added by IP address, and split into segments by LED address
-- **Home Assistant:** room lights can flash when the screen spikes bright
+- **Home Assistant** added like WLED, under Devices: room lights can flash when the screen
+  spikes bright
 - **Heat map** of the CPU cores and the graphics card
 - **English and German**, chosen on first start
 

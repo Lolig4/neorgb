@@ -33,6 +33,14 @@ Flickable {
         var chans = {}; chans[String(ch)] = c
         backend.call("set_device", { key: key, channels: chans })
     }
+    property string addKind: "wled"
+    readonly property bool haAdded: (st.devices || []).some(function (d) { return d.kind === "homeassistant" })
+    function addHa() {
+        if (!haUrlNew.text.trim() || !haTokenNew.text.trim()) return
+        backend.call("add_homeassistant", { url: haUrlNew.text.trim(), token: haTokenNew.text.trim(), name: haNameNew.text.trim() })
+    }
+    // added: empty the form, the token must not stay in it
+    onHaAddedChanged: if (haAdded) { haUrlNew.text = ""; haTokenNew.text = ""; haNameNew.text = ""; addKind = "wled" }
     property string addingHost: ""
     function addWled() {
         var h = wHost.text.trim()
@@ -61,27 +69,74 @@ Flickable {
 
         Card {
             Layout.fillWidth: true
-            title: qsTr("WLED-Gerät hinzufügen")
-            subtitle: qsTr("IP-Adresse oder Hostname des WLED-Controllers. NeoRGB schickt ihm die Effekte per DDP.")
-            Row {
-                spacing: 10
-                TextField {
-                    id: wHost
-                    width: 240; height: 34
-                    placeholderText: qsTr("z. B. 10.0.5.120"); placeholderTextColor: Theme.faint
-                    color: Theme.text; font.pixelSize: 13
-                    background: Rectangle { radius: 9; color: Theme.panel; border.color: wHost.activeFocus ? Theme.accent : Theme.line }
-                    onAccepted: page.addWled()
+            title: qsTr("Gerät hinzufügen")
+            subtitle: page.addKind === "wled"
+                      ? qsTr("IP-Adresse oder Hostname des WLED-Controllers. NeoRGB schickt ihm die Effekte per DDP.")
+                      : qsTr("Raumlicht aus Home Assistant, das mit hellen Spitzen auf dem Bildschirm mitblitzt. Das Zugriffstoken legst du in Home Assistant unter Profil → Sicherheit an.")
+            Column {
+                width: parent.width; spacing: 12
+                Row {
+                    spacing: 8
+                    Chip { text: "WLED"; selected: page.addKind === "wled"; onClicked: page.addKind = "wled" }
+                    Chip { visible: !page.haAdded; text: "Home Assistant"; selected: page.addKind === "homeassistant"; onClicked: page.addKind = "homeassistant" }
                 }
-                TextField {
-                    id: wName
-                    width: 200; height: 34
-                    placeholderText: qsTr("Name (optional)"); placeholderTextColor: Theme.faint
-                    color: Theme.text; font.pixelSize: 13
-                    background: Rectangle { radius: 9; color: Theme.panel; border.color: wName.activeFocus ? Theme.accent : Theme.line }
-                    onAccepted: page.addWled()
+                Row {
+                    visible: page.addKind === "wled"
+                    spacing: 10
+                    TextField {
+                        id: wHost
+                        width: 240; height: 34
+                        placeholderText: qsTr("z. B. 10.0.5.120"); placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: wHost.activeFocus ? Theme.accent : Theme.line }
+                        onAccepted: page.addWled()
+                    }
+                    TextField {
+                        id: wName
+                        width: 200; height: 34
+                        placeholderText: qsTr("Name (optional)"); placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: wName.activeFocus ? Theme.accent : Theme.line }
+                        onAccepted: page.addWled()
+                    }
+                    NButton { text: qsTr("Hinzufügen"); primary: true; enabled: wHost.text.trim().length > 0; onClicked: page.addWled() }
                 }
-                NButton { text: qsTr("Hinzufügen"); primary: true; enabled: wHost.text.trim().length > 0; onClicked: page.addWled() }
+                Flow {
+                    visible: page.addKind === "homeassistant"
+                    width: parent.width; spacing: 10
+                    TextField {
+                        id: haUrlNew
+                        width: 260; height: 34
+                        placeholderText: "http://homeassistant.local:8123"; placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: haUrlNew.activeFocus ? Theme.accent : Theme.line }
+                        onAccepted: page.addHa()
+                    }
+                    TextField {
+                        id: haTokenNew
+                        width: 260; height: 34
+                        echoMode: TextInput.Password
+                        placeholderText: qsTr("Langlebiges Zugriffstoken"); placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: haTokenNew.activeFocus ? Theme.accent : Theme.line }
+                        onAccepted: page.addHa()
+                    }
+                    TextField {
+                        id: haNameNew
+                        width: 200; height: 34
+                        placeholderText: qsTr("Name (optional)"); placeholderTextColor: Theme.faint
+                        color: Theme.text; font.pixelSize: 13
+                        background: Rectangle { radius: 9; color: Theme.panel; border.color: haNameNew.activeFocus ? Theme.accent : Theme.line }
+                        onAccepted: page.addHa()
+                    }
+                    NButton { text: qsTr("Hinzufügen"); primary: true
+                        enabled: haUrlNew.text.trim().length > 0 && haTokenNew.text.trim().length > 0; onClicked: page.addHa() }
+                }
+                Text {
+                    visible: page.addKind === "homeassistant"
+                    width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                    text: qsTr("Nur http:// im Heimnetz, das hält die Verzögerung klein. Das Token bleibt im Dienst, die App bekommt es nicht wieder zu sehen.")
+                }
             }
         }
 
@@ -100,7 +155,7 @@ Flickable {
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [
-                    NButton { visible: dc.dev.key !== "openrgb"; text: dc.off ? qsTr("Wieder einbinden") : qsTr("Ausschließen"); primary: dc.off; danger: !dc.off
+                    NButton { visible: dc.dev.key !== "openrgb" && dc.dev.kind !== "homeassistant"; text: dc.off ? qsTr("Wieder einbinden") : qsTr("Ausschließen"); primary: dc.off; danger: !dc.off
                         onClicked: backend.call("set_device", { key: dc.dev.key, disabled: !dc.off, name: dc.dev.name, kind: dc.dev.kind }) },
                     Rectangle { width: 10; height: 10; radius: 5; anchors.verticalCenter: parent.verticalCenter
                         color: dc.off ? Theme.faint : (dc.dev.status === "ok" ? Theme.good : (dc.dev.status === "starting" ? Theme.warn : Theme.bad)) }
@@ -116,7 +171,7 @@ Flickable {
                         visible: !dc.off; active: !dc.off
                         width: parent.width
                         property var dev: dc.dev
-                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : (page.isFans(dc.dev.kind) ? fanC : (dc.dev.kind === "mouse" ? null : otherC))))
+                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : dc.dev.kind === "homeassistant" ? haC : (page.isFans(dc.dev.kind) ? fanC : (dc.dev.kind === "mouse" ? null : otherC))))
                     }
                     Loader {
                         readonly property var mouse: (st.mice || {})[dc.dev.key]
@@ -313,6 +368,112 @@ Flickable {
                         color: Theme.text; selectionColor: Theme.accent; font.family: "monospace"; font.pixelSize: 13 }
                 }
                 NButton { text: qsTr("Kopieren"); onClicked: backend.copyText(dev.fix_cmd) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Home Assistant
+    Component {
+        id: haC
+        Column {
+            id: ha
+            spacing: 10
+            readonly property var cfg: ((page.st.config || {}).homeassistant) || ({})
+            readonly property var live: page.st.ha || ({})
+            readonly property var test: live.test || null
+            function save() {
+                var p = { entities: haEnt.text }
+                if (haToken.text.trim().length > 0) p.token = haToken.text
+                backend.call("set_homeassistant", p)
+                haToken.text = ""
+            }
+            Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 13
+                color: dev.status === "offline" ? Theme.bad : Theme.muted
+                text: dev.status === "offline" ? qsTr("Nicht erreichbar, NeoRGB versucht es alle 30 s erneut.")
+                    : qsTr("Wird der Bildschirm kurz sehr hell (Strobo, Lichtstrahlen in Rave-Videos), schaltet NeoRGB diese Lichter mit. Danach bekommen sie ihren alten Zustand zurück.") }
+            Row {
+                spacing: 10
+                TextField {
+                    id: haRename
+                    width: 220; height: 34
+                    text: dev.name; color: Theme.text; font.pixelSize: 13
+                    background: Rectangle { radius: 9; color: Theme.panel; border.color: haRename.activeFocus ? Theme.accent : Theme.line }
+                    onEditingFinished: if (text.trim() !== dev.name) backend.call("set_homeassistant", { name: text.trim() })
+                }
+                NButton { text: qsTr("Home Assistant öffnen"); onClicked: Qt.openUrlExternally(dev.path) }
+                NButton { text: qsTr("Entfernen"); danger: true; onClicked: backend.call("remove_homeassistant", {}) }
+            }
+            NSwitch { text: qsTr("Raumlicht blitzt mit dem Bildschirm"); checked: !!ha.cfg.enabled
+                enabled: (ha.cfg.entities || []).length > 0
+                onToggled: backend.call("set_homeassistant", { enabled: checked }) }
+            GridLayout {
+                width: parent.width; columns: 2; columnSpacing: 24; rowSpacing: 8
+                Text { text: qsTr("Lichter"); color: Theme.muted; font.pixelSize: 13 }
+                TextField {
+                    id: haEnt
+                    Layout.fillWidth: true; Layout.preferredHeight: 34
+                    text: (ha.cfg.entities || []).join(", ")
+                    placeholderText: "switch.licht_1, light.decke"; placeholderTextColor: Theme.faint
+                    color: Theme.text; font.pixelSize: 13
+                    background: Rectangle { radius: 9; color: Theme.panel; border.color: haEnt.activeFocus ? Theme.accent : Theme.line }
+                    onAccepted: ha.save()
+                }
+                Text { text: qsTr("Schwelle"); color: Theme.muted; font.pixelSize: 13 }
+                NSlider { Layout.fillWidth: true; from: 5; to: 100; stepSize: 1; suffix: " %"; set: ha.cfg.threshold || 54
+                    onPressedChanged: if (!pressed) backend.call("set_homeassistant", { threshold: value }) }
+                Text { text: qsTr("Blitze pro Sekunde höchstens"); color: Theme.muted; font.pixelSize: 13 }
+                NSlider { Layout.fillWidth: true; from: 1; to: 20; stepSize: 1; set: ha.cfg.max_rate || 10
+                    onPressedChanged: if (!pressed) backend.call("set_homeassistant", { max_rate: value }) }
+                Text { text: qsTr("Neues Token"); color: Theme.muted; font.pixelSize: 13 }
+                TextField {
+                    id: haToken
+                    Layout.fillWidth: true; Layout.preferredHeight: 34
+                    echoMode: TextInput.Password
+                    placeholderText: qsTr("gespeichert, zum Ändern neu eintragen"); placeholderTextColor: Theme.faint
+                    color: Theme.text; font.pixelSize: 13
+                    background: Rectangle { radius: 9; color: Theme.panel; border.color: haToken.activeFocus ? Theme.accent : Theme.line }
+                    onAccepted: ha.save()
+                }
+            }
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                text: qsTr("Relais und Lampen schalten dabei sehr oft, nicht jedes Licht verträgt das auf Dauer.") }
+            Row {
+                spacing: 10
+                NButton { text: qsTr("Speichern"); primary: true; onClicked: ha.save() }
+                NButton { text: qsTr("Verbindung testen")
+                    onClicked: backend.call("test_homeassistant", { token: haToken.text, entities: haEnt.text }) }
+            }
+            Text {
+                visible: !!ha.test
+                width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12
+                color: ha.test && ha.test.ok ? Theme.muted : Theme.bad
+                text: !ha.test ? "" : !ha.test.ok ? qsTr(ha.test.error || "")
+                    : qsTr("Verbunden") + " · " + Object.keys(ha.test.entities || {}).map(function (k) {
+                          var e = ha.test.entities[k]
+                          return e.state === "missing" ? qsTr("%1 gibt es nicht").arg(k) : e.name + " (" + e.state + ")" }).join(", ")
+            }
+            Row {
+                visible: !!ha.live.active
+                spacing: 10
+                Rectangle {
+                    width: 160; height: 8; radius: 4; color: Theme.line; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { width: parent.width * Math.min(1, ha.live.level || 0); height: parent.height; radius: 4
+                        color: ha.live.on ? "#ffffff" : Theme.accent }
+                    Rectangle { x: parent.width * (ha.cfg.threshold || 54) / 100 - 1; y: -3; width: 2; height: 14; color: Theme.text }
+                }
+                Text { color: Theme.muted; font.pixelSize: 12
+                    text: qsTr("Bild %1 % · Licht %2 · %3 Blitze").arg(Math.round((ha.live.level || 0) * 100))
+                          .arg(ha.live.on ? qsTr("an") : qsTr("aus")).arg(ha.live.flashes || 0) }
+            }
+            Text {
+                visible: !!ha.live.active
+                text: qsTr("Blitzt nur bei kurzen Spitzen über die Schwelle. Lange helle Stellen lassen das Licht aus.")
+                color: Theme.faint; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap
+            }
+            Text {
+                visible: !!ha.live.screen_error
+                width: parent.width; wrapMode: Text.WordWrap; color: Theme.bad; font.pixelSize: 12
+                text: qsTr(ha.live.screen_error || "")
             }
         }
     }

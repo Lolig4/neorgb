@@ -129,6 +129,8 @@ pub struct Status {
     pub baseline: f64,
     pub flashes: u64,
     pub error: String,
+    /// The server answered the last time we asked.
+    pub reachable: bool,
     /// Result of the last connection test.
     pub test: Value,
 }
@@ -288,6 +290,9 @@ impl Link {
     }
 }
 
+/// How often an added server that is not flashing is asked whether it is there.
+const PING_EVERY: Duration = Duration::from_secs(30);
+
 /// Run until the service stops.
 pub fn run(shared: &Shared) {
     let link = Link { wish: Mutex::default(), wake: Condvar::new() };
@@ -308,15 +313,19 @@ fn watch(shared: &Shared, link: &Link) {
     let mut active = false;
     let mut last: Option<(Frame, Instant)> = None;
     let begin = Instant::now();
+    let mut asked: Option<Instant> = None;
     while !shared.stopping() {
         let c = config(shared);
         let entities = parse_entities(&c["entities"]);
         let text = |k: &str| c[k].as_str().unwrap_or("").trim().to_string();
         let enabled =
             c["enabled"] == true && !text("url").is_empty() && !text("token").is_empty() && !entities.is_empty();
-        if shared.ha_reload.swap(false, Ordering::Relaxed) && active {
-            stop(shared, link);
-            active = false;
+        if shared.ha_reload.swap(false, Ordering::Relaxed) {
+            asked = None; // another server, or a new token: ask at once
+            if active {
+                stop(shared, link);
+                active = false;
+            }
         }
         if enabled && !active {
             match start(link, &text("url"), &text("token"), entities) {
@@ -328,7 +337,7 @@ fn watch(shared: &Shared, link: &Link) {
                     );
                     last = None;
                     let mut st = shared.ha.lock().unwrap();
-                    (st.active, st.error) = (true, String::new());
+                    (st.active, st.reachable, st.error) = (true, true, String::new());
                 }
                 Err(e) => {
                     eprintln!("WARNING Home Assistant: {e}");
@@ -342,6 +351,17 @@ fn watch(shared: &Shared, link: &Link) {
             active = false;
         }
         if !active {
+            // added but not flashing: still show whether the server is there, like WLED
+            let added = !text("url").is_empty() && !text("token").is_empty();
+            if added && asked.is_none_or(|t: Instant| t.elapsed() >= PING_EVERY) {
+                asked = Some(Instant::now());
+                let answer = Client::new(&text("url"), &text("token")).and_then(|c| c.ping());
+                let mut st = shared.ha.lock().unwrap();
+                st.reachable = answer.is_ok();
+                st.error = answer.err().unwrap_or_default();
+            } else if !added {
+                asked = None;
+            }
             nap(shared, Duration::from_millis(250));
             continue;
         }
