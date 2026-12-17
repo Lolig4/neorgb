@@ -172,6 +172,9 @@ extern "C" int neorgb_run(int argc, char **argv)
     }
     if (!shot.isEmpty()) {   // dev helper: NEORGB_SCREENSHOT=out.png NEORGB_PAGE=1
         win->setProperty("page", qEnvironmentVariableIntValue("NEORGB_PAGE"));
+        // NEORGB_SIZE=1600x1400: another window size, to see a whole page or how it wraps
+        const QStringList size = qEnvironmentVariable("NEORGB_SIZE").split('x');
+        if (size.size() == 2) win->resize(size[0].toInt(), size[1].toInt());
         int delay = qEnvironmentVariableIsSet("NEORGB_DELAY") ? qEnvironmentVariableIntValue("NEORGB_DELAY") : 2500;
         QTimer::singleShot(delay, [&] {
             win->grabWindow().save(shot);
