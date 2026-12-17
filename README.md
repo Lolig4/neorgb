@@ -30,9 +30,9 @@ RGB lighting and fan control for Linux in one app.
 
 | System | Command |
 |---|---|
-| Fedora 45 | `sudo dnf install ./neorgb-1.1.0-1.fc45.x86_64.rpm` |
-| Debian 13 | `sudo apt install ./neorgb_1.1.0-1_amd64.deb` |
-| Arch, CachyOS | `sudo pacman -U neorgb-1.1.0-1-x86_64.pkg.tar.zst` |
+| Fedora 45 | `sudo dnf install ./neorgb-1.2.0-1.fc45.x86_64.rpm` |
+| Debian 13 | `sudo apt install ./neorgb_1.2.0-1_amd64.deb` |
+| Arch, CachyOS | `sudo pacman -U neorgb-1.2.0-1-x86_64.pkg.tar.zst` |
 
 Then open NeoRGB and switch on both services under **Settings**. Or in a terminal:
 

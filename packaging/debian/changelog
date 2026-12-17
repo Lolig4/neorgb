@@ -1,3 +1,14 @@
+neorgb (1.2.0-1) unstable; urgency=medium
+
+  * Layouts: chains of parts on addressable headers (fans, strips, arcs, grids, own parts), edited in a popup with live colours.
+  * Screen effect with an own layout: parts and keyboards placed one by one, live LED colours, stretchable fans, aspect lock and reset tools.
+  * Keyboards key by key, Home Assistant and WLED segments under Devices.
+  * Effects in two tabs, breathing smooth in the dark, Response in ms and Colour boost as a factor.
+  * Lights off before standby and shutdown, up to 60 fps.
+  * English texts with German as translation.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Thu, 17 Dec 2026 12:00:00 +0100
+
 neorgb (1.1.0-1) unstable; urgency=medium
 
   * Mice: DPI, polling rate, light, battery and button assignment with a drawing of the mouse.

@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,14 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.0-1
+- Layouts: chains of parts on addressable headers (fans, strips, arcs, grids, own parts), edited in a popup with live colours
+- Screen effect with an own layout: parts and keyboards placed one by one, live LED colours, stretchable fans, aspect lock and reset tools
+- Keyboards key by key, Home Assistant and WLED segments under Devices
+- Effects in two tabs, breathing smooth in the dark, Response in ms and Colour boost as a factor
+- Lights off before standby and shutdown, up to 60 fps
+- English texts with German as translation
+
 * Wed Dec 16 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.1.0-1
 - Mice: DPI, polling rate, light, battery and button assignment with a drawing of the mouse
 - Roccat Vulcan TKL Pro lighting, devices taken over again after standby
