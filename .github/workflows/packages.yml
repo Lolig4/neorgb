@@ -65,12 +65,10 @@ jobs:
         with:
           path: cache
           key: build-${{ matrix.distro }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # for the next release; a tar keeps the build scripts executable
+      # for the next release (a manual run leaves one too); a tar keeps the build scripts executable
       - name: Pack the build cache for the next release
-        if: github.ref_type == 'tag'
         run: tar --zstd -cf cache.tar.zst -C cache --exclude=./sccache .
       - uses: actions/upload-artifact@v7
-        if: github.ref_type == 'tag'
         with:
           name: build-cache-${{ matrix.distro }}
           path: cache.tar.zst
