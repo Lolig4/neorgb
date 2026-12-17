@@ -55,11 +55,12 @@ fn count(v: &Value, key: &str) -> Option<usize> {
 }
 
 /// An arc of `span` degrees, open at the bottom: LED 1 at its left end, then clockwise, each
-/// LED in the middle of its piece.  Mirrored it runs from the right end; turned it turns on
+/// the angle runs from the first LED to the last.  Mirrored it runs from the right end; turned it turns on
 /// its circle like a ring, by any angle.  The box fits the arc as it then lies.
 fn arc(n: usize, span: f64, turn: f64, mirror: bool) -> (Vec<[f64; 2]>, [f64; 2]) {
     let at = |i: usize| {
-        let a = -span / 2.0 + span * (i as f64 + 0.5) / n as f64;
+        let f = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.5 };
+        let a = -span / 2.0 + span * f;
         let a = (if mirror { -a } else { a } + turn).to_radians();
         [a.sin(), -a.cos()]
     };

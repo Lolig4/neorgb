@@ -21,9 +21,9 @@ ColumnLayout {
     property real turn: 0           // degrees clockwise
     property bool mirror: false     // left and right swapped: a ring runs the other way round
     // a ring or arc turns by half an LED (an LED or the gap between two can sit on top; on an
-    // arc the LEDs share its angle, not the whole circle),
+    // arc the angle runs from its first LED to its last),
     // everything else by a quarter
-    readonly property real step: type === "ring" ? 360 / leds.value / 2 : type === "arc" ? span.value / leds.value / 2 : type === "double" ? 360 / outer.value / 2 : 90
+    readonly property real step: type === "ring" ? 360 / leds.value / 2 : type === "arc" ? span.value / Math.max(1, leds.value - 1) / 2 : type === "double" ? 360 / outer.value / 2 : 90
     function turnBy(n) { turn = ((Math.round((turn + n * step) * 100) / 100) % 360 + 360) % 360 }
     property bool loading: false
     function load(s) {

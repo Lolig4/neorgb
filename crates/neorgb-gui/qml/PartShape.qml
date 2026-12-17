@@ -57,9 +57,9 @@ Canvas {
                 a = ((mirror ? -a : a) + turn) * Math.PI / 180
                 return [Math.sin(a), -Math.cos(a)]
             }
-            for (i = 0; i < n; i++) pts.push(at((i + 0.5) / n))
+            for (i = 0; i < n; i++) pts.push(at(n > 1 ? i / (n - 1) : 0.5))      // the angle: first LED to last
             // the bow from the first LED to the last, not beyond
-            for (i = 0; i <= 48; i++) path.push(at((0.5 + (n - 1) * i / 48) / n))
+            for (i = 0; i <= 48; i++) path.push(at(i / 48))
             var pad = 0.15, xs = pts.map(function (p) { return p[0] }), ys = pts.map(function (p) { return p[1] })
             var x0 = Math.min.apply(null, xs) - pad, y0 = Math.min.apply(null, ys) - pad
             var bw = Math.max.apply(null, xs) + pad - x0, bh = Math.max.apply(null, ys) + pad - y0
