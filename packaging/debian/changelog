@@ -1,3 +1,19 @@
+neorgb (1.2.2-1) unstable; urgency=medium
+
+  [ Cooling ]
+  * A curve in the mainboard chip follows the curve's own sensor, not the one the BIOS had chosen.
+  * The switch is greyed out while the curve follows another device's sensor or several; the device can only use one of its own.
+
+  [ Devices ]
+  * OpenRGB updated: ASUS ROG STRIX RTX 2060 A6G, Gainward RTX 5090 Phantom GS, ASUS ROG Strix G16 G614PM, ASUS ROG Omni Receiver (LampArray), Motospeed V70, Akko 5075B Plus.
+  * Logitech G213: direct colours no longer override hardware effects.
+  * CoolerControl updated.
+
+  [ Packages ]
+  * Releases reuse the compiled C++ of the last one.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Thu, 17 Dec 2026 17:00:00 +0100
+
 neorgb (1.2.1-1) unstable; urgency=medium
 
   [ Cooling ]

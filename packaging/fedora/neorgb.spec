@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.2.1
+Version:        1.2.2
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,14 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.2-1
+- Cooling: A curve in the mainboard chip follows the curve's own sensor, not the one the BIOS had chosen
+- Cooling: The switch is greyed out while the curve follows another device's sensor or several; the device can only use one of its own
+- Devices: OpenRGB updated: ASUS ROG STRIX RTX 2060 A6G, Gainward RTX 5090 Phantom GS, ASUS ROG Strix G16 G614PM, ASUS ROG Omni Receiver (LampArray), Motospeed V70, Akko 5075B Plus
+- Devices: Logitech G213: direct colours no longer override hardware effects
+- Devices: CoolerControl updated
+- Packages: Releases reuse the compiled C++ of the last one
+
 * Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.1-1
 - Cooling: The switch for running a curve in the device itself sits small in the fan card's title, its label under it, purple while on
 - Cooling: It shows for every fan whose chip can run a curve (AIO, mainboard, AMD card), labelled "In AIO", "In chip" or "In card"

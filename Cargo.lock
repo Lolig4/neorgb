@@ -310,7 +310,7 @@ checksum = "9885fa71e26b8ab7855e2ec7cae6e9b380edff76cd052e07c683a0319d51b3a2"
 
 [[package]]
 name = "cooling-client"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -625,7 +625,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "neorgb-gui"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "cc",
  "regex",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "neorgbd"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "cooling-client",
  "fastrand",
@@ -1295,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.2.1"
+version = "1.2.2"
 
 [[package]]
 name = "zbus"
