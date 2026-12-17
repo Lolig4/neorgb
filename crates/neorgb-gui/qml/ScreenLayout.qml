@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import "."
 
 // Screen effect, "own layout": a 16:9 picture of the screen on which every fan
@@ -21,6 +22,29 @@ Item {
     signal commit(var layout)
     property string hot: ""         // last one touched, drawn highlighted
     property var over: null         // under the mouse: {zone, seg}
+    property var act: null          // last one pressed: {zone, seg}; its tools float beside it
+    property var actBox: null       // its outline in pixels [left, top, width, height]; null: no tools
+    readonly property var actItem: act && work[act.zone] ? work[act.zone][act.seg] || null : null
+    // where the tools go: an own part or keyboard (box) or a fan (ring); strips have none
+    function boxOf(z, s, it) {
+        if (!it || !shown(z, s)) return null
+        if (boxy(z, s)) { var r = rectOf(z, s, it); return [r[0], r[1], r[2], r[3]] }
+        if ("r" in it) { var rr = it.r * height; return [it.x * width - rr, it.y * height - rr, 2 * rr, 2 * rr] }
+        return null
+    }
+    function updateTools() {
+        var z = act ? zoneOf(act.zone) : null
+        actBox = z ? boxOf(z, act.seg, actItem) : null
+    }
+    // the size a new one gets: what the service uses without a place (effects.rs layout_points)
+    function defaultSize() {
+        var it = actItem, z = zoneOf(act.zone)
+        if ("r" in it) it.r = 0.15
+        else { it.w = z.kind === "matrix" ? 0.5 : 0.3; delete it.h }
+        fg.requestPaint(); send()
+    }
+    function realProportions() { delete actItem.h; fg.requestPaint(); send() }
+    function toggleLock() { var it = actItem; if (it.lock) delete it.lock; else it.lock = 1; send(); updateTools() }
 
     readonly property real aspect: 16 / 9
     // keyboards are drawn first (behind) and hit last, so a big keyboard never hides fans and strips
@@ -47,15 +71,24 @@ Item {
     // the colour an LED at x, y (pixels) takes from the screen: the picture around that spot,
     // so each LED shows what it gets where it sits; without a picture its live colour
     function shot(px, py, hex, i) {
-        if (thumb.length < tw * th * 6) return col(hex, i)
+        var m = spot(px, py)
+        return m ? "rgb(" + Math.max(m[0], 30) + "," + Math.max(m[1], 34) + "," + Math.max(m[2], 44) + ")" : col(hex, i)
+    }
+    // the picture around x, y as [r, g, b]; null without a picture
+    function spot(px, py) {
+        if (thumb.length < tw * th * 6) return null
         var cx = Math.floor(px / width * tw), cy = Math.floor(py / height * th), r = 0, g = 0, b = 0, n = 0
         for (var y = Math.max(0, cy - 1); y <= Math.min(th - 1, cy + 1); y++)
             for (var x = Math.max(0, cx - 1); x <= Math.min(tw - 1, cx + 1); x++) {
                 var o = (y * tw + x) * 6
                 r += parseInt(thumb.substr(o, 2), 16); g += parseInt(thumb.substr(o + 2, 2), 16); b += parseInt(thumb.substr(o + 4, 2), 16); n++
             }
-        if (!n) return col(hex, i)
-        return "rgb(" + Math.max(Math.round(r / n), 30) + "," + Math.max(Math.round(g / n), 34) + "," + Math.max(Math.round(b / n), 44) + ")"
+        return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : null
+    }
+    // a ring around an LED that stands out from any picture: its inverted colour
+    function rim(px, py) {
+        var m = spot(px, py)
+        return m ? "rgb(" + (255 - m[0]) + "," + (255 - m[1]) + "," + (255 - m[2]) + ")" : "rgba(0,0,0,0.6)"
     }
     onWidthChanged: { bg.requestPaint(); fg.requestPaint() }
     onVisibleChanged: if (visible) { bg.requestPaint(); fg.requestPaint() }
@@ -198,6 +231,7 @@ Item {
         anchors.fill: parent
         renderStrategy: Canvas.Cooperative
         onPaint: {
+            ed.updateTools()
             var c = getContext("2d"); c.reset()
             c.font = "11px sans-serif"
             for (var zi = 0; zi < ed.order.length; zi++) {
@@ -254,7 +288,7 @@ Item {
                     for (var i = 0; i < pts.length; i++) {
                         c.fillStyle = ed.shot(pts[i][0], pts[i][1], hex, idx + i)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
-                        c.strokeStyle = "rgba(0,0,0,0.6)"; c.lineWidth = 1; c.stroke()   // apart from the picture
+                        c.strokeStyle = ed.rim(pts[i][0], pts[i][1]); c.lineWidth = 2; c.stroke()   // apart from the picture
                     }
                     if (kind === "ring" && pts.length) {      // LED 1 marked
                         c.strokeStyle = "#ffffff"; c.lineWidth = 1.5
@@ -282,6 +316,10 @@ Item {
                 var l = r0[0] / ed.width, t = r0[1] / ed.height, rr = (r0[0] + r0[2]) / ed.width, b = (r0[1] + r0[3]) / ed.height
                 if (ci % 2) rr = ed.clamp(rr + dx, l + 0.05, 1.2); else l = ed.clamp(l + dx, -0.2, rr - 0.05)
                 if (ci >> 1) b = ed.clamp(b + dy, t + 0.05, 1.2); else t = ed.clamp(t + dy, -0.2, b - 0.05)
+                if (o.lock) {                       // aspect locked: the width leads, the height follows
+                    var ph = (rr - l) * ed.width * r0[3] / r0[2] / ed.height
+                    if (ci >> 1) b = t + ph; else t = b - ph
+                }
                 it.x = (l + rr) / 2; it.y = (t + b) / 2; it.w = rr - l; it.h = b - t
             } else if (d.part === "move" && "x" in o) { it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1) }
             else if (d.part === "move") {
@@ -298,6 +336,7 @@ Item {
             var h = ed.hit(m.x, m.y)
             if (!h) return
             ed.hot = h.zone
+            ed.act = { zone: h.zone, seg: h.seg }
             if (m.button === Qt.RightButton) {
                 var it = ed.work[h.zone][h.seg]
                 if ("x0" in it) {
@@ -307,6 +346,7 @@ Item {
                     delete it.h
                     fg.requestPaint(); ed.send()
                 }
+                ed.updateTools()
                 return
             }
             h.sx = m.x; h.sy = m.y; h.orig = JSON.parse(JSON.stringify(ed.work[h.zone][h.seg]))
@@ -329,6 +369,34 @@ Item {
             ed.holdUntil = Date.now() + 1500
             fg.requestPaint(); wheelDone.restart()
         }
+    }
+
+    // tools beside the one last touched: lock its proportions, bring back the real ones, default size
+    component Tool: Rectangle {
+        id: tool
+        property string icon
+        property string tip
+        property bool on: false
+        signal clicked()
+        width: 28; height: 28; radius: 8
+        color: on ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.3) : (toolMa.containsMouse ? Theme.cardHi : Qt.rgba(0.05, 0.06, 0.08, 0.9))
+        border.color: on ? Theme.accent : Theme.line
+        Image { anchors.centerIn: parent; source: "../icons/" + tool.icon + ".svg"; sourceSize: Qt.size(16, 16) }
+        MouseArea { id: toolMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
+        ToolTip.visible: toolMa.containsMouse; ToolTip.delay: 400; ToolTip.text: tip
+    }
+    Column {
+        id: tools
+        visible: !!ed.actBox && !ed.drag
+        spacing: 6
+        readonly property bool boxy: !!ed.actItem && !("r" in ed.actItem)
+        // right of it, or left when there is no room; never off the picture
+        x: !ed.actBox ? 0 : (ed.actBox[0] + ed.actBox[2] + 10 + width <= ed.width ? ed.actBox[0] + ed.actBox[2] + 10 : Math.max(0, ed.actBox[0] - 10 - width))
+        y: !ed.actBox ? 0 : Math.max(0, Math.min(ed.height - height, ed.actBox[1]))
+        Tool { visible: tools.boxy; icon: ed.actItem && ed.actItem.lock ? "lock" : "unlock"; on: !!ed.actItem && !!ed.actItem.lock
+            tip: on ? qsTr("Proportions locked") : qsTr("Lock proportions"); onClicked: ed.toggleLock() }
+        Tool { visible: tools.boxy; icon: "ratio"; tip: qsTr("Real proportions"); onClicked: ed.realProportions() }
+        Tool { icon: "size"; tip: qsTr("Default size"); onClicked: ed.defaultSize() }
     }
 
     // full name of the one under the mouse or last touched
