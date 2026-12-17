@@ -292,6 +292,7 @@
   },
   "screen": {
    "name": "Bildschirm",
+   "layout": true,
    "params": [
     "screen_area",
     "speed",

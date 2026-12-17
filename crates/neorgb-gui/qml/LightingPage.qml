@@ -40,6 +40,24 @@ Flickable {
         else backend.call("set_zone", { zone: target, follow: false, spec: patch })
     }
     readonly property var saved: ((lighting.saved || {})[target || "global"]) || []
+    // effects that need to know where the LEDs sit (only the screen so far) get a tab of their own
+    function layoutEffect(id) { return !!(effects[id] || {}).layout }
+    property string effTab: ""          // "" follows the chosen effect
+    readonly property string shownTab: effTab || (layoutEffect(spec.effect) ? "layout" : "normal")
+    onTargetChanged: effTab = ""
+    // devices with a layout to set: headers with parts, or a keyboard
+    function hasLayout(key) {
+        var d = (st.devices || []).find(function (x) { return x.key === key })
+        return !!d && d.status === "ok" && (d.orgb_zones || []).some(function (z) { return z.max > z.min })
+            || (st.zones || []).some(function (z) { return z.device === key && z.kind === "matrix" })
+    }
+    DeviceLayout { id: devLayout; win: page.win; parent: Overlay.overlay }
+    ScreenPlacement { id: placement; win: page.win; parent: Overlay.overlay }
+    Connections {
+        target: page.win
+        function onDeviceLayoutWanted(key) { devLayout.openFor(key) }
+        function onScreenPlacementWanted() { placement.open() }
+    }
     function colorsWanted() { return has("colors1") ? 1 : (has("colors2") ? 2 : (has("colors") ? 6 : 0)) }
 
     ColorPicker {
@@ -113,8 +131,7 @@ Flickable {
         Card {
             Layout.fillWidth: true
             title: qsTr("Zonen")
-            subtitle: qsTr("Klick auf eine Zone, um ihr einen eigenen Effekt zu geben")
-            header: [ NButton { text: qsTr("Layouts …"); onClicked: win.page = 7 } ]
+            subtitle: qsTr("Klick auf eine Zone, um ihr einen eigenen Effekt zu geben. Der Stift legt fest, was physisch am Gerät hängt.")
             Column {
                 width: parent.width
                 spacing: 12
@@ -137,9 +154,20 @@ Flickable {
                             Column {
                                 x: 12; y: 10; width: parent.width - 24; spacing: 6
                                 Row {
+                                    id: tileHead
                                     width: parent.width
-                                    Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50; elide: Text.ElideRight }
+                                    readonly property bool editable: page.hasLayout(modelData.device)
+                                    Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50 - (tileHead.editable ? 26 : 0); elide: Text.ElideRight }
                                     Text { text: modelData.cfg.follow === false ? qsTr("eigen") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
+                                    Rectangle {
+                                        visible: tileHead.editable
+                                        width: 22; height: 22; radius: 6; y: -3; x: 4
+                                        color: editMa.containsMouse ? Theme.cardHi : "transparent"
+                                        Image { anchors.centerIn: parent; source: "../icons/edit.svg"; sourceSize: Qt.size(14, 14); opacity: editMa.containsMouse ? 1 : 0.6 }
+                                        MouseArea { id: editMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: devLayout.openFor(modelData.device) }
+                                        ToolTip.visible: editMa.containsMouse; ToolTip.delay: 500; ToolTip.text: qsTr("Layout bearbeiten")
+                                    }
                                 }
                                 LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
                                         keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1]; parts: modelData.parts || null }
@@ -207,10 +235,36 @@ Flickable {
             Column {
                 width: parent.width
                 spacing: 18
+                // ordinary effects, and those that use where the LEDs sit
+                Row {
+                    spacing: 22
+                    Repeater {
+                        model: [["normal", qsTr("Effekte")], ["layout", qsTr("Layout-Effekte")]]
+                        Column {
+                            id: tab
+                            spacing: 6
+                            property string text: modelData[1]
+                            signal clicked()
+                            onClicked: page.effTab = modelData[0]
+                            readonly property bool on: page.shownTab === modelData[0]
+                            Text { text: tab.text; color: tab.on ? Theme.text : Theme.muted; font.pixelSize: 14; font.weight: tab.on ? Font.DemiBold : Font.Normal
+                                MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() } }
+                            Rectangle { width: parent.width; height: 2; radius: 1; color: tab.on ? Theme.accent : "transparent" }
+                        }
+                    }
+                }
+                Row {
+                    visible: page.shownTab === "layout"
+                    spacing: 12
+                    NButton { text: qsTr("Geräte auf dem Bildschirm platzieren …"); primary: true; onClicked: placement.open() }
+                    Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
+                        text: page.layoutZones.length ? qsTr("%1 Zonen mit eigener Anordnung").arg(page.layoutZones.length)
+                                                      : qsTr("Gilt für den Bildschirm-Effekt mit „Eigene Anordnung“") }
+                }
                 Flow {
                     width: parent.width; spacing: 10
                     Repeater {
-                        model: st.effect_order || Object.keys(page.effects)
+                        model: (st.effect_order || Object.keys(page.effects)).filter(function (id) { return page.layoutEffect(id) === (page.shownTab === "layout") })
                         EffectTile { effectId: modelData; label: qsTr(page.effects[modelData].name); selected: page.spec.effect === modelData
                             onClicked: page.apply({ effect: modelData }) }
                     }
@@ -268,11 +322,6 @@ Flickable {
                         Chip { text: qsTr("Rand rundum"); selected: (page.spec.screen_area || "edges") === "edges"; onClicked: page.apply({ screen_area: "edges" }) }
                         Chip { text: qsTr("Ganzes Bild"); selected: page.spec.screen_area === "full"; onClicked: page.apply({ screen_area: "full" }) }
                         Chip { text: qsTr("Eigene Anordnung"); selected: page.spec.screen_area === "layout"; onClicked: page.apply({ screen_area: "layout" }) } }
-                    Item { visible: page.has("screen_area") && page.spec.screen_area === "layout"; width: 1; height: 1 }
-                    Row { visible: page.has("screen_area") && page.spec.screen_area === "layout"; spacing: 12
-                        NButton { text: qsTr("Anordnung bearbeiten …"); primary: true; onClicked: win.page = 5 }
-                        Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
-                            text: qsTr("%1 Zonen mit eigener Anordnung").arg(page.layoutZones.length) } }
                     Text { visible: page.has("saturation"); text: qsTr("Farbverstärkung"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }

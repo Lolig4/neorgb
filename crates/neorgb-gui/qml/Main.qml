@@ -14,11 +14,16 @@ ApplicationWindow {
     readonly property int pageCount: pages.count
     property string kbZone: ""     // keyboard the setup page works on
     property int kbBack: 3         // page it goes back to
-    function openKeyboard(zone, back) { kbZone = zone || ""; kbBack = back; page = 6 }
+    function openKeyboard(zone, back) { kbZone = zone || ""; kbBack = back; page = 5 }
+    // the lighting page opens these as popups
+    signal deviceLayoutWanted(string key)
+    signal screenPlacementWanted()
+    function openDeviceLayout(key) { page = 2; deviceLayoutWanted(key) }
+    function openScreenPlacement() { page = 2; screenPlacementWanted() }
     // per-key store: each part only notifies when it really changed
     readonly property var st: backend.store
     readonly property var frame: backend.frame || ({})
-    onPageChanged: backend.setPreview([0, 2, 3, 5, 6, 7].indexOf(page) >= 0)
+    onPageChanged: backend.setPreview([0, 2, 3, 5].indexOf(page) >= 0)
     Component.onCompleted: backend.setPreview(true)
 
     function live(id) { return (st.fan_live || {})[id] || ({}) }
@@ -65,8 +70,8 @@ ApplicationWindow {
                 Item { width: 1; height: 14 }
                 NavItem { label: qsTr("Übersicht"); icon: "../icons/overview.svg"; active: win.page === 0; onClicked: win.page = 0 }
                 NavItem { label: qsTr("Kühlung"); icon: "../icons/fan.svg"; active: win.page === 1; onClicked: win.page = 1 }
-                NavItem { label: qsTr("Beleuchtung"); icon: "../icons/light.svg"; active: win.page === 2 || win.page === 5 || win.page === 7; onClicked: win.page = 2 }
-                NavItem { label: qsTr("Geräte"); icon: "../icons/devices.svg"; active: win.page === 3 || win.page === 6; onClicked: win.page = 3 }
+                NavItem { label: qsTr("Beleuchtung"); icon: "../icons/light.svg"; active: win.page === 2 || (win.page === 5 && win.kbBack === 2); onClicked: win.page = 2 }
+                NavItem { label: qsTr("Geräte"); icon: "../icons/devices.svg"; active: win.page === 3 || (win.page === 5 && win.kbBack !== 2); onClicked: win.page = 3 }
                 NavItem { label: qsTr("Einstellungen"); icon: "../icons/settings.svg"; active: win.page === 4; onClicked: win.page = 4 }
             }
             // mini status at the bottom
@@ -110,9 +115,7 @@ ApplicationWindow {
                 LightingPage { win: win }
                 DevicesPage { win: win }
                 SettingsPage { win: win }
-                ScreenLayoutPage { win: win }
                 KeyboardPage { win: win }
-                LayoutsPage { win: win }
             }
 
             // daemon offline banner

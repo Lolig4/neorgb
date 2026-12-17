@@ -29,7 +29,7 @@ CoolingPage 1.0 CoolingPage.qml
 LightingPage 1.0 LightingPage.qml
 DevicesPage 1.0 DevicesPage.qml
 SettingsPage 1.0 SettingsPage.qml
-ScreenLayoutPage 1.0 ScreenLayoutPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
-LayoutsPage 1.0 LayoutsPage.qml
 WheelScroll 1.0 WheelScroll.qml
+DeviceLayout 1.0 DeviceLayout.qml
+ScreenPlacement 1.0 ScreenPlacement.qml

@@ -262,7 +262,7 @@ Flickable {
                 Row {
                     spacing: 10
                     NButton { visible: page.step < 2; text: qsTr("Weiter"); primary: true; onClicked: { page.stopLight(); page.sel = -1; page.step++ } }
-                    NButton { visible: page.step === 2; text: qsTr("Zur Bildschirm-Anordnung"); primary: true; onClicked: win.page = 5 }
+                    NButton { visible: page.step === 2; text: qsTr("Zur Bildschirm-Anordnung"); primary: true; onClicked: win.openScreenPlacement() }
                 }
             }
         }

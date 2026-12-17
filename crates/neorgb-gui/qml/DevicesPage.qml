@@ -583,7 +583,7 @@ Flickable {
                     readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || []
                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: 220; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                     Text { text: modelData.count + " LEDs"; color: modelData.count ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 80; anchors.verticalCenter: parent.verticalCenter }
-                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 Teile · unter Layouts").arg(zrow.chain.length); onClicked: page.win.page = 7 }
+                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 Teile · Layout bearbeiten").arg(zrow.chain.length); onClicked: page.win.openDeviceLayout(dev.key) }
                     SpinBox {
                         id: zs
                         visible: modelData.max > modelData.min && !zrow.chain.length
