@@ -274,12 +274,13 @@ pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f
         } else if kind == "ring" {
             let (x, y) = (get(it, "x", 0.5), get(it, "y", 0.5));
             let r = get(it, "r", 0.15).max(0.01);
+            let ry = get(it, "ry", r).max(0.01); // pulled out of round: the height on its own
             let rot = get(it, "rot", 0.0).to_radians();
-            let h = (r * 0.45).max(0.03);
+            let h = (r.min(ry) * 0.45).max(0.03);
             let sign = if reverse { -1.0 } else { 1.0 };
             for i in 0..size {
                 let a = rot + (i as f64 / size as f64) * 2.0 * PI * sign;
-                pts.push((x + r * a.sin() / ASPECT, y - r * a.cos(), h));
+                pts.push((x + r * a.sin() / ASPECT, y - ry * a.cos(), h));
             }
         } else {
             let (x0, y0, x1, y1) = (get(it, "x0", 0.1), get(it, "y0", 0.5), get(it, "x1", 0.9), get(it, "y1", 0.5));
@@ -762,6 +763,14 @@ mod tests {
         );
         assert!(bad["fans"][0]["r"].is_number());
         assert_eq!(Engine::default().render(&fans, &spec, 0.0, &|_| None).len(), 48, "no screen: dark, no crash");
+    }
+
+    #[test]
+    fn a_fan_pulled_into_an_oval() {
+        let fan = zone(4, vec![4], "ring");
+        let pts = layout_points(&fan, &[json!({"x": 0.5, "y": 0.5, "r": 0.1, "ry": 0.3, "rot": 0})], false);
+        assert!((pts[0].1 - 0.2).abs() < 1e-9 && (pts[2].1 - 0.8).abs() < 1e-9, "LED 1 and 3 0.3 above and below");
+        assert!((pts[1].0 - (0.5 + 0.1 / ASPECT)).abs() < 1e-9, "LED 2 still 0.1 to the side");
     }
 
     #[test]

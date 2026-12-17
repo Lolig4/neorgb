@@ -422,7 +422,7 @@ fn keymap(km: &mut Value, layout: Option<&str>, p: &Value) {
 /// `set_screen_layout`: `{"layout": {zone: [place per segment]}, "reset": [zone]}`.  Merged,
 /// so zones that are not around right now keep their place.
 fn screen_layout(lay: &mut Value, p: &Value) {
-    const KEYS: [&str; 11] = ["x", "y", "r", "rot", "x0", "y0", "x1", "y1", "w", "h", "lock"];
+    const KEYS: [&str; 12] = ["x", "y", "r", "ry", "rot", "x0", "y0", "x1", "y1", "w", "h", "lock"];
     let Some(lay) = lay.as_object_mut() else { return };
     for zone in p["reset"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         lay.shift_remove(zone);

@@ -4,10 +4,10 @@ import "."
 
 // Screen effect, "own layout": a 16:9 picture of the screen on which every fan
 // (ring) and strip of the zones is placed where its LEDs should take their
-// colour from.  Drag to move, wheel resizes a fan, Shift+wheel turns it,
-// strips are dragged by their ends, right-click on a strip swaps its direction.
-// Keyboards are drawn key by key; the wheel scales them, the corner handles
-// stretch them freely, right-click brings back the real proportions.
+// colour from.  Drag to move, wheel resizes, Shift+wheel turns a fan, strips are
+// dragged by their ends, right-click on a strip swaps its direction.  Fans,
+// keyboards and own parts have corner handles that stretch them (a fan into an
+// oval); tools beside the one touched lock the proportions or reset it.
 Item {
     id: ed
     property var zones: []          // zones that use this layout
@@ -29,21 +29,44 @@ Item {
     function boxOf(z, s, it) {
         if (!it || !shown(z, s)) return null
         if (boxy(z, s)) { var r = rectOf(z, s, it); return [r[0], r[1], r[2], r[3]] }
-        if ("r" in it) { var rr = it.r * height; return [it.x * width - rr, it.y * height - rr, 2 * rr, 2 * rr] }
-        return null
+        if ("r" in it) { var rr = ringRect(it); return [rr[0] - 4, rr[1] - 4, rr[2] + 8, rr[3] + 8] }
+        var x0 = Math.min(it.x0, it.x1) * width, y0 = Math.min(it.y0, it.y1) * height
+        return [x0 - 6, y0 - 6, Math.abs(it.x1 - it.x0) * width + 12, Math.abs(it.y1 - it.y0) * height + 12]
     }
     function updateTools() {
         var z = act ? zoneOf(act.zone) : null
         actBox = z ? boxOf(z, act.seg, actItem) : null
     }
-    // the size a new one gets: what the service uses without a place (effects.rs layout_points)
+    // the size a new one gets: what the service uses without a place (effects.rs layout_points);
+    // a strip keeps its middle and direction and gets the default length
     function defaultSize() {
         var it = actItem, z = zoneOf(act.zone)
-        if ("r" in it) it.r = 0.15
+        if ("r" in it) { it.r = 0.15; delete it.ry }
+        else if ("x0" in it) {
+            var mx = (it.x0 + it.x1) / 2, my = (it.y0 + it.y1) / 2
+            var dx = (it.x1 - it.x0) * width, dy = (it.y1 - it.y0) * height, l = Math.hypot(dx, dy) || 1
+            var half = 0.4 * width / l           // default: 0.8 of the width long
+            it.x0 = clamp(mx - dx * half / width, 0, 1); it.x1 = clamp(mx + dx * half / width, 0, 1)
+            it.y0 = clamp(my - dy * half / height, 0, 1); it.y1 = clamp(my + dy * half / height, 0, 1)
+        }
         else { it.w = z.kind === "matrix" ? 0.5 : 0.3; delete it.h }
         fg.requestPaint(); send()
     }
-    function realProportions() { delete actItem.h; fg.requestPaint(); send() }
+    // keyboards and own parts back to their real proportions, a fan round again
+    function realProportions() { delete actItem.h; delete actItem.ry; fg.requestPaint(); send() }
+    // a strip lying across or standing up, whichever it is closer to, around its middle
+    function straighten() {
+        var it = actItem, mx = (it.x0 + it.x1) / 2, my = (it.y0 + it.y1) / 2
+        var dx = (it.x1 - it.x0) * width, dy = (it.y1 - it.y0) * height, l = Math.hypot(dx, dy)
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            var hx = l / 2 / width * (dx < 0 ? -1 : 1)
+            it.x0 = clamp(mx - hx, 0, 1); it.x1 = clamp(mx + hx, 0, 1); it.y0 = my; it.y1 = my
+        } else {
+            var hy = l / 2 / height * (dy < 0 ? -1 : 1)
+            it.y0 = clamp(my - hy, 0, 1); it.y1 = clamp(my + hy, 0, 1); it.x0 = mx; it.x1 = mx
+        }
+        fg.requestPaint(); send()
+    }
     function toggleLock() { var it = actItem; if (it.lock) delete it.lock; else it.lock = 1; send(); updateTools() }
 
     readonly property real aspect: 16 / 9
@@ -112,6 +135,11 @@ Item {
         var kw = sz[0], kh = sz[1], w = it.w * width, h = it.h ? it.h * height : w * kh / kw
         return [it.x * width - w / 2, it.y * height - h / 2, w, h, w / kw, h / kh]
     }
+    // a fan's oval in pixels: [left, top, width, height]
+    function ringRect(it) {
+        var rx = it.r * height, ry = (it.ry || it.r) * height
+        return [it.x * width - rx, it.y * height - ry, 2 * rx, 2 * ry]
+    }
     function segsOf(z) { return (z.segments && z.segments.length) ? z.segments : [z.leds] }
     function zoneOf(id) { for (var i = 0; i < zones.length; i++) if (zones[i].id === id) return zones[i]; return null }
     // on the picture the zone's own part of the name ("Header 2") with the device small above
@@ -155,7 +183,7 @@ Item {
         } else if (kind === "ring") {
             for (var i = 0; i < size; i++) {
                 var a = it.rot * Math.PI / 180 + (i / size) * 2 * Math.PI * (rev ? -1 : 1)
-                pts.push([it.x * W + it.r * H * Math.sin(a), it.y * H - it.r * H * Math.cos(a)])
+                pts.push([it.x * W + it.r * H * Math.sin(a), it.y * H - (it.ry || it.r) * H * Math.cos(a)])
             }
         } else {
             for (var j = 0; j < size; j++) {
@@ -187,7 +215,11 @@ Item {
                         if (Math.hypot(mx - cx[ci % 2], my - cy[ci >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + ci }
                     if (mx >= kr[0] && mx <= kr[0] + kr[2] && my >= kr[1] && my <= kr[1] + kr[3]) return { zone: z.id, seg: s, part: "move" }
                 } else if (segKind(z, s) === "ring") {
-                    if (Math.hypot(mx - it.x * W, my - it.y * H) < it.r * H + 10) return { zone: z.id, seg: s, part: "move" }
+                    var rr = ringRect(it), rx = [rr[0] - 4, rr[0] + rr[2] + 4], ry = [rr[1] - 4, rr[1] + rr[3] + 4]
+                    for (var cj = 0; cj < 4; cj++)
+                        if (Math.hypot(mx - rx[cj % 2], my - ry[cj >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + cj }
+                    var ex = (mx - it.x * W) / (rr[2] / 2 + 10), ey = (my - it.y * H) / (rr[3] / 2 + 10)
+                    if (ex * ex + ey * ey <= 1) return { zone: z.id, seg: s, part: "move" }
                 } else {
                     var ax = it.x0 * W, ay = it.y0 * H, bx = it.x1 * W, by = it.y1 * H
                     if (Math.hypot(mx - ax, my - ay) < 10) return { zone: z.id, seg: s, part: "p0" }
@@ -274,9 +306,12 @@ Item {
                         lx = pr[0] + pr[2] / 2; ly = pr[1] - 9; room = Math.max(60, pr[2])
                         dot = Math.max(2, Math.min(5, Math.min(pr[4], pr[5]) * 0.35))
                     } else if (kind === "ring") {
-                        var cx = it.x * width, cy = it.y * height, r = it.r * height
-                        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
-                        lx = cx; ly = cy + 10; room = Math.max(60, 2 * r + 20)
+                        var rb = ed.ringRect(it)
+                        c.beginPath(); c.ellipse(rb[0], rb[1], rb[2], rb[3]); c.stroke()
+                        c.fillStyle = line                // corner handles
+                        for (var rc = 0; rc < 4; rc++)
+                            c.fillRect(rb[0] - 4 + (rc % 2) * (rb[2] + 8) - 5, rb[1] - 4 + (rc >> 1) * (rb[3] + 8) - 5, 10, 10)
+                        lx = it.x * width; ly = it.y * height + 10; room = Math.max(60, rb[2] + 20)
                     } else {
                         c.beginPath(); c.moveTo(it.x0 * width, it.y0 * height); c.lineTo(it.x1 * width, it.y1 * height); c.stroke()
                         c.fillStyle = line
@@ -312,7 +347,7 @@ Item {
             var d = ed.drag, it = ed.work[d.zone][d.seg], o = d.orig
             var dx = (m.x - d.sx) / ed.width, dy = (m.y - d.sy) / ed.height
             if (d.part[0] === "c") {                // stretch a keyboard by one corner, the opposite one stays
-                var r0 = ed.rectOf(ed.zoneOf(d.zone), d.seg, o), ci = parseInt(d.part[1])
+                var ring = "r" in o, r0 = ring ? ed.ringRect(o) : ed.rectOf(ed.zoneOf(d.zone), d.seg, o), ci = parseInt(d.part[1])
                 var l = r0[0] / ed.width, t = r0[1] / ed.height, rr = (r0[0] + r0[2]) / ed.width, b = (r0[1] + r0[3]) / ed.height
                 if (ci % 2) rr = ed.clamp(rr + dx, l + 0.05, 1.2); else l = ed.clamp(l + dx, -0.2, rr - 0.05)
                 if (ci >> 1) b = ed.clamp(b + dy, t + 0.05, 1.2); else t = ed.clamp(t + dy, -0.2, b - 0.05)
@@ -320,7 +355,9 @@ Item {
                     var ph = (rr - l) * ed.width * r0[3] / r0[2] / ed.height
                     if (ci >> 1) b = t + ph; else t = b - ph
                 }
-                it.x = (l + rr) / 2; it.y = (t + b) / 2; it.w = rr - l; it.h = b - t
+                it.x = (l + rr) / 2; it.y = (t + b) / 2
+                if (ring) { it.r = (rr - l) * ed.width / ed.height / 2; it.ry = (b - t) / 2 }
+                else { it.w = rr - l; it.h = b - t }
             } else if (d.part === "move" && "x" in o) { it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1) }
             else if (d.part === "move") {
                 dx = ed.clamp(dx, -Math.min(o.x0, o.x1), 1 - Math.max(o.x0, o.x1))
@@ -365,7 +402,11 @@ Item {
                 it.w = nw
             }
             else if (w.modifiers & Qt.ShiftModifier) it.rot = ((it.rot || 0) + steps * 15 + 360) % 360
-            else it.r = ed.clamp(it.r * Math.pow(1.1, steps), 0.02, 0.5)
+            else {
+                var nr = ed.clamp(it.r * Math.pow(1.1, steps), 0.02, 0.5)
+                if (it.ry) it.ry = ed.clamp(it.ry * nr / it.r, 0.02, 0.6)
+                it.r = nr
+            }
             ed.holdUntil = Date.now() + 1500
             fg.requestPaint(); wheelDone.restart()
         }
@@ -389,13 +430,17 @@ Item {
         id: tools
         visible: !!ed.actBox && !ed.drag
         spacing: 6
-        readonly property bool boxy: !!ed.actItem && !("r" in ed.actItem)
+        readonly property bool line: !!ed.actItem && "x0" in ed.actItem
+        readonly property bool ring: !!ed.actItem && "r" in ed.actItem
+        readonly property bool boxy: !!ed.actItem && !line
         // right of it, or left when there is no room; never off the picture
         x: !ed.actBox ? 0 : (ed.actBox[0] + ed.actBox[2] + 10 + width <= ed.width ? ed.actBox[0] + ed.actBox[2] + 10 : Math.max(0, ed.actBox[0] - 10 - width))
         y: !ed.actBox ? 0 : Math.max(0, Math.min(ed.height - height, ed.actBox[1]))
         Tool { visible: tools.boxy; icon: ed.actItem && ed.actItem.lock ? "lock" : "unlock"; on: !!ed.actItem && !!ed.actItem.lock
             tip: on ? qsTr("Proportions locked") : qsTr("Lock proportions"); onClicked: ed.toggleLock() }
-        Tool { visible: tools.boxy; icon: "ratio"; tip: qsTr("Real proportions"); onClicked: ed.realProportions() }
+        Tool { visible: tools.boxy; icon: tools.ring ? "round" : "ratio"; tip: tools.ring ? qsTr("Round") : qsTr("Real proportions")
+            onClicked: ed.realProportions() }
+        Tool { visible: tools.line; icon: "straight"; tip: qsTr("Straighten"); onClicked: ed.straighten() }
         Tool { icon: "size"; tip: qsTr("Default size"); onClicked: ed.defaultSize() }
     }
 
