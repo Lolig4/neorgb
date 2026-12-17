@@ -149,7 +149,7 @@ Flickable {
                             property bool sel: page.target === modelData.id
                             width: modelData.kind === "ring" ? 150 : 300
                             readonly property bool tall: modelData.kind === "ring" || modelData.kind === "matrix"
-                                || (modelData.parts || []).some(function (p) { return p.kind !== "linear" })
+                                || (modelData.parts || []).some(function (p) { return p.component !== "rest" && (p.kind !== "linear" || p.size[1] > 1) })
                             height: tall ? 100 : 70
                             radius: 12
                             color: sel ? Theme.cardHi : Theme.panel

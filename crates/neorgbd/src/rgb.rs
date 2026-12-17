@@ -362,7 +362,9 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
             if used <= leds {
                 let mut parts = parts;
                 if used < leds {
-                    parts.extend(components::shape(&json!({"type": "line", "leds": leds - used}), None).ok());
+                    // marked, so the app can show it as what was not set up
+                    let rest = components::shape(&json!({"type": "line", "leds": leds - used}), None).ok();
+                    parts.extend(rest.map(|p| components::Part { component: "rest".into(), ..p }));
                 }
                 apply_parts(&mut zone, parts);
             } else {
