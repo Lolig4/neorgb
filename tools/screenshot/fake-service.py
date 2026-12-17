@@ -52,6 +52,11 @@ def serve(conn):
             if method == "count_test":
                 test.clear()
                 test.update(req.get("params") or {})
+            if method == "set_screen_layout":   # which zones are on the screen
+                p = req.get("params") or {}
+                lighting = state.setdefault("config", {}).setdefault("lighting", {})
+                on = [z for z in lighting.get("screen_zones", []) if z not in p.get("remove", [])]
+                lighting["screen_zones"] = on + [z for z in p.get("add", []) if z not in on]
             result = state if method == "state" else frame() if method == "frame" else True
             f.write(json.dumps({"id": req.get("id"), "result": result}) + "\n")
             f.flush()

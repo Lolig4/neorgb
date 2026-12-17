@@ -110,7 +110,11 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| keymap(entry(entry(&mut c["lighting"], "keymaps", json!({})), zone, json!({})), layout, p));
             s.keymaps.store(true, Ordering::Relaxed);
         }
-        "set_screen_layout" => s.change(|c| screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p)),
+        "choose_screen" => s.screen.choose_again(),
+        "set_screen_layout" => s.change(|c| {
+            screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p);
+            screen_zones(entry(&mut c["lighting"], "screen_zones", json!([])), p);
+        }),
         "count_test" => {
             // "count": the first n LEDs light green; "parts": each part in its own colour;
             // "white": the parts all green, these LEDs white instead; "only": just this part lights;
@@ -427,12 +431,25 @@ fn screen_layout(lay: &mut Value, p: &Value) {
     }
 }
 
+/// `set_screen_layout` with `"add"` / `"remove"`: which zones the user put on the screen.  A
+/// zone taken off keeps its place, for when it comes back.
+fn screen_zones(list: &mut Value, p: &Value) {
+    let Some(list) = list.as_array_mut() else { return };
+    for id in p["add"].as_array().into_iter().flatten().filter(|v| v.is_string()) {
+        if !list.contains(id) {
+            list.push(id.clone());
+        }
+    }
+    let gone = p["remove"].as_array().cloned().unwrap_or_default();
+    list.retain(|id| !gone.contains(id));
+}
+
 fn profiles(l: &mut Value, method: &str, p: &Value) -> Result<()> {
     entry(l, "profiles", json!([]));
     if method == "save_profile" {
         let n = l["profiles"].as_array().map_or(0, Vec::len) + 1;
         let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
-        let prof = lighting::profile(l, &name.map_or_else(|| format!("Profil {n}"), String::from));
+        let prof = lighting::profile(l, &name.map_or_else(|| format!("Profile {n}"), String::from));
         put_named(&mut l["profiles"], prof);
         return Ok(());
     }
@@ -768,6 +785,10 @@ mod tests {
         run("set_screen_layout", json!({"reset": ["a"]})).unwrap();
         let lay = s.cfg.lock().unwrap().data["lighting"]["screen_layout"].clone();
         assert!(lay["a"].is_null() && lay["b"].is_array(), "other zones keep their place");
+        run("set_screen_layout", json!({"add": ["a", "b", "a"]})).unwrap();
+        run("set_screen_layout", json!({"remove": ["a"]})).unwrap();
+        let l = s.cfg.lock().unwrap().data["lighting"].clone();
+        assert_eq!((l["screen_zones"].clone(), l["screen_layout"]["b"].is_array()), (json!(["b"]), true));
         assert_eq!(run("state", json!({})).unwrap()["kb_layouts"]["iso"], "ISO (Europe)");
     }
 

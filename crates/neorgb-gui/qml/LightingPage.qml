@@ -331,11 +331,14 @@ Flickable {
                     Text { visible: page.has("saturation"); text: qsTr("Colour boost"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.saturation === undefined ? 40 : page.spec.saturation
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round(value) }) }
-                    Text { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
-                        readonly property var sc: st.screen || ({})
-                        color: sc.error ? Theme.warn : Theme.faint
-                        text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
-                            : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking.")) }
+                    RowLayout { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; spacing: 12
+                        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
+                            readonly property var sc: st.screen || ({})
+                            color: sc.error ? Theme.warn : Theme.faint
+                            text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
+                                : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking.")) }
+                        // forget the shared screen: KDE asks again
+                        NButton { text: qsTr("Choose screen again"); onClicked: backend.call("choose_screen", {}) } }
                     Text { visible: page.has("speed"); text: page.has("screen_area") ? qsTr("Response") : qsTr("Speed"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("speed"); Layout.fillWidth: true; from: 0; to: 100; set: page.spec.speed === undefined ? 50 : page.spec.speed
                         onPressedChanged: if (!pressed) page.apply({ speed: Math.round(value) }) }

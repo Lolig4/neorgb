@@ -20,9 +20,13 @@ Popup {
 
     // effect each zone really runs (its own or the global one)
     function effSpec(z) { return z.cfg && z.cfg.follow === false && z.cfg.spec ? z.cfg.spec : (lighting.global || ({})) }
-    // every zone can be placed, whatever runs now: the layout counts once a zone runs the
-    // screen effect with its own layout
-    readonly property var zones: st.zones || []
+    // on the screen only what the user put there; it can be put there once its physical
+    // layout is known (a header's parts, a keyboard's keys). The places count once a zone
+    // runs the screen effect with its own layout
+    readonly property var placed: lighting.screen_zones || []
+    function laidOut(z) { return (z.parts || []).length > 0 || (z.kind === "matrix" && (z.keys || []).some(function (k) { return !!k })) }
+    readonly property var zones: (st.zones || []).filter(function (z) { return placed.indexOf(z.id) >= 0 })
+    readonly property var addable: (st.zones || []).filter(function (z) { return placed.indexOf(z.id) < 0 && laidOut(z) })
     readonly property int using: zones.filter(function (z) {
         var s = effSpec(z); return s.effect === "screen" && s.screen_area === "layout" }).length
     readonly property var reversed: {
@@ -51,6 +55,27 @@ Popup {
             text: qsTr("Drag fans, strips and the keyboard to the spot whose colour they should take. The wheel resizes, Shift+wheel turns a fan (white ring = LED 1). Drag strips by their ends, right-click flips the direction (square = LED 1). Stretch the keyboard freely by its corners, right-click brings back its real proportions.")
         }
 
+        // what is on the screen (a click takes it off) and what can come on
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            Repeater {
+                model: pop.zones
+                Chip { text: qsTr(modelData.name) + "  ×"; selected: true
+                    onClicked: backend.call("set_screen_layout", { remove: [modelData.id] }) }
+            }
+            Repeater {
+                model: pop.addable
+                Chip { text: "+ " + qsTr(modelData.name)
+                    onClicked: backend.call("set_screen_layout", { add: [modelData.id] }) }
+            }
+            Text {
+                visible: !pop.addable.length && !pop.zones.length
+                color: Theme.muted; font.pixelSize: 13
+                text: qsTr("Set up the parts of a header with the pencil first.")
+            }
+        }
+
         Item {         // the editor, as large as fits while staying 16:9
             id: area
             Layout.fillWidth: true
@@ -71,7 +96,7 @@ Popup {
                 anchors.centerIn: parent; width: Math.min(parent.width, 520)
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 color: Theme.muted; font.pixelSize: 14
-                text: qsTr("No lighting zones yet.")
+                text: qsTr("Nothing on the screen yet.")
             }
         }
 
@@ -80,12 +105,16 @@ Popup {
             Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 12
             text: qsTr("Takes effect with the effect “Screen” and the screen area “Own layout”.")
         }
-        Text {
-            Layout.fillWidth: true; font.pixelSize: 12
-            readonly property var sc: pop.st.screen || ({})
-            color: sc.error ? Theme.warn : Theme.faint
-            text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
-                : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking."))
+        RowLayout {
+            Layout.fillWidth: true; spacing: 12
+            Text {
+                Layout.fillWidth: true; font.pixelSize: 12; wrapMode: Text.WordWrap
+                readonly property var sc: pop.st.screen || ({})
+                color: sc.error ? Theme.warn : Theme.faint
+                text: sc.error ? qsTr("Screen capture: %1").arg(qsTr(sc.error))
+                    : (sc.live ? qsTr("Capturing the screen.") : qsTr("The first time, KDE asks which screen to share. After that it runs without asking."))
+            }
+            NButton { text: qsTr("Choose screen again"); onClicked: backend.call("choose_screen", {}) }
         }
     }
 }

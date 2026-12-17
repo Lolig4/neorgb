@@ -49,6 +49,8 @@ struct Inner {
     error: String,
     failed: Option<Instant>,
     last_use: Option<Instant>,
+    /// set by `choose_again`: the running capture stops, the next one asks anew
+    again: bool,
 }
 
 pub struct Capture {
@@ -75,6 +77,21 @@ impl Capture {
         g.frame.clone()
     }
 
+    /// Forget the screen chosen before: the portal asks again when the capture next starts,
+    /// which is at once if it is in use.
+    pub fn choose_again(&self) {
+        if let Err(e) = std::fs::remove_file(&self.token_file).or_else(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => Ok(()),
+            _ => Err(e),
+        }) {
+            eprintln!("WARNING screen: restore token: {e}");
+        }
+        let mut g = self.inner.lock().unwrap();
+        g.again = g.running;
+        g.failed = None;
+        g.error.clear();
+    }
+
     /// The latest thumbnail, without keeping the capture running.
     pub fn latest(&self) -> Option<Frame> {
         self.inner.lock().unwrap().frame.clone()
@@ -94,6 +111,9 @@ impl Capture {
         let mut g = self.inner.lock().unwrap();
         g.running = false;
         g.frame = None;
+        if std::mem::take(&mut g.again) {
+            return; // stopped to ask again: the next frame() starts it
+        }
         if let Err(e) = r {
             eprintln!("WARNING screen: {e}");
             g.error = e.to_string();
@@ -205,7 +225,7 @@ impl Capture {
             let this = self.inner.clone();
             move |_| {
                 let g = this.lock().unwrap();
-                if g.last_use.is_none_or(|t| t.elapsed() > IDLE_STOP) {
+                if g.again || g.last_use.is_none_or(|t| t.elapsed() > IDLE_STOP) {
                     l.quit();
                 }
             }
