@@ -14,8 +14,15 @@ impl Placeholder {
         if file.exists() {
             return Ok(Self(None)); // a real UI build: keep it
         }
-        fs::write(&file, "<!doctype html><title>NeoRGB cooling daemon</title>\n")
-            .map_err(|e| format!("{}: {e}", file.display()))?;
+        let err = |e: std::io::Error| format!("{}: {e}", file.display());
+        fs::write(&file, "<!doctype html><title>NeoRGB cooling daemon</title>\n").map_err(err)?;
+        // the daemon builds again when resources/app looks new: give the placeholder and its
+        // directory the time of the sources, so an unchanged daemon is not compiled again
+        let dir = file.parent().unwrap();
+        let src = fs::metadata(dir.join("../../Cargo.toml")).and_then(|m| m.modified()).map_err(err)?;
+        for f in [file.as_path(), dir] {
+            fs::File::open(f).and_then(|h| h.set_modified(src)).map_err(err)?;
+        }
         Ok(Self(Some(file)))
     }
 }
@@ -34,7 +41,9 @@ pub fn build() -> Result {
     if !src.join("Cargo.toml").is_file() {
         return Err("coolercontrol is missing: git submodule update --init".into());
     }
-    let target = root.join("target/cooling-build");
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| root.join("target"), std::path::PathBuf::from)
+        .join("cooling-build");
     let _ui = Placeholder::new(src.join("resources/app/index.html"))?;
     sh(cargo()
         .args(["build", "--locked", "--release", "-p", "coolercontrold"])

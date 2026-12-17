@@ -11,6 +11,11 @@ use std::process::Command;
 struct Distro {
     name: &'static str,
     image: &'static str,
+    /// What the build needs, from /src.  Runs once into an image of its own that is used
+    /// again until one of `deps` changes, or after a month for the distribution's updates.
+    setup: &'static str,
+    /// The files in /src that name the build dependencies.
+    deps: &'static str,
     /// Runs in the container with $VER; /src is the checkout, /out is dist/ with the source archive.
     script: &'static str,
 }
@@ -19,8 +24,11 @@ const DISTROS: [Distro; 3] = [
     Distro {
         name: "arch",
         image: "docker.io/library/archlinux:latest",
-        script: r#"
+        setup: r#"
             pacman -Syu --noconfirm --needed base-devel sccache >/dev/null
+            bash -c '. /src/packaging/arch/PKGBUILD && pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"' >/dev/null"#,
+        deps: "packaging/arch/PKGBUILD",
+        script: r#"
             useradd -m b
             echo "b ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/b
             mkdir /home/b/pkg
@@ -33,10 +41,16 @@ const DISTROS: [Distro; 3] = [
     Distro {
         name: "debian",
         image: "docker.io/library/debian:13",
-        script: r#"
+        setup: r#"
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
             apt-get install -y -qq build-essential rustup sccache >/dev/null
+            mkdir /tmp/deps && cp -r /src/packaging/debian /tmp/deps/debian
+            apt-get build-dep -y -qq /tmp/deps >/dev/null
+            rm -r /tmp/deps"#,
+        deps: "packaging/debian/control",
+        script: r#"
+            export DEBIAN_FRONTEND=noninteractive
             rustup default stable >/dev/null 2>&1
             mkdir /b && cd /b && tar xf /out/neorgb-$VER.tar.gz && cd neorgb-$VER
             cp -r packaging/debian debian
@@ -48,9 +62,11 @@ const DISTROS: [Distro; 3] = [
     Distro {
         name: "fedora",
         image: "registry.fedoraproject.org/fedora:45",
-        script: r#"
+        setup: r#"
             dnf -y -q install rpm-build sccache 'dnf-command(builddep)' >/dev/null
-            dnf -y -q builddep /src/packaging/fedora/neorgb.spec >/dev/null
+            dnf -y -q builddep /src/packaging/fedora/neorgb.spec >/dev/null"#,
+        deps: "packaging/fedora/neorgb.spec",
+        script: r#"
             rpmbuild -bb -D "_sourcedir /out" -D "_rpmdir /rpms" /src/packaging/fedora/neorgb.spec
             cp /rpms/*/neorgb-$VER-*.rpm /out/
             dnf -y -q install /rpms/*/neorgb-$VER-*.rpm >/dev/null"#,
@@ -162,15 +178,53 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Resul
         }
         Err(_) => format!("neorgb-cache-{}", d.name),
     };
-    sh(Command::new(rt)
+    let run = |name: Option<&str>| {
+        let mut c = Command::new(rt);
         // label=disable: SELinux hosts would block the mounts; no effect elsewhere
-        .args(["run", "--rm", "--security-opt", "label=disable"])
-        .args(["-e", &format!("VER={ver}"), "-v", &format!("{cache}:/cache")])
-        .args(["-e", "SCCACHE_DIR=/cache/sccache", "-e", "SCCACHE_CACHE_SIZE=2G"])
-        .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/cache/rustup"])
-        .args(["-v", &format!("{}:/out", dist.display()), "-v", &format!("{}:/src:ro", root.display())])
-        .args([d.image, "sh", "-euc", &format!("{}{SMOKE}\nchown -R {owner} /out /cache", d.script)]))
-    .map_err(|e| format!("{}: {e}", d.name))
+        c.args(["run", "--security-opt", "label=disable"]);
+        match name {
+            Some(n) => c.args(["--name", n]),
+            None => c.arg("--rm"),
+        };
+        c.args(["-e", &format!("VER={ver}"), "-v", &format!("{cache}:/cache")])
+            .args(["-e", "SCCACHE_DIR=/cache/sccache", "-e", "SCCACHE_CACHE_SIZE=2G"])
+            .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/cache/rustup"])
+            // kept from build to build: only what changed is compiled again
+            .args(["-e", "CARGO_TARGET_DIR=/cache/target"])
+            .args(["-v", &format!("{}:/out", dist.display()), "-v", &format!("{}:/src:ro", root.display())]);
+        c
+    };
+    let image = prepared(rt, d, root, || run(Some(&format!("neorgb-setup-{}", d.name))))?;
+    sh(run(None).args([&image, "sh", "-euc", &format!("{}{SMOKE}\nchown -R {owner} /out /cache", d.script)]))
+        .map_err(|e| format!("{}: {e}", d.name))
+}
+
+/// The distribution's image with the build dependencies installed, made the first time
+/// and again when they change; older ones are removed.
+fn prepared(rt: &str, d: &Distro, root: &Path, run: impl Fn() -> Command) -> Result<String> {
+    use std::hash::{Hash, Hasher};
+    let month =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() / (30 * 86400));
+    let mut h = std::hash::DefaultHasher::new();
+    (d.image, d.setup, read(&root.join(d.deps))?, month).hash(&mut h);
+    let repo = format!("localhost/neorgb-build-{}", d.name);
+    let tag = format!("{repo}:{:016x}", h.finish());
+    let quiet = |c: &mut Command| c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    if quiet(Command::new(rt).args(["image", "inspect", &tag])).is_ok_and(|s| s.success()) {
+        return Ok(tag);
+    }
+    println!("== {}: build dependencies into {tag}", d.name);
+    let name = format!("neorgb-setup-{}", d.name);
+    let _ = quiet(Command::new(rt).args(["rm", "-f", &name]));
+    let made = sh(run().args([d.image, "sh", "-euc", d.setup]))
+        .and_then(|()| sh(Command::new(rt).args(["commit", "-q", &name, &tag]).stdout(std::process::Stdio::null())));
+    let _ = quiet(Command::new(rt).args(["rm", "-f", &name]));
+    made.map_err(|e| format!("{}: setting up the build dependencies: {e}", d.name))?;
+    let all = output(Command::new(rt).args(["images", "--format", "{{.Repository}}:{{.Tag}}", &repo]))?;
+    for old in all.lines().filter(|t| *t != tag && t.starts_with(&repo)) {
+        let _ = quiet(Command::new(rt).args(["rmi", old]));
+    }
+    Ok(tag)
 }
 
 /// Build the running system's own package format; no container and no test installation.
