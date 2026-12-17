@@ -136,14 +136,20 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         }
         prepare(shared, &mut devs);
         eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
-        watch.detected(nodes, devs.iter().map(|d| d.dev.info().location.as_str()));
+        let locked = watch::locked(&nodes);
+        if !locked.is_empty() {
+            eprintln!("INFO no access to {} devices yet, looking again when there is", locked.len());
+        }
+        watch.detected(nodes, locked, devs.iter().map(|d| d.dev.info().location.as_str()));
         let mut looked = Instant::now();
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
             if looked.elapsed() >= Duration::from_secs(1) {
                 looked = Instant::now();
                 let charge = |d: &Dev| Some((d.key.clone(), d.dev.battery().ok()??));
                 *shared.batteries.lock().unwrap() = devs.iter().filter(|d| d.direct).filter_map(charge).collect();
-                if watch.look(watch::uptime(), looked, watch::nodes()) {
+                let nodes = watch::nodes();
+                let locked = watch::locked(&nodes);
+                if watch.look(watch::uptime(), looked, nodes, locked) {
                     eprintln!("INFO standby or a change of devices: looking for devices again");
                     break;
                 }

@@ -638,6 +638,7 @@ version = "1.1.0"
 dependencies = [
  "cooling-client",
  "fastrand",
+ "libc",
  "openrgb-sys",
  "pipewire",
  "ratbag-sys",
