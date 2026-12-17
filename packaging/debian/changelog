@@ -1,3 +1,12 @@
+neorgb (1.2.1-1) unstable; urgency=medium
+
+  [ Cooling ]
+  * The switch for running a curve in the device itself sits small in the fan card's title, its label under it, purple while on.
+  * It shows for every fan whose chip can run a curve (AIO, mainboard, AMD card), labelled "In AIO", "In chip" or "In card".
+  * A short hint above the fan cards instead of the long subtitle.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Thu, 17 Dec 2026 16:00:00 +0100
+
 neorgb (1.2.0-1) unstable; urgency=medium
 
   [ Lighting ]

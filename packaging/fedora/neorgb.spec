@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.2.0
+Version:        1.2.1
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,11 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.1-1
+- Cooling: The switch for running a curve in the device itself sits small in the fan card's title, its label under it, purple while on
+- Cooling: It shows for every fan whose chip can run a curve (AIO, mainboard, AMD card), labelled "In AIO", "In chip" or "In card"
+- Cooling: A short hint above the fan cards instead of the long subtitle
+
 * Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.0-1
 - Lighting: Headers are built from parts: fans, rings, strips, arcs, grids or freely set LEDs
 - Lighting: Parts are edited in a popup with live colours, can be turned, mirrored and saved for reuse
