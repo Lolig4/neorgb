@@ -57,7 +57,8 @@ ColumnLayout {
         if (!loading && fits) settle.restart()     // too many are only shown, not sent
     }
     // the service takes the devices over anew with each change: send it once typing stops
-    Timer { id: settle; interval: 450; onTriggered: ed.edited(ed.shape()) }
+    Timer { id: settle; interval: 300; onTriggered: ed.edited(ed.shape()) }
+    function flush() { if (settle.running) { settle.stop(); edited(shape()) } }
 
     component Num: SpinBox {
         from: 1; to: 600; editable: true; height: 34; width: 120

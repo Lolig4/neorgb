@@ -444,7 +444,6 @@
  "Letzte entfernen": "Remove the last",
  "Abbrechen": "Cancel",
  "%1 von höchstens %2 LEDs": "%1 of at most %2 LEDs",
- "Teile zeigen": "Show parts",
  "Streifen": "Strips",
  "Gerät nicht gefunden": "Device not found",
  "Das Bauteil hängt noch an einem Anschluss": "The part still hangs on a header",
@@ -488,7 +487,6 @@
  "Keine Zone nutzt gerade den Bildschirm-Effekt mit eigener Anordnung. Den Effekt „Bildschirm“ und „Eigene Anordnung“ wählen.": "No zone uses the screen effect with its own layout right now. Choose the effect “Screen” and “Own layout”.",
  "Am Kabel, ab dem Anschluss": "On the wire, from the header",
  "Eigene Form": "Own shape",
- "LEDs finden": "Find LEDs",
  "Teil %1 ändern": "Edit part %1",
  "Als neu speichern": "Save as new",
  "Neues Teil": "New part",
@@ -501,5 +499,6 @@
  "Winkel": "Angle",
  "Noch keine Teile eingetragen.": "No parts entered yet.",
  "Bauteil löschen": "Delete part",
- "LEDs in der Reihenfolge am Kabel anklicken.": "Click the LEDs in the order they sit on the wire."
+ "LEDs in der Reihenfolge am Kabel anklicken.": "Click the LEDs in the order they sit on the wire.",
+ "Alle %1 LEDs belegt: erst ein Teil kleiner machen": "All %1 LEDs used: make a part smaller first"
 }

@@ -20,7 +20,10 @@ Popup {
     readonly property var devCfg: (((st.config || {}).devices || {})[devKey]) || ({})
     readonly property var oz: !dev ? null : (dev.orgb_zones || []).find(function (z) { return z.index === pop.index }) || null
     readonly property var zone: (st.zones || []).find(function (z) { return z.id === pop.zoneId }) || null
-    readonly property var chain: (devCfg.chains || {})[String(index)] || []
+    // while open the popup keeps the chain itself: each change builds on the one before,
+    // even before the service's state shows it
+    property var work: null
+    readonly property var chain: work !== null ? work : ((devCfg.chains || {})[String(index)] || [])
     // the LED count set up under Devices: the parts may use no more than that
     readonly property int budget: oz ? oz.count : 0
     readonly property int free: budget - total
@@ -33,13 +36,16 @@ Popup {
     y: parent ? (parent.height - height) / 2 : 0
     background: Rectangle { radius: 16; color: Theme.card; border.color: Theme.line }
 
-    function openFor(id) { zoneId = id; white = []; testing = false; pick(-1); open(); light() }
-    onClosed: backend.call("count_test", {})
+    function openFor(id) { work = null; zoneId = id; white = []; sel = -1; open(); light() }
+    onClosed: { flush(); work = null; sel = -1; backend.call("count_test", {}) }
+    // send what is still being typed: the shape (it waits for a pause) and the name
+    function flush() {
+        shapeEd.flush()
+        if (picked && partName.text.trim() !== (picked.name || "")) setItem(sel, { name: partName.text.trim() })
+    }
 
-    // the colours of „Teile zeigen“, as neorgbd lights them (rgb.rs, PART_COLORS)
-    readonly property var partColors: ["#00ff00", "#ff0000", "#003cff", "#ffc800", "#dc00ff", "#00e6e6", "#ffffff", "#ff5000"]
-    property bool testing: false        // „Teile zeigen“: each part in its colour
-    property var white: [0]             // finding LEDs: these light white, the rest green
+    property var white: []              // finding LEDs: these light white, the rest green
+    Timer { id: full; interval: 2500 }  // shows for a while that nothing fits any more
 
     function comp(id) { for (var i = 0; i < lib.length; i++) if (lib[i].id === id) return lib[i]; return null }
     function shapeLeds(s) {
@@ -64,6 +70,7 @@ Popup {
         return /\d+ LED/.test(n) && (!it.shape || shapeLeds(it.shape) === shapeLeds(c ? c.shape : null)) ? n : n + " · " + itemLeds(it) + " LEDs"
     }
     function save(c) {
+        work = c
         backend.call("set_chain", { key: devKey, zone: index, chain: c })
         light(c)   // a new chain ends the test in the service
     }
@@ -72,14 +79,14 @@ Popup {
         c = c || chain
         var parts = c.length ? c.map(itemLeds) : [oz ? oz.count : 0]
         var p = { key: devKey, zone: index, parts: parts }
-        if (!testing) {
+        {
             // nothing picked: the first LED of every part white, to see where each one starts
             var w = white.slice(), from = 0
             if (!c.length) w.push(0)
             else if (sel < 0) for (var i = 0; i < c.length; i++) { if (w.indexOf(from) < 0) w.push(from); from += itemLeds(c[i]) }
             p.white = w
         }
-        if (!testing && sel >= 0 && sel < c.length) p.only = sel   // „Teile zeigen“ shows them all
+        if (sel >= 0 && sel < c.length) p.only = sel
         backend.call("count_test", p)
     }
     function toggle(led) {
@@ -89,7 +96,6 @@ Popup {
         var w = white.slice(), at = w.indexOf(led)
         if (at >= 0) w.splice(at, 1); else w.push(led)
         white = w
-        testing = false
         light()
     }
     // the service ends a test after a minute
@@ -101,7 +107,8 @@ Popup {
     }
     // a saved part, or (c null) a new one to shape in the editor
     function add(c) {
-        if (c ? shapeLeds(c.shape) > free : free < 1) return
+        flush()
+        if (c ? shapeLeds(c.shape) > free : free < 1) { full.restart(); return }
         var it = c ? { component: c.id } : { shape: { type: "line", leds: Math.min(20, free) } }
         var c2 = chain.concat([it])
         pick(c2.length - 1, c2, itemShape(it))
@@ -123,6 +130,7 @@ Popup {
     // pick part i (-1: none) and light only it, its first LED white unless one of it is already
     function select(i) { pick(i, chain); light() }
     function pick(i, c, shape) {
+        if (i !== sel) flush()     // what was typed belongs to the part picked so far
         sel = i
         if (i < 0) return
         shapeEd.load(shape || itemShape(c[i]))
@@ -133,6 +141,7 @@ Popup {
         if (!white.some(function (l) { return l >= from && l < to })) white = white.concat([from])
     }
     function move(i, to) {     // to < 0 removes the part
+        flush()
         var c = chain.slice(), part = c.splice(i, 1)[0]
         if (to >= 0) c.splice(to, 0, part)
         if (sel === i) sel = to
@@ -141,9 +150,11 @@ Popup {
         save(c)
     }
     function store(asNew) {
+        flush()
         var p = { name: partName.text.trim() || itemName(picked), shape: itemShape(picked), on: { key: devKey, zone: index, index: sel } }
         if (!asNew) p.id = origin.id
         backend.call("save_component", p)
+        work = null     // the service puts the saved part there; its state shows it
         light()
     }
 
@@ -154,7 +165,6 @@ Popup {
         property string name
         property string hex: ""
         property color tint: Theme.muted
-        property bool hot: false
         property bool chosen: false
         property int first: -1
         readonly property string text: name     // for pressing it by text in screenshots
@@ -167,7 +177,7 @@ Popup {
         property int box: 76                    // height of the drawing
         width: 132; height: box + 48; radius: 12
         color: chosen ? Theme.cardHi : (ma.containsMouse ? Theme.cardHi : Theme.panel)
-        border.color: chosen ? Theme.accent : (hot ? tint : Theme.line); border.width: chosen || hot ? 2 : 1
+        border.color: chosen ? Theme.accent : Theme.line; border.width: chosen ? 2 : 1
         PartShape { x: 8; y: 6; width: parent.width - 16; height: tile.box; opacity: tile.dim ? 0.35 : 1; shape: tile.shape; hex: tile.hex; tint: tile.tint
             first: tile.first; onLedClicked: function (i) { tile.ledClicked(i) } }
         Text { x: 8; y: tile.box + 10; width: parent.width - 16; text: tile.name; opacity: tile.dim ? 0.35 : 1; color: Theme.text; font.pixelSize: 12
@@ -201,12 +211,11 @@ Popup {
                 Layout.fillWidth: true
                 Text { text: pop.zone ? qsTr(pop.zone.name) : (pop.oz ? qsTr(pop.oz.name) : ""); color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
                     width: parent.width; elide: Text.ElideRight }
-                Text { color: pop.total > pop.budget || !pop.budget ? Theme.bad : Theme.muted; font.pixelSize: 13
+                Text { color: pop.total > pop.budget || !pop.budget || full.running ? Theme.bad : Theme.muted; font.pixelSize: 13
                     text: !pop.budget ? qsTr("Unter Geräte ist für diesen Anschluss noch keine LED-Zahl eingestellt.")
+                                      : full.running ? qsTr("Alle %1 LEDs belegt: erst ein Teil kleiner machen").arg(pop.budget)
                                       : qsTr("%1 von %2 eingestellten LEDs belegt").arg(pop.total).arg(pop.budget) }
             }
-            NButton { visible: pop.chain.length > 0; text: pop.testing ? qsTr("LEDs finden") : qsTr("Teile zeigen")
-                onClicked: { pop.testing = !pop.testing; pop.light() } }
             NButton { visible: pop.chain.length > 0; text: qsTr("Leeren"); danger: true; onClicked: { pop.pick(-1); pop.save([]) } }
             NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.close() }
         }
@@ -240,8 +249,6 @@ Popup {
                                 shape: pop.itemShape(slot.modelData)
                                 name: (slot.index + 1) + ". " + pop.itemLabel(slot.modelData)
                                 hex: pop.partHex(slot.index)
-                                tint: pop.partColors[slot.index % 8]
-                                hot: pop.testing
                                 chosen: pop.sel === slot.index
                                 width: 190; box: 150
                                 first: pop.firstLed(slot.index)
@@ -319,7 +326,6 @@ Popup {
                     // a new part starts as a strip; type and LED count are set in the editor
                     Rectangle {
                         width: 132; height: 124; radius: 12
-                        opacity: pop.free > 0 ? 1 : 0.35
                         color: newMa.containsMouse ? Theme.cardHi : "transparent"; border.color: Theme.line
                         Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -12; text: "+"; color: Theme.accent; font.pixelSize: 34 }
                         Text { x: 8; y: 86; width: parent.width - 16; text: qsTr("Neues Teil"); color: Theme.text; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter }
