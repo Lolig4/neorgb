@@ -301,10 +301,12 @@ Popup {
                             }
                             Item { Layout.fillWidth: true }
                             // an own part saved before: change it everywhere, or keep it and save a copy
-                            NButton { visible: !!pop.origin && !!pop.origin.own; text: qsTr("Speichern"); primary: true
+                            NButton { visible: !!pop.origin && !!pop.origin.own; text: qsTr("Speichern")
                                 enabled: !!pop.picked && (!!pop.picked.shape || !!pop.picked.name)
                                 onClicked: pop.store(false) }
-                            NButton { text: qsTr("Als neu speichern"); primary: !(pop.origin && pop.origin.own); onClicked: pop.store(true) }
+                            NButton { text: qsTr("Als neu speichern"); onClicked: pop.store(true) }
+                            // changes count already: this only closes the editor (saving is for templates)
+                            NButton { text: qsTr("Fertig"); primary: true; onClicked: pop.select(-1) }
                         }
                         ShapeEditor {
                             id: shapeEd
