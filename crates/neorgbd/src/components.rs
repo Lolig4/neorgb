@@ -55,10 +55,12 @@ fn count(v: &Value, key: &str) -> Option<usize> {
 }
 
 /// An arc of `span` degrees, open at the bottom: LED 1 at its left end, then clockwise, each
-/// LED in the middle of its piece.  The box fits the arc.
-fn arc(n: usize, span: f64) -> (Vec<[f64; 2]>, [f64; 2]) {
+/// LED in the middle of its piece.  Mirrored it runs from the right end; turned it turns on
+/// its circle like a ring, by any angle.  The box fits the arc as it then lies.
+fn arc(n: usize, span: f64, turn: f64, mirror: bool) -> (Vec<[f64; 2]>, [f64; 2]) {
     let at = |i: usize| {
-        let a = (-span / 2.0 + span * (i as f64 + 0.5) / n as f64).to_radians();
+        let a = -span / 2.0 + span * (i as f64 + 0.5) / n as f64;
+        let a = (if mirror { -a } else { a } + turn).to_radians();
         [a.sin(), -a.cos()]
     };
     let pts: Vec<[f64; 2]> = (0..n).map(at).collect();
@@ -80,6 +82,9 @@ fn ring(n: usize, r: f64) -> impl Iterator<Item = [f64; 2]> {
 /// right (a ring then runs the other way round).  Rings turn by any angle, everything else by
 /// quarter turns, so that it stays in its box.
 fn orient(p: &mut Part, s: &Value) {
+    if s["type"] == "arc" {
+        return; // turned and mirrored as it is made
+    }
     let mirror = s["mirror"] == true;
     let mut turn = s["turn"].as_f64().unwrap_or(0.0).rem_euclid(360.0);
     let round = !matches!(s["type"].as_str(), Some("ring" | "double"));
@@ -123,7 +128,7 @@ fn unturned(s: &Value, leds: Option<usize>) -> Result<Part, String> {
         "arc" => {
             let k = leds.map_or_else(|| n("leds"), Ok)?;
             let span = s["span"].as_f64().unwrap_or(180.0).clamp(10.0, 360.0);
-            let (points, size) = arc(k, span);
+            let (points, size) = arc(k, span, s["turn"].as_f64().unwrap_or(0.0), s["mirror"] == true);
             part("linear", points, size)
         }
         "line" => {
@@ -304,6 +309,10 @@ mod tests {
         assert!(p.points[0][0] < 0.2 && p.points[2][0] > 0.8, "from the left end to the right");
         assert!((p.points[1][0] - 0.5).abs() < 1e-9 && p.points[1][1] < p.points[0][1], "the middle on top");
         assert!(p.size[0] > p.size[1], "a half circle is wider than high");
+        let p = shape(&json!({"type": "arc", "leds": 3, "span": 180, "turn": 90}), None).unwrap();
+        assert!(p.points[0][1] < 0.2 && p.points[2][1] > 0.8 && p.size[1] > p.size[0], "a quarter on: top to bottom");
+        let p = shape(&json!({"type": "arc", "leds": 3, "span": 180, "mirror": true}), None).unwrap();
+        assert!(p.points[0][0] > 0.8, "mirrored: from the right end");
         let item = json!({"type": "arc", "leds": 3, "span": 90, "x": 1});
         assert_eq!(clean_shape(&item), json!({"type": "arc", "leds": 3, "span": 90}));
     }

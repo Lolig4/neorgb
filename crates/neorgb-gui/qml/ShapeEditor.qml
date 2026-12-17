@@ -20,9 +20,9 @@ ColumnLayout {
     property var points: []         // free: [[x, y], ...] in grid cells, wire order
     property real turn: 0           // degrees clockwise
     property bool mirror: false     // left and right swapped: a ring runs the other way round
-    // a ring turns by half an LED (an LED or the gap between two can sit on top), everything
-    // else by a quarter
-    readonly property real step: type === "ring" ? 360 / leds.value / 2 : type === "double" ? 360 / outer.value / 2 : 90
+    // a ring or arc turns by half an LED (an LED or the gap between two can sit on top),
+    // everything else by a quarter
+    readonly property real step: type === "ring" || type === "arc" ? 360 / leds.value / 2 : type === "double" ? 360 / outer.value / 2 : 90
     function turnBy(n) { turn = ((Math.round((turn + n * step) * 100) / 100) % 360 + 360) % 360 }
     property bool loading: false
     function load(s) {
@@ -61,8 +61,24 @@ ColumnLayout {
     function flush() { if (settle.running) { settle.stop(); edited(shape()) } }
 
     component Num: SpinBox {
+        id: num
         from: 1; to: 600; editable: true; height: 34; width: 120
         palette.text: Theme.text; palette.base: Theme.panel; palette.button: Theme.card; palette.buttonText: Theme.text
+        // a typed number counts at once, not only after Enter: for the drawing and for + and -;
+        // one below the lowest is still being typed (the 1 of 10) and waits
+        contentItem: TextInput {
+            z: 2
+            text: num.displayText
+            font: num.font; color: Theme.text
+            selectionColor: Theme.accent; selectedTextColor: Theme.bg; selectByMouse: true
+            horizontalAlignment: Qt.AlignHCenter; verticalAlignment: Qt.AlignVCenter
+            readOnly: !num.editable; validator: num.validator; inputMethodHints: Qt.ImhDigitsOnly
+            onTextEdited: {
+                var n = parseInt(text)
+                if (isNaN(n) || n < num.from) return
+                num.value = Math.min(num.to, n)
+            }
+        }
     }
 
     RowLayout {

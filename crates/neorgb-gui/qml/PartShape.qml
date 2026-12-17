@@ -26,6 +26,7 @@ Canvas {
     // turned clockwise and mirrored as neorgbd/src/components.rs orient() does
     function layout() {
         var s = shape || { type: "line", leds: 1 }, l = unturned(s)
+        if (s.type === "arc") return l          // turned and mirrored as it is made
         var mirror = !!s.mirror, turn = (((s.turn || 0) % 360) + 360) % 360
         var round = s.type !== "ring" && s.type !== "double"
         if (round) turn = (Math.round(turn / 90) * 90) % 360
@@ -50,7 +51,12 @@ Canvas {
         if (s.type === "double") { ring(s.outer, 0.45); ring(s.inner, 0.25); return { pts: pts, size: [1, 1], ring: [0.45, 0.25], inner: s.inner } }
         if (s.type === "arc") {     // as arc() in components.rs; path: the bow to draw under it
             var span = Math.max(10, Math.min(360, s.span || 180)), n = s.leds, path = []
-            function at(f) { var a = (-span / 2 + span * f) * Math.PI / 180; return [Math.sin(a), -Math.cos(a)] }
+            var turn = s.turn || 0, mirror = !!s.mirror
+            function at(f) {
+                var a = -span / 2 + span * f
+                a = ((mirror ? -a : a) + turn) * Math.PI / 180
+                return [Math.sin(a), -Math.cos(a)]
+            }
             for (i = 0; i < n; i++) pts.push(at((i + 0.5) / n))
             // the bow from the first LED to the last, not beyond
             for (i = 0; i <= 48; i++) path.push(at((0.5 + (n - 1) * i / 48) / n))

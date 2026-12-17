@@ -1043,7 +1043,8 @@
        "shape": {
         "type": "arc",
         "leds": 20,
-        "span": 180
+        "span": 180,
+        "turn": 36
        }
       },
       {
