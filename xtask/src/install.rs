@@ -21,11 +21,12 @@ pub fn run(args: &[String]) -> Result {
     let root = root();
 
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    let built = fixed_tree(&root)?;
     sh(cargo()
         .args(["build", "--locked", "--release", "-p", "neorgbd", "-p", "neorgb-gui", "-p", "cooling-client"])
         .env("NEORGB_REQUIRE_QT", "1") // no app without a window in a package
-        .current_dir(&root))?;
-    cooling::build()?;
+        .current_dir(&built))?;
+    cooling::build_in(&built)?;
 
     let put = |from: PathBuf, to: &str, mode: u32| -> Result {
         let to = dest.join(to.trim_start_matches('/'));
@@ -39,7 +40,7 @@ pub fn run(args: &[String]) -> Result {
         put(release.join(bin), &format!("/usr/bin/{bin}"), 0o755)?;
     }
     put(release.join("neorgb-cooling-setup"), &format!("{libexec}/neorgb-cooling-setup"), 0o755)?;
-    put(root.join("target/cooling/coolercontrold"), &format!("{libexec}/coolercontrold"), 0o755)?;
+    put(built.join("target/cooling/coolercontrold"), &format!("{libexec}/coolercontrold"), 0o755)?;
 
     let pkg = root.join("packaging");
     let icon = "/usr/share/icons/hicolor/scalable/apps/neorgb.svg";
@@ -68,6 +69,18 @@ pub fn run(args: &[String]) -> Result {
         }
     }
     Ok(())
+}
+
+/// Where to compile.  The package builds unpack the sources into a directory named after
+/// the version, and cargo and sccache tell crates apart by their path: a new version would
+/// compile everything again.  With NEORGB_BUILD_ROOT (set by `cargo xtask package`) the
+/// sources are copied to that fixed place first, so only what changed is built again.
+fn fixed_tree(root: &Path) -> Result<PathBuf> {
+    let Some(fixed) = std::env::var_os("NEORGB_BUILD_ROOT").map(PathBuf::from) else { return Ok(root.to_path_buf()) };
+    let _ = fs::remove_dir_all(&fixed);
+    fs::create_dir_all(&fixed).map_err(|e| format!("{}: {e}", fixed.display()))?;
+    sh(Command::new("cp").arg("-a").arg(root.join(".")).arg(&fixed))?;
+    Ok(fixed)
 }
 
 /// The rules OpenRGB's drivers need, without the one for /dev/port: raw port access lets

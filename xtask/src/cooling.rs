@@ -36,7 +36,11 @@ impl Drop for Placeholder {
 }
 
 pub fn build() -> Result {
-    let root = root();
+    build_in(&root())
+}
+
+/// Build in the source tree at `root`.
+pub fn build_in(root: &std::path::Path) -> Result {
     let src = root.join("coolercontrol/coolercontrold");
     if !src.join("Cargo.toml").is_file() {
         return Err("coolercontrol is missing: git submodule update --init".into());

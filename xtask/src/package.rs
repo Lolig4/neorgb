@@ -191,6 +191,8 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Resul
             .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/cache/rustup"])
             // kept from build to build: only what changed is compiled again
             .args(["-e", "CARGO_TARGET_DIR=/cache/target"])
+            // the same source path every time, whatever the version (install.rs fixed_tree)
+            .args(["-e", "NEORGB_BUILD_ROOT=/tmp/neorgb-build"])
             .args(["-v", &format!("{}:/out", dist.display()), "-v", &format!("{}:/src:ro", root.display())]);
         c
     };
