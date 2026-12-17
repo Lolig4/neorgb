@@ -33,6 +33,14 @@ ColumnLayout {
         points = s.type === "free" ? s.points.slice() : []
         turn = s.turn || 0; mirror = !!s.mirror; mirrorSw.checked = mirror
         loading = false
+        sent = JSON.stringify(shape())
+    }
+    // what the part has: a part that is only looked at is not sent again
+    property string sent: ""
+    function send() {
+        var s = shape(), j = JSON.stringify(s)
+        if (!fitsNow() || j === sent) return
+        sent = j; edited(s)
     }
     function shape() {
         var s = unturned()
@@ -49,16 +57,36 @@ ColumnLayout {
     }
     // everything the drawing depends on
     readonly property var look: [type, leds.value, span.value, gw.value, gh.value, snake.checked, outer.value, inner.value, points, turn, mirror]
-    readonly property int count: {
-        var _ = look, s = unturned()
+    // counted from the controls each time: a binding on `look` could still hold the last count
+    // while `look` reports the change
+    function leds_() {
+        var s = unturned()
         return s.type === "grid" ? s.w * s.h : s.type === "double" ? s.outer + s.inner : s.type === "free" ? s.points.length : s.leds
     }
+    // another kind keeps about as many LEDs as before, never more than may be: a grid of 8 x 4
+    // behind other parts would overrun the header at once
+    function switchTo(t) {
+        if (t === type) return
+        var n = Math.max(1, Math.min(leds_() || 8, limit))
+        loading = true
+        type = t
+        if (t === "ring" || t === "line" || t === "arc") leds.value = n
+        if (t === "grid") { gh.value = Math.max(1, Math.floor(Math.sqrt(n))); gw.value = Math.max(1, Math.floor(n / gh.value)) }
+        if (t === "double") { inner.value = Math.max(1, Math.floor(n / 2)); outer.value = Math.max(1, n - inner.value) }
+        if (t === "free") points = []
+        turn = 0                        // a ring's half-LED steps mean nothing to a grid
+        loading = false
+        if (fitsNow()) settle.restart()
+    }
+    function fitsNow() { var n = leds_(); return n > 0 && n <= limit }
+    readonly property int count: { var _ = look; return leds_() }
     onLookChanged: {
-        if (!loading && fits) settle.restart()     // too many are only shown, not sent
+        if (loading) return
+        if (fitsNow()) settle.restart(); else settle.stop()     // too many are only shown, not sent
     }
     // the service takes the devices over anew with each change: send it once typing stops
-    Timer { id: settle; interval: 300; onTriggered: ed.edited(ed.shape()) }
-    function flush() { if (settle.running) { settle.stop(); edited(shape()) } }
+    Timer { id: settle; interval: 300; onTriggered: ed.send() }
+    function flush() { if (settle.running) { settle.stop(); send() } }
 
     component Num: SpinBox {
         id: num
@@ -86,7 +114,7 @@ ColumnLayout {
         spacing: 8
         Repeater {
             model: [["ring", qsTr("Ring")], ["line", qsTr("Linie")], ["grid", qsTr("Raster")], ["double", qsTr("Doppelring")], ["arc", qsTr("Bogen")], ["free", qsTr("Frei setzen")]]
-            Chip { text: modelData[1]; selected: ed.type === modelData[0]; onClicked: ed.type = modelData[0] }
+            Chip { text: modelData[1]; selected: ed.type === modelData[0]; onClicked: ed.switchTo(modelData[0]) }
         }
         Item { Layout.fillWidth: true }
         Text { text: qsTr("%1 von höchstens %2 LEDs").arg(ed.count).arg(ed.limit); color: ed.fits ? Theme.accent : Theme.bad; font.pixelSize: 14 }
@@ -94,20 +122,20 @@ ColumnLayout {
     Row {
         spacing: 12
         Text { visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; text: qsTr("LEDs"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc" }
+        Num { id: leds; visible: ed.type === "ring" || ed.type === "line" || ed.type === "arc"; to: ed.loading ? 600 : Math.max(1, ed.limit) }
         Text { visible: ed.type === "arc"; text: qsTr("Winkel"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
         Num { id: span; visible: ed.type === "arc"; from: 10; to: 360 }
         Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Breite"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: 60
+        Num { id: gw; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gh.value))
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[0] < value }) }
         Text { visible: ed.type === "grid" || ed.type === "free"; text: qsTr("Höhe"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: 60
+        Num { id: gh; visible: ed.type === "grid" || ed.type === "free"; to: ed.loading || ed.type !== "grid" ? 600 : Math.max(1, Math.floor(ed.limit / gw.value))
             onValueChanged: if (!ed.loading) ed.points = ed.points.filter(function (p) { return p[1] < value }) }
         NSwitch { id: snake; visible: ed.type === "grid"; text: qsTr("Jede zweite Reihe zurück") }
         Text { visible: ed.type === "double"; text: qsTr("Außen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: outer; visible: ed.type === "double" }
+        Num { id: outer; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - inner.value) }
         Text { visible: ed.type === "double"; text: qsTr("Innen"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
-        Num { id: inner; visible: ed.type === "double" }
+        Num { id: inner; visible: ed.type === "double"; to: ed.loading ? 600 : Math.max(1, ed.limit - outer.value) }
         NButton { visible: ed.type === "free"; text: qsTr("Letzte entfernen"); enabled: ed.points.length > 0
             onClicked: ed.points = ed.points.slice(0, ed.points.length - 1) }
         NButton { visible: ed.type === "free"; text: qsTr("Leeren"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
@@ -133,7 +161,7 @@ ColumnLayout {
             cursorShape: enabled ? Qt.CrossCursor : Qt.ArrowCursor
             onClicked: function (m) {
                 var cell = view.cellAt(m.x, m.y)
-                if (cell) ed.points = ed.points.concat([cell])
+                if (cell && ed.points.length < ed.limit) ed.points = ed.points.concat([cell])
             }
         }
         PartShape {

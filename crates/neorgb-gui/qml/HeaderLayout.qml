@@ -111,8 +111,8 @@ Popup {
         if (c ? shapeLeds(c.shape) > free : free < 1) { full.restart(); return }
         var it = c ? { component: c.id } : { shape: { type: "line", leds: Math.min(20, free) } }
         var c2 = chain.concat([it])
+        save(c2)                        // first: the editor's limit counts this part
         pick(c2.length - 1, c2, itemShape(it))
-        save(c2)
     }
     // number of the first LED of the part at position i
     function firstLed(i) { var from = 0; for (var k = 0; k < i; k++) from += itemLeds(chain[k]); return from }
