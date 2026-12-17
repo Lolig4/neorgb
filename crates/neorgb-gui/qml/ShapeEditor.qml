@@ -24,7 +24,10 @@ ColumnLayout {
     // arc the angle runs from its first LED to its last),
     // everything else by a quarter
     readonly property real step: type === "ring" ? 360 / leds.value / 2 : type === "arc" ? span.value / Math.max(1, leds.value - 1) / 2 : type === "double" ? 360 / outer.value / 2 : 90
-    function turnBy(n) { turn = ((Math.round((turn + n * step) * 100) / 100) % 360 + 360) % 360 }
+    // a new LED count (or angle) changes the steps: the turn goes to the nearest one there is
+    onStepChanged: if (!loading && turn) turnBy(0)
+    // n steps on from the nearest step (a turn saved off the steps lands on them again)
+    function turnBy(n) { turn = ((Math.round((Math.round(turn / step) + n) * step * 100) / 100) % 360 + 360) % 360 }
     property bool loading: false
     function load(s) {
         loading = true
