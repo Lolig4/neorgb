@@ -14,6 +14,16 @@ Canvas {
     property real maxDot: 6            // largest LED radius with numbers
     property bool cells: false         // the grid to set LEDs on, for a part set LED by LED
     signal ledClicked(int i)           // i counts within this part
+    property bool interactive: true    // false: whoever holds it handles the mouse
+    // the LED under x, y; -1 for none
+    function ledAt(x, y) {
+        var g = geom(), best = -1, d = g.dot + 5
+        for (var i = 0; i < g.px.length; i++) {
+            var e = Math.hypot(g.px[i][0] - x, g.px[i][1] - y)
+            if (e < d) { d = e; best = i }
+        }
+        return best
+    }
     onCellsChanged: requestPaint()
     // the grid cell under x, y of a part set LED by LED; null outside
     function cellAt(x, y) {
@@ -108,17 +118,13 @@ Canvas {
     }
     MouseArea {
         anchors.fill: parent
-        enabled: cv.first >= 0
+        enabled: cv.first >= 0 && cv.interactive
         acceptedButtons: Qt.LeftButton
         propagateComposedEvents: true
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         // a click on an LED is for it; elsewhere it goes on to the tile
         onClicked: function (m) {
-            var g = cv.geom(), best = -1, d = g.dot + 5
-            for (var i = 0; i < g.px.length; i++) {
-                var e = Math.hypot(g.px[i][0] - m.x, g.px[i][1] - m.y)
-                if (e < d) { d = e; best = i }
-            }
+            var best = cv.ledAt(m.x, m.y)
             if (best >= 0) cv.ledClicked(best)
             else m.accepted = false
         }

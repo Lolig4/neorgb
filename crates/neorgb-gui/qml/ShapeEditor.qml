@@ -149,22 +149,13 @@ ColumnLayout {
     Text {
         visible: ed.type === "free"
         color: Theme.faint; font.pixelSize: 12
-        text: qsTr("LEDs in der Reihenfolge am Kabel anklicken.")
+        text: qsTr("Klick setzt eine LED (in der Reihenfolge am Kabel), Rechtsklick entfernt, Ziehen verschiebt.")
     }
 
-    // drawn like the tiles; a click on an LED is for finding it, or (set freely) takes it away
+    // drawn like the tiles; a click on an LED is for finding it
     Item {
         Layout.fillWidth: true
         Layout.preferredHeight: 280
-        MouseArea {      // setting freely: a click on an empty cell adds an LED there
-            anchors.fill: parent
-            enabled: ed.type === "free"
-            cursorShape: enabled ? Qt.CrossCursor : Qt.ArrowCursor
-            onClicked: function (m) {
-                var cell = view.cellAt(m.x, m.y)
-                if (cell && ed.points.length < ed.limit) ed.points = ed.points.concat([cell])
-            }
-        }
         PartShape {
             id: view
             anchors.fill: parent
@@ -174,9 +165,41 @@ ColumnLayout {
             first: ed.first
             maxDot: 12
             cells: true
-            onLedClicked: function (i) {
-                if (ed.type !== "free") { ed.ledClicked(i); return }
-                var p = ed.points.slice(); p.splice(i, 1); ed.points = p
+            interactive: ed.type !== "free"
+            onLedClicked: function (i) { ed.ledClicked(i) }
+        }
+        // setting freely: a click on an empty cell adds an LED, on an LED finds it (white and
+        // green), a right click takes it away, dragging moves it to another cell
+        MouseArea {
+            anchors.fill: parent
+            enabled: ed.type === "free"
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            hoverEnabled: true
+            property int drag: -1
+            property bool moved: false
+            cursorShape: drag >= 0 ? Qt.ClosedHandCursor : !enabled ? Qt.ArrowCursor
+                : view.ledAt(mouseX, mouseY) >= 0 ? Qt.PointingHandCursor : Qt.CrossCursor
+            function taken(c) { return ed.points.some(function (p) { return p[0] === c[0] && p[1] === c[1] }) }
+            onPressed: function (m) {
+                drag = m.button === Qt.LeftButton ? view.ledAt(m.x, m.y) : -1
+                moved = false
+            }
+            onPositionChanged: function (m) {
+                if (drag < 0) return
+                var c = view.cellAt(m.x, m.y)
+                if (!c || taken(c)) return
+                var p = ed.points.slice(); p[drag] = c; ed.points = p; moved = true
+            }
+            onReleased: function (m) { var i = drag; drag = -1; if (m.button === Qt.LeftButton && i >= 0 && !moved) ed.ledClicked(i) }
+            onClicked: function (m) {
+                var i = view.ledAt(m.x, m.y)
+                if (m.button === Qt.RightButton) {
+                    if (i >= 0) { var p = ed.points.slice(); p.splice(i, 1); ed.points = p }
+                    return
+                }
+                if (i >= 0) return          // found or moved on release
+                var c = view.cellAt(m.x, m.y)
+                if (c && !taken(c) && ed.points.length < ed.limit) ed.points = ed.points.concat([c])
             }
         }
     }

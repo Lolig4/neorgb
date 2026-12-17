@@ -499,6 +499,6 @@
  "Winkel": "Angle",
  "Noch keine Teile eingetragen.": "No parts entered yet.",
  "Bauteil löschen": "Delete part",
- "LEDs in der Reihenfolge am Kabel anklicken.": "Click the LEDs in the order they sit on the wire.",
- "Alle %1 LEDs belegt: erst ein Teil kleiner machen": "All %1 LEDs used: make a part smaller first"
+ "Alle %1 LEDs belegt: erst ein Teil kleiner machen": "All %1 LEDs used: make a part smaller first",
+ "Klick setzt eine LED (in der Reihenfolge am Kabel), Rechtsklick entfernt, Ziehen verschiebt.": "Click sets an LED (in cable order), right click removes, drag moves."
 }
