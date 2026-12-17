@@ -1,0 +1,54 @@
+{
+ "devices": [
+  {
+   "key": "wled:aa",
+   "kind": "wled",
+   "name": "Monitor-Strip",
+   "label": "",
+   "firmware": "0.15",
+   "status": "ok",
+   "error": "",
+   "path": "http://wled-monitor.local",
+   "zones": [],
+   "fans": [],
+   "leds": 90
+  },
+  {
+   "key": "homeassistant",
+   "kind": "homeassistant",
+   "name": "Home Assistant",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "http://homeassistant.local:8123",
+   "zones": [],
+   "fans": []
+  }
+ ],
+ "config": {
+  "homeassistant": {
+   "url": "http://homeassistant.local:8123",
+   "has_token": true,
+   "entities": [
+    "switch.licht_1",
+    "light.decke"
+   ],
+   "enabled": true,
+   "threshold": 54,
+   "max_rate": 10
+  },
+  "devices": {},
+  "lighting": {}
+ },
+ "ha": {
+  "active": true,
+  "on": false,
+  "level": 0.31,
+  "flashes": 12,
+  "test": null
+ },
+ "zones": [],
+ "fans": [],
+ "uptime": 100
+}

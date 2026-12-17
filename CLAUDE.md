@@ -30,6 +30,22 @@ commands in the build container, with a target directory of its own:
 cargo xtask dev env CARGO_TARGET_DIR=/src/target/container cargo test --workspace
 ```
 
+## Screenshots of the app
+
+`tools/screenshot/shot.sh` builds the app and photographs one page against a fake service
+with a fixed state from `tools/screenshot/states/`. It needs no hardware and leaves the running
+service, the user's app and its settings alone. Use it to check QML changes:
+
+```sh
+tools/screenshot/shot.sh lighting 2 /tmp/out.png                    # page 2: lighting
+tools/screenshot/shot.sh lighting 2 /tmp/out.png 'Layout-Effekte'   # presses buttons by text
+NEORGB_LANG=en tools/screenshot/shot.sh devices 3 /tmp/out.png
+```
+
+Pages: 0 overview, 1 cooling, 2 lighting, 3 devices, 4 settings, 5 keyboard. The states are
+written by hand: fields the real service always sends (a fan's `rot`, a part's `name`) must
+be there, or QML drawing code stops at the first missing one without an error.
+
 ## Rules
 
 - **Real hardware.** Never run two services on the same devices: ask the user, then

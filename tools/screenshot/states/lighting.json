@@ -1,0 +1,767 @@
+{
+ "devices": [
+  {
+   "key": "orgb:Zalman Z Sync:1",
+   "kind": "openrgb",
+   "name": "Zalman Z Sync",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "HID: /dev/hidraw5",
+   "zones": [],
+   "fans": [],
+   "orgb_zones": [
+    {
+     "index": 0,
+     "name": "Header 1",
+     "count": 36,
+     "min": 0,
+     "max": 120
+    },
+    {
+     "index": 1,
+     "name": "Header 2",
+     "count": 30,
+     "min": 0,
+     "max": 120
+    }
+   ]
+  },
+  {
+   "key": "orgb:Roccat Vulcan TKL Pro:2",
+   "kind": "openrgb",
+   "name": "Roccat Vulcan TKL Pro",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "HID",
+   "zones": [],
+   "fans": [],
+   "orgb_zones": [
+    {
+     "index": 0,
+     "name": "Keyboard",
+     "count": 87,
+     "min": 87,
+     "max": 87
+    }
+   ]
+  },
+  {
+   "key": "orgb:ram",
+   "kind": "openrgb",
+   "name": "Corsair Vengeance RGB Pro",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "I2C",
+   "zones": [],
+   "fans": [],
+   "orgb_zones": [
+    {
+     "index": 0,
+     "name": "DRAM",
+     "count": 10,
+     "min": 10,
+     "max": 10
+    }
+   ]
+  }
+ ],
+ "zones": [
+  {
+   "id": "orgb:Zalman Z Sync:1/z0",
+   "device": "orgb:Zalman Z Sync:1",
+   "name": "Zalman Z Sync · Header 1",
+   "kind": "linear",
+   "leds": 36,
+   "segments": [
+    8,
+    8,
+    20
+   ],
+   "cfg": {
+    "follow": true
+   },
+   "parts": [
+    {
+     "kind": "ring",
+     "leds": 8,
+     "name": "Lüfter 120 mm"
+    },
+    {
+     "kind": "ring",
+     "leds": 8,
+     "name": "Lüfter 120 mm"
+    },
+    {
+     "kind": "linear",
+     "leds": 20,
+     "name": "LED-Streifen"
+    }
+   ]
+  },
+  {
+   "id": "orgb:Zalman Z Sync:1/z1",
+   "device": "orgb:Zalman Z Sync:1",
+   "name": "Zalman Z Sync · Header 2",
+   "kind": "linear",
+   "leds": 30,
+   "segments": [
+    30
+   ],
+   "cfg": {
+    "follow": true
+   }
+  },
+  {
+   "id": "orgb:Roccat Vulcan TKL Pro:2/z0",
+   "device": "orgb:Roccat Vulcan TKL Pro:2",
+   "name": "Roccat Vulcan TKL Pro",
+   "kind": "matrix",
+   "leds": 87,
+   "segments": [
+    87
+   ],
+   "cfg": {
+    "follow": true
+   },
+   "keys": [
+    [
+     0,
+     0,
+     1,
+     1
+    ],
+    [
+     1,
+     0,
+     1,
+     1
+    ],
+    [
+     2,
+     0,
+     1,
+     1
+    ],
+    [
+     3,
+     0,
+     1,
+     1
+    ],
+    [
+     4,
+     0,
+     1,
+     1
+    ],
+    [
+     5,
+     0,
+     1,
+     1
+    ],
+    [
+     6,
+     0,
+     1,
+     1
+    ],
+    [
+     7,
+     0,
+     1,
+     1
+    ],
+    [
+     8,
+     0,
+     1,
+     1
+    ],
+    [
+     9,
+     0,
+     1,
+     1
+    ],
+    [
+     10,
+     0,
+     1,
+     1
+    ],
+    [
+     11,
+     0,
+     1,
+     1
+    ],
+    [
+     12,
+     0,
+     1,
+     1
+    ],
+    [
+     13,
+     0,
+     1,
+     1
+    ],
+    [
+     14,
+     0,
+     1,
+     1
+    ],
+    [
+     15,
+     0,
+     1,
+     1
+    ],
+    [
+     16,
+     0,
+     1,
+     1
+    ],
+    [
+     0,
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     2,
+     1,
+     1,
+     1
+    ],
+    [
+     3,
+     1,
+     1,
+     1
+    ],
+    [
+     4,
+     1,
+     1,
+     1
+    ],
+    [
+     5,
+     1,
+     1,
+     1
+    ],
+    [
+     6,
+     1,
+     1,
+     1
+    ],
+    [
+     7,
+     1,
+     1,
+     1
+    ],
+    [
+     8,
+     1,
+     1,
+     1
+    ],
+    [
+     9,
+     1,
+     1,
+     1
+    ],
+    [
+     10,
+     1,
+     1,
+     1
+    ],
+    [
+     11,
+     1,
+     1,
+     1
+    ],
+    [
+     12,
+     1,
+     1,
+     1
+    ],
+    [
+     13,
+     1,
+     1,
+     1
+    ],
+    [
+     14,
+     1,
+     1,
+     1
+    ],
+    [
+     15,
+     1,
+     1,
+     1
+    ],
+    [
+     16,
+     1,
+     1,
+     1
+    ],
+    [
+     0,
+     2,
+     1,
+     1
+    ],
+    [
+     1,
+     2,
+     1,
+     1
+    ],
+    [
+     2,
+     2,
+     1,
+     1
+    ],
+    [
+     3,
+     2,
+     1,
+     1
+    ],
+    [
+     4,
+     2,
+     1,
+     1
+    ],
+    [
+     5,
+     2,
+     1,
+     1
+    ],
+    [
+     6,
+     2,
+     1,
+     1
+    ],
+    [
+     7,
+     2,
+     1,
+     1
+    ],
+    [
+     8,
+     2,
+     1,
+     1
+    ],
+    [
+     9,
+     2,
+     1,
+     1
+    ],
+    [
+     10,
+     2,
+     1,
+     1
+    ],
+    [
+     11,
+     2,
+     1,
+     1
+    ],
+    [
+     12,
+     2,
+     1,
+     1
+    ],
+    [
+     13,
+     2,
+     1,
+     1
+    ],
+    [
+     14,
+     2,
+     1,
+     1
+    ],
+    [
+     15,
+     2,
+     1,
+     1
+    ],
+    [
+     16,
+     2,
+     1,
+     1
+    ],
+    [
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     1,
+     3,
+     1,
+     1
+    ],
+    [
+     2,
+     3,
+     1,
+     1
+    ],
+    [
+     3,
+     3,
+     1,
+     1
+    ],
+    [
+     4,
+     3,
+     1,
+     1
+    ],
+    [
+     5,
+     3,
+     1,
+     1
+    ],
+    [
+     6,
+     3,
+     1,
+     1
+    ],
+    [
+     7,
+     3,
+     1,
+     1
+    ],
+    [
+     8,
+     3,
+     1,
+     1
+    ],
+    [
+     9,
+     3,
+     1,
+     1
+    ],
+    [
+     10,
+     3,
+     1,
+     1
+    ],
+    [
+     11,
+     3,
+     1,
+     1
+    ],
+    [
+     12,
+     3,
+     1,
+     1
+    ],
+    [
+     13,
+     3,
+     1,
+     1
+    ],
+    [
+     14,
+     3,
+     1,
+     1
+    ],
+    [
+     15,
+     3,
+     1,
+     1
+    ],
+    [
+     16,
+     3,
+     1,
+     1
+    ],
+    [
+     0,
+     4,
+     1,
+     1
+    ],
+    [
+     1,
+     4,
+     1,
+     1
+    ],
+    [
+     2,
+     4,
+     1,
+     1
+    ],
+    [
+     3,
+     4,
+     1,
+     1
+    ],
+    [
+     4,
+     4,
+     1,
+     1
+    ],
+    [
+     5,
+     4,
+     1,
+     1
+    ],
+    [
+     6,
+     4,
+     1,
+     1
+    ],
+    [
+     7,
+     4,
+     1,
+     1
+    ],
+    [
+     8,
+     4,
+     1,
+     1
+    ],
+    [
+     9,
+     4,
+     1,
+     1
+    ],
+    [
+     10,
+     4,
+     1,
+     1
+    ],
+    [
+     11,
+     4,
+     1,
+     1
+    ],
+    [
+     12,
+     4,
+     1,
+     1
+    ],
+    [
+     13,
+     4,
+     1,
+     1
+    ],
+    [
+     14,
+     4,
+     1,
+     1
+    ],
+    [
+     15,
+     4,
+     1,
+     1
+    ],
+    [
+     16,
+     4,
+     1,
+     1
+    ],
+    [
+     0,
+     5,
+     1,
+     1
+    ],
+    [
+     1,
+     5,
+     1,
+     1
+    ]
+   ],
+   "kbsize": [
+    17,
+    6
+   ]
+  },
+  {
+   "id": "orgb:ram/z0",
+   "device": "orgb:ram",
+   "name": "Corsair Vengeance RGB Pro",
+   "kind": "linear",
+   "leds": 10,
+   "segments": [
+    10
+   ],
+   "cfg": {
+    "follow": true
+   }
+  }
+ ],
+ "components": [
+  {
+   "id": "fan8",
+   "name": "Lüfter 120 mm · 8 LEDs",
+   "shape": {
+    "type": "ring",
+    "leds": 8
+   }
+  },
+  {
+   "id": "strip",
+   "name": "LED-Streifen",
+   "variable": true,
+   "shape": {
+    "type": "line",
+    "leds": 20
+   }
+  }
+ ],
+ "config": {
+  "devices": {
+   "orgb:Zalman Z Sync:1": {
+    "chains": {
+     "0": [
+      {
+       "component": "fan8"
+      },
+      {
+       "component": "fan8"
+      },
+      {
+       "component": "strip",
+       "leds": 20
+      }
+     ]
+    }
+   }
+  },
+  "lighting": {
+   "global": {
+    "effect": "screen",
+    "screen_area": "layout",
+    "colors": [
+     "#ff0080"
+    ]
+   },
+   "brightness": 80
+  },
+  "homeassistant": {}
+ },
+ "screen_layout": {
+  "orgb:Zalman Z Sync:1/z0": [
+   {
+    "x": 0.2,
+    "y": 0.3,
+    "r": 0.08,
+    "rot": 0
+   },
+   {
+    "x": 0.4,
+    "y": 0.3,
+    "r": 0.08,
+    "rot": 0
+   },
+   {
+    "x0": 0.1,
+    "y0": 0.8,
+    "x1": 0.6,
+    "y1": 0.8
+   }
+  ],
+  "orgb:Zalman Z Sync:1/z1": [
+   {
+    "x0": 0.05,
+    "y0": 0.1,
+    "x1": 0.05,
+    "y1": 0.9
+   }
+  ],
+  "orgb:ram/z0": [
+   {
+    "x0": 0.7,
+    "y0": 0.2,
+    "x1": 0.9,
+    "y1": 0.2
+   }
+  ]
+ },
+ "screen": {},
+ "fans": [],
+ "uptime": 100,
+ "ha": {}
+}
