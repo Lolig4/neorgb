@@ -38,7 +38,7 @@ Flickable {
         "Up Arrow": "↑", "Down Arrow": "↓", "Left Arrow": "←", "Right Arrow": "→", "\\ (ISO)": "<>", "\\ (ANSI)": "\\",
         "Number Pad Enter": "Enter", "Enter (ISO)": "Enter", "Media Play/Pause": "Play", "Media Previous": "Prev", "Media Next": "Next",
         "Media Stop": "Stop" })
-    function short(i) {
+    function keyCap(i) {
         var l = label(i)
         return abbr[l] || l.replace("Number Pad ", "")
     }
@@ -179,7 +179,7 @@ Flickable {
                             if (i === page.sel) { c.strokeStyle = "#ffffff"; c.lineWidth = 3; c.strokeRect(x - 1, y - 1, w + 2, h + 2) }
                             if (u > 30) {
                                 c.fillStyle = "rgba(0,0,0,0.75)"
-                                c.fillText(page.short(i), x + w / 2, y + h / 2, w - 4)
+                                c.fillText(page.keyCap(i), x + w / 2, y + h / 2, w - 4)
                             }
                         }
                     }
