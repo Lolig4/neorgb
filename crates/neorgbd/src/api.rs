@@ -718,7 +718,6 @@ mod tests {
         .unwrap()["id"]
             .clone();
         run("set_chain", json!({"key": "z", "zone": 1, "chain": [{"component": id}]})).unwrap();
-        assert!(run("delete_component", json!({"id": id})).is_err());
         let st = run("state", json!({})).unwrap();
         assert!(st["components"].as_array().unwrap().iter().any(|c| c["id"] == id && c["own"] == true));
         // changed on the wire, then saved as a new part: the wire then uses that part
@@ -733,6 +732,12 @@ mod tests {
         assert!(run("save_component", bad).is_err());
         let own = s.cfg.lock().unwrap().data["lighting"]["components"].as_array().unwrap().len();
         assert_eq!(own, 2, "nothing saved for a part that is not there");
+        // deleted while it hangs on a header: it stays there as it was
+        run("delete_component", json!({"id": new["id"]})).unwrap();
+        let d = s.cfg.lock().unwrap().data.clone();
+        assert_eq!(d["devices"]["z"]["chains"]["1"], json!([{"shape": {"type": "line", "leds": 5}, "name": "Kurz"}]));
+        assert_eq!(d["lighting"]["components"].as_array().unwrap().len(), 1);
+        assert!(run("delete_component", json!({"id": new["id"]})).is_err());
     }
 
     #[test]

@@ -101,11 +101,9 @@ ColumnLayout {
         NSwitch { id: mirrorSw; text: qsTr("Spiegeln"); onToggled: ed.mirror = checked }
     }
     Text {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-        text: ed.type === "free" ? qsTr("Die LEDs in der Reihenfolge anklicken, in der sie am Kabel hängen. Klick auf eine gesetzte LED nimmt sie wieder weg.")
-            : ed.type === "arc" ? qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. LED 1 sitzt am linken Ende des Bogens, dann geht es im Uhrzeigersinn. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
-            : ed.type === "ring" || ed.type === "double" ? qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. LED 1 eines Rings sitzt oben, dann geht es im Uhrzeigersinn. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
-            : qsTr("Die Zahlen zeigen die Reihenfolge am Kabel. Klick auf eine LED schaltet sie zwischen Weiß und Grün.")
+        visible: ed.type === "free"
+        color: Theme.faint; font.pixelSize: 12
+        text: qsTr("LEDs in der Reihenfolge am Kabel anklicken.")
     }
 
     // drawn like the tiles; a click on an LED is for finding it, or (set freely) takes it away

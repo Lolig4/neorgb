@@ -271,15 +271,21 @@ pub fn save_component(lighting: &mut Value, p: &Value) -> Result<String, String>
 
 /// Remove an own part, unless a chain still uses it.
 pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
-    let used = cfg["devices"].as_object().into_iter().flatten().any(|(_, d)| {
-        let chains = d["chains"].as_object().into_iter().flatten();
-        // a part with a shape of its own only came from it
-        chains
-            .flat_map(|(_, c)| c.as_array().into_iter().flatten())
-            .any(|i| i["component"] == id && !i["shape"].is_object())
-    });
-    if used {
-        return Err("Das Bauteil hängt noch an einem Anschluss".into());
+    let list = cfg["lighting"]["components"].as_array().cloned().unwrap_or_default();
+    let comp = list.iter().find(|c| c["id"] == id).ok_or("Bauteil nicht gefunden")?.clone();
+    // where it hangs, the part stays as it is: with the shape and name it had
+    for d in cfg["devices"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+        for chain in d["chains"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+            for item in chain.as_array_mut().into_iter().flatten().filter(|i| i["component"] == id) {
+                if !item["shape"].is_object() {
+                    item["shape"] = clean_shape(&comp["shape"]);
+                }
+                if item["name"].as_str().is_none_or(|n| n.trim().is_empty()) {
+                    item["name"] = comp["name"].clone();
+                }
+                item.as_object_mut().map(|m| m.shift_remove("component"));
+            }
+        }
     }
     if let Some(list) = cfg["lighting"]["components"].as_array_mut() {
         list.retain(|c| c["id"] != id);
@@ -373,10 +379,15 @@ mod tests {
         assert!(clean_chain(&json!([{"component": "nope"}]), &light).is_err());
         assert_eq!(chain(&json!([{"component": "nope"}]), &light), None);
         let mut cfg = json!({"lighting": light, "devices": {"d": {"chains": {"1": stored}}}});
-        assert!(delete_component(&mut cfg, "own1").is_err(), "still in use");
-        cfg["devices"]["d"]["chains"]["1"] = json!([]);
         delete_component(&mut cfg, "own1").unwrap();
         assert_eq!(cfg["lighting"]["components"], json!([]));
+        let kept = chain(&cfg["devices"]["d"]["chains"]["1"], &cfg["lighting"]).unwrap();
+        assert_eq!(
+            (kept[2].kind, kept[2].leds(), kept[2].name.as_str()),
+            ("custom", 4, "Panel"),
+            "still hanging there"
+        );
+        assert!(delete_component(&mut cfg, "fan_8").is_err(), "only own parts");
     }
 
     #[test]

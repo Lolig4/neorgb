@@ -158,17 +158,28 @@ Popup {
         property bool chosen: false
         property int first: -1
         readonly property string text: name     // for pressing it by text in screenshots
+        property bool removable: false
+        property bool dim: false            // does not fit: the part pale, its × not
         signal clicked()
         signal ledClicked(int i)
         signal rightClicked()
+        signal removeClicked()
         property int box: 76                    // height of the drawing
         width: 132; height: box + 48; radius: 12
         color: chosen ? Theme.cardHi : (ma.containsMouse ? Theme.cardHi : Theme.panel)
         border.color: chosen ? Theme.accent : (hot ? tint : Theme.line); border.width: chosen || hot ? 2 : 1
-        PartShape { x: 8; y: 6; width: parent.width - 16; height: tile.box; shape: tile.shape; hex: tile.hex; tint: tile.tint
+        PartShape { x: 8; y: 6; width: parent.width - 16; height: tile.box; opacity: tile.dim ? 0.35 : 1; shape: tile.shape; hex: tile.hex; tint: tile.tint
             first: tile.first; onLedClicked: function (i) { tile.ledClicked(i) } }
-        Text { x: 8; y: tile.box + 10; width: parent.width - 16; text: tile.name; color: Theme.text; font.pixelSize: 12
+        Text { x: 8; y: tile.box + 10; width: parent.width - 16; text: tile.name; opacity: tile.dim ? 0.35 : 1; color: Theme.text; font.pixelSize: 12
             horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+        Rectangle {     // delete it, top right
+            visible: tile.removable
+            x: parent.width - width - 6; y: 6; width: 24; height: 24; radius: 12; z: 2
+            color: xMa.containsMouse ? Theme.bad : Theme.card; border.color: Theme.line
+            Text { anchors.centerIn: parent; text: "×"; color: xMa.containsMouse ? Theme.bg : Theme.muted; font.pixelSize: 16 }
+            MouseArea { id: xMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tile.removeClicked() }
+            ToolTip.visible: xMa.containsMouse; ToolTip.delay: 400; ToolTip.text: qsTr("Bauteil löschen")
+        }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; z: -1
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: function (m) { if (m.button === Qt.RightButton) tile.rightClicked(); else tile.clicked() } }
@@ -252,15 +263,13 @@ Popup {
                     }
                     Rectangle {
                         visible: !pop.chain.length
-                        width: Math.min(parent.width, 520); height: 198; radius: 12
+                        width: 260; height: 80; radius: 12
                         color: "transparent"; border.color: Theme.line
                         Text { anchors.fill: parent; anchors.margins: 16; wrapMode: Text.WordWrap; verticalAlignment: Text.AlignVCenter
                             color: Theme.faint; font.pixelSize: 13
-                            text: qsTr("Noch nichts eingetragen: alles läuft als ein Streifen. Unten anklicken, was am Kabel hängt, in der Reihenfolge ab dem Anschluss.") }
+                            text: qsTr("Noch keine Teile eingetragen.") }
                     }
                 }
-                Text { visible: pop.chain.length > 0 && !pop.picked; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                    text: qsTr("Nur dieser Anschluss leuchtet: grün, die erste LED jedes Teils weiß. Ein ausgewähltes Teil leuchtet allein. Klick auf eine LED schaltet sie zwischen Weiß und Grün, so findet man sie am Gerät. Klick daneben wählt das Teil zum Ändern, Pfeile verschieben, × oder Rechtsklick entfernt.") }
 
                 // --------------------------------------- the picked part
                 Rectangle {
@@ -299,10 +308,6 @@ Popup {
                             onEdited: function (s) { if (pop.picked) pop.setItem(pop.sel, { shape: s }) }
                             onLedClicked: function (i) { pop.toggle(pop.firstLed(pop.sel) + i) }
                         }
-                        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                            text: pop.origin && pop.origin.own
-                                  ? qsTr("Änderungen gelten sofort für dieses Teil. „Speichern“ ändert das Bauteil „%1“ auch an allen anderen Anschlüssen, „Als neu speichern“ legt ein weiteres an.").arg(qsTr(pop.origin.name))
-                                  : qsTr("Änderungen gelten sofort für dieses Teil. „Als neu speichern“ legt es als eigenes Bauteil an, das sich dann an jedem Anschluss hinzufügen lässt.") }
                     }
                 }
 
@@ -326,15 +331,14 @@ Popup {
                             shape: modelData.shape
                             name: modelData.name + " · " + pop.shapeLeds(modelData.shape) + " LEDs"
                             tint: Theme.accent2
-                            opacity: pop.shapeLeds(modelData.shape) <= pop.free ? 1 : 0.35   // does not fit any more
+                            dim: pop.shapeLeds(modelData.shape) > pop.free
                             onClicked: pop.add(modelData)
-                            // the service refuses while a header still uses it
-                            onRightClicked: backend.call("delete_component", { id: modelData.id })
+                            // where it hangs it stays, only the list loses it
+                            removable: true
+                            onRemoveClicked: backend.call("delete_component", { id: modelData.id })
                         }
                     }
                 }
-                Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 11
-                    text: qsTr("Klick hängt das Teil hinten an, wenn es noch in die eingestellten LEDs passt. „Neues Teil“ beginnt als Streifen, Form und LED-Zahl stellt man oben ein. Ein gespeichertes Bauteil löscht ein Rechtsklick, solange es an keinem Anschluss hängt.") }
             }
         }
     }
