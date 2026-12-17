@@ -1,7 +1,7 @@
 [package]
 name = "ratbag-sys"
 description = "libratbag's mouse drivers, built in, behind a safe Rust interface"
-version.workspace = true
+version = "1.2.1"   # fixed, not the app's: a release must not compile the C++ under it again (no sccache across releases)
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

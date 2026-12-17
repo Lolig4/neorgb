@@ -1,7 +1,7 @@
 [package]
 name = "openrgb-sys"
 description = "OpenRGB device drivers from openrgb behind a small C interface"
-version.workspace = true
+version = "1.2.1"   # fixed, not the app's: a release must not compile the C++ under it again (no sccache across releases)
 edition.workspace = true
 license = "GPL-2.0-or-later"
 repository.workspace = true
