@@ -417,7 +417,11 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let test = counting(shared);
     let view = shared.view.lock().unwrap();
     if on_screen(&light, &view.zones) {
-        engine.layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
+        // only what the user put on the screen; the rest stays dark there (effects.rs)
+        let mut layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
+        let placed = light["screen_zones"].as_array().cloned().unwrap_or_default();
+        layout.retain(|id, _| placed.iter().any(|p| p == id.as_str()));
+        engine.layout = layout;
     }
     drop(view);
     for d in devs.iter_mut().filter(|d| d.direct) {

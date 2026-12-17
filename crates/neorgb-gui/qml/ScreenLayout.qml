@@ -36,6 +36,24 @@ Item {
     onReversedChanged: fg.requestPaint()
     onHotChanged: fg.requestPaint()
     onScreenChanged: if (visible) bg.requestPaint()
+    // the screen picture: with the frames while placing (live), else from the state
+    readonly property string thumb: frame.screen || (screen || {}).thumb || ""
+    readonly property int tw: (screen || {}).w || 64
+    readonly property int th: (screen || {}).h || 36
+    onThumbChanged: if (visible) bg.requestPaint()
+    // the colour an LED at x, y (pixels) takes from the screen: the picture around that spot,
+    // so each LED shows what it gets where it sits; without a picture its live colour
+    function shot(px, py, hex, i) {
+        if (thumb.length < tw * th * 6) return col(hex, i)
+        var cx = Math.floor(px / width * tw), cy = Math.floor(py / height * th), r = 0, g = 0, b = 0, n = 0
+        for (var y = Math.max(0, cy - 1); y <= Math.min(th - 1, cy + 1); y++)
+            for (var x = Math.max(0, cx - 1); x <= Math.min(tw - 1, cx + 1); x++) {
+                var o = (y * tw + x) * 6
+                r += parseInt(thumb.substr(o, 2), 16); g += parseInt(thumb.substr(o + 2, 2), 16); b += parseInt(thumb.substr(o + 4, 2), 16); n++
+            }
+        if (!n) return col(hex, i)
+        return "rgb(" + Math.max(Math.round(r / n), 30) + "," + Math.max(Math.round(g / n), 34) + "," + Math.max(Math.round(b / n), 44) + ")"
+    }
     onWidthChanged: { bg.requestPaint(); fg.requestPaint() }
     onVisibleChanged: if (visible) { bg.requestPaint(); fg.requestPaint() }
 
@@ -154,7 +172,7 @@ Item {
         renderStrategy: Canvas.Cooperative
         onPaint: {
             var c = getContext("2d"); c.reset()
-            var sc = ed.screen || {}, hex = sc.thumb || "", w = sc.w || 64, h = sc.h || 36
+            var hex = ed.thumb, w = ed.tw, h = ed.th
             if (hex.length >= w * h * 6) {
                 var cw = width / w, ch = height / h
                 for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
@@ -192,7 +210,7 @@ Item {
                     for (var k = 0; k < z.keys.length; k++) {
                         var kk = z.keys[k]
                         if (!kk) continue
-                        c.fillStyle = ed.col(hex, k)
+                        c.fillStyle = ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u, kr[1] + (kk[1] + kk[3] / 2) * v, hex, k)
                         c.fillRect(kr[0] + kk[0] * u + 1, kr[1] + kk[1] * v + 1, kk[2] * u - 2, kk[3] * v - 2)
                     }
                     c.globalAlpha = 1
@@ -229,8 +247,9 @@ Item {
                         room = Math.max(60, Math.hypot((it.x1 - it.x0) * width, (it.y1 - it.y0) * height) + 20)
                     }
                     for (var i = 0; i < pts.length; i++) {
-                        c.fillStyle = ed.col(hex, idx + i)
+                        c.fillStyle = ed.shot(pts[i][0], pts[i][1], hex, idx + i)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
+                        c.strokeStyle = "rgba(0,0,0,0.6)"; c.lineWidth = 1; c.stroke()   // apart from the picture
                     }
                     if (kind === "ring" && pts.length) {      // LED 1 marked
                         c.strokeStyle = "#ffffff"; c.lineWidth = 1.5

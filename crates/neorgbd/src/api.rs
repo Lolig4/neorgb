@@ -6,7 +6,7 @@ use crate::cooling::default_cfg;
 use crate::effects::resolve_screen_layout;
 use crate::homeassistant::{Client, parse_entities, test_connection};
 use crate::{CountTest, Shared, components, keyboard, lighting, mouse, screen, sensors, wled};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -57,7 +57,12 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let hex = |b: &Vec<u8>| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
             let preview = s.preview.lock().unwrap();
             let zones = preview.iter().filter(|(id, _)| want.is_none_or(|w| w.iter().any(|x| x == id.as_str())));
-            return Ok(zones.map(|(id, b)| (id.clone(), Value::from(hex(b)))).collect());
+            let mut out: Map<String, Value> = zones.map(|(id, b)| (id.clone(), Value::from(hex(b)))).collect();
+            // while the app places devices on the screen: the picture too, as live as the LEDs
+            if let Some(f) = s.screen.watched() {
+                out.insert("screen".into(), Value::from(hex(&f)));
+            }
+            return Ok(Value::Object(out));
         }
         "history" => {
             return Ok(s.sensors.history(text(p, "sensor")?, p["seconds"].as_f64().unwrap_or(300.0)));
@@ -111,6 +116,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.keymaps.store(true, Ordering::Relaxed);
         }
         "choose_screen" => s.screen.choose_again(),
+        "watch_screen" => s.screen.watch(),
         "set_screen_layout" => s.change(|c| {
             screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p);
             screen_zones(entry(&mut c["lighting"], "screen_zones", json!([])), p);

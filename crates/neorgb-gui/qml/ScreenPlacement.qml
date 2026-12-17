@@ -32,6 +32,10 @@ Popup {
     readonly property var reversed: {
         var r = {}; zones.forEach(function (z) { r[z.id] = !!effSpec(z).reverse }); return r }
 
+    // keeps the capture running and its picture coming with the frames while this is open
+    Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: pop.opened
+        onTriggered: backend.call("watch_screen", {}) }
+
     contentItem: ColumnLayout {
         spacing: 14
 

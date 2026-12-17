@@ -453,12 +453,9 @@ impl Engine {
         let mut target: Vec<Rgb> = if area == "full" {
             vec![smp([0.0, 0.0, 1.0, 1.0]); n]
         } else if area == "layout" {
-            // the service sets the places of all zones; alone, a zone sits in the middle
-            let own = self.layout.get(&zone.id).cloned();
-            let items = own.unwrap_or_else(|| {
-                default_screen_layout(std::slice::from_ref(zone)).remove(&zone.id).unwrap_or_default()
-            });
-            let items = items.as_array().map_or(&[][..], Vec::as_slice);
+            // only zones the user put on the screen take colours from it; the rest stays dark
+            let own = self.layout.get(&zone.id).cloned().unwrap_or_default();
+            let items = own.as_array().map_or(&[][..], Vec::as_slice);
             let mut v: Vec<Rgb> = layout_points(zone, items, flag(spec, "reverse"))
                 .into_iter()
                 .map(|(x, y, h)| {

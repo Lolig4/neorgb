@@ -26,7 +26,9 @@ use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 pub const W: usize = 64;
 pub const H: usize = 36;
 /// Capture stops this long after the last read.
-const IDLE_STOP: Duration = Duration::from_secs(5);
+const IDLE_STOP: Duration = Duration::from_secs(1);
+/// how long one `watch` keeps the picture coming with the frames
+const WATCH: Duration = Duration::from_secs(3);
 /// After a failure, wait this long before trying again.
 const RETRY: Duration = Duration::from_secs(30);
 /// Frames are used at most this often.
@@ -51,6 +53,8 @@ struct Inner {
     last_use: Option<Instant>,
     /// set by `choose_again`: the running capture stops, the next one asks anew
     again: bool,
+    /// when the app last asked to watch the screen (placing devices on it)
+    watched: Option<Instant>,
 }
 
 pub struct Capture {
@@ -75,6 +79,18 @@ impl Capture {
             std::thread::Builder::new().name("screen".into()).spawn(move || me.run()).expect("screen thread");
         }
         g.frame.clone()
+    }
+
+    /// The app shows the screen live: hand out the picture with every frame for a few
+    /// seconds.  Does not start the capture: that runs only while an effect uses it.
+    pub fn watch(&self) {
+        self.inner.lock().unwrap().watched = Some(Instant::now());
+    }
+
+    /// The latest thumbnail while the app watches, else nothing.
+    pub fn watched(&self) -> Option<Frame> {
+        let g = self.inner.lock().unwrap();
+        g.watched.filter(|t| t.elapsed() < WATCH).and(g.frame.clone())
     }
 
     /// Forget the screen chosen before: the portal asks again when the capture next starts,
