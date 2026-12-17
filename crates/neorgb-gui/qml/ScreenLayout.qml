@@ -54,15 +54,16 @@ Item {
     }
     // keyboards and own parts back to their real proportions, a fan round again
     function realProportions() { delete actItem.h; delete actItem.ry; fg.requestPaint(); send() }
-    // a strip lying across or standing up, whichever it is closer to, around its middle
-    function straighten() {
+    // a strip lying across (or standing up), the same length, around its middle; the
+    // direction it runs in stays (left or right, up or down)
+    function straighten(across) {
         var it = actItem, mx = (it.x0 + it.x1) / 2, my = (it.y0 + it.y1) / 2
         var dx = (it.x1 - it.x0) * width, dy = (it.y1 - it.y0) * height, l = Math.hypot(dx, dy)
-        if (Math.abs(dx) >= Math.abs(dy)) {
-            var hx = l / 2 / width * (dx < 0 ? -1 : 1)
+        if (across) {
+            var hx = l / 2 / width * ((Math.abs(dx) >= Math.abs(dy) ? dx : dy) < 0 ? -1 : 1)
             it.x0 = clamp(mx - hx, 0, 1); it.x1 = clamp(mx + hx, 0, 1); it.y0 = my; it.y1 = my
         } else {
-            var hy = l / 2 / height * (dy < 0 ? -1 : 1)
+            var hy = l / 2 / height * ((Math.abs(dy) >= Math.abs(dx) ? dy : dx) < 0 ? -1 : 1)
             it.y0 = clamp(my - hy, 0, 1); it.y1 = clamp(my + hy, 0, 1); it.x0 = mx; it.x1 = mx
         }
         fg.requestPaint(); send()
@@ -440,7 +441,8 @@ Item {
             tip: on ? qsTr("Proportions locked") : qsTr("Lock proportions"); onClicked: ed.toggleLock() }
         Tool { visible: tools.boxy; icon: tools.ring ? "round" : "ratio"; tip: tools.ring ? qsTr("Round") : qsTr("Real proportions")
             onClicked: ed.realProportions() }
-        Tool { visible: tools.line; icon: "straight"; tip: qsTr("Straighten"); onClicked: ed.straighten() }
+        Tool { visible: tools.line; icon: "straight"; tip: qsTr("Horizontal"); onClicked: ed.straighten(true) }
+        Tool { visible: tools.line; icon: "straight"; rotation: 90; tip: qsTr("Vertical"); onClicked: ed.straighten(false) }
         Tool { icon: "size"; tip: qsTr("Default size"); onClicked: ed.defaultSize() }
     }
 

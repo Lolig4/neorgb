@@ -48,7 +48,7 @@ ColumnLayout {
     }
     function shape() {
         var s = unturned()
-        if (turn) s.turn = turn
+        if (turn && type !== "line") s.turn = turn     // a strip lies the way it is laid on the screen
         if (mirror) s.mirror = true
         return s
     }
@@ -155,9 +155,9 @@ ColumnLayout {
             onClicked: ed.points = ed.points.slice(0, ed.points.length - 1) }
         NButton { visible: ed.type === "free"; text: qsTr("Clear"); danger: true; enabled: ed.points.length > 0; onClicked: ed.points = [] }
         Item { width: 16; height: 1 }
-        NButton { text: "⟲"; onClicked: ed.turnBy(-1) }
-        NButton { text: "⟳"; onClicked: ed.turnBy(1) }
-        Text { text: qsTr("Turned %1°").arg(Math.round(ed.turn * 10) / 10); color: Theme.muted; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
+        NButton { visible: ed.type !== "line"; text: "⟲"; onClicked: ed.turnBy(-1) }
+        NButton { visible: ed.type !== "line"; text: "⟳"; onClicked: ed.turnBy(1) }
+        Text { visible: ed.type !== "line"; text: qsTr("Turned %1°").arg(Math.round(ed.turn * 10) / 10); color: Theme.muted; font.pixelSize: 13; width: 90; anchors.verticalCenter: parent.verticalCenter }
         NSwitch { id: mirrorSw; text: qsTr("Mirror"); onToggled: ed.mirror = checked }
     }
     Text {
