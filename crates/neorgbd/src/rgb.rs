@@ -419,9 +419,15 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     if on_screen(&light, &view.zones) {
         // only what the user put on the screen; the rest stays dark there (effects.rs)
         let mut layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
-        let placed = light["screen_zones"].as_array().cloned().unwrap_or_default();
-        layout.retain(|id, _| placed.iter().any(|p| p == id.as_str()));
+        let placed: Vec<String> = light["screen_zones"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
+        layout.retain(|id, _| placed.iter().any(|p| p == id || p.starts_with(&format!("{id}#"))));
         engine.layout = layout;
+        engine.placed = placed;
     }
     drop(view);
     for d in devs.iter_mut().filter(|d| d.direct) {

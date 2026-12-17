@@ -225,6 +225,15 @@ pub fn resolve_screen_layout(zones: &[Zone], stored: &Value) -> Map<String, Valu
     out
 }
 
+/// Whether segment `s` of the zone is on the screen.  The LEDs left over on a header (the
+/// "rest" part) never are; a whole zone listed puts all its parts there.
+pub fn on_screen(placed: &[String], zone: &Zone, s: usize) -> bool {
+    if zone.parts.get(s).is_some_and(|p| p.component == "rest") {
+        return false;
+    }
+    placed.iter().any(|p| *p == zone.id || *p == format!("{}#{s}", zone.id))
+}
+
 /// Screen point and half the height of the spot to sample (fractions of the height) for
 /// every LED of the zone.
 pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f64, f64)> {
@@ -314,6 +323,9 @@ pub struct Engine {
     tick: usize,
     /// Where each zone sits on the screen, for screen_area "layout" (see [`resolve_screen_layout`]).
     pub layout: Map<String, Value>,
+    /// What the user put on the screen: "zone" for all of it, "zone#2" for part 2 of a header
+    /// set up part by part (see [`on_screen`]).  The rest stays dark.
+    pub placed: Vec<String>,
     /// Latest screen thumbnail; None while there is no capture.
     pub frames: Box<dyn Fn() -> Option<Frame> + Send>,
 }
@@ -327,6 +339,7 @@ impl Default for Engine {
             now: f64::NAN,
             tick: 0,
             layout: Map::new(),
+            placed: vec![],
             frames: Box::new(|| None),
         }
     }
@@ -465,6 +478,14 @@ impl Engine {
                 })
                 .collect();
             v.resize(n, [0.0; 3]);
+            // parts not on the screen stay dark
+            let mut from = 0;
+            for (s, size) in zone.segs().into_iter().enumerate() {
+                if zone.kind != "matrix" && !on_screen(&self.placed, zone, s) {
+                    v[from.min(n)..(from + size).min(n)].fill([0.0; 3]);
+                }
+                from += size;
+            }
             v
         } else if zone.kind == "ring" {
             let sign = if flag(spec, "reverse") { -1.0 } else { 1.0 };
@@ -728,6 +749,7 @@ mod tests {
                             "strip": [{"x0": 0.95, "y0": 0.1, "x1": 0.05, "y1": 0.1}]});
         let mut e = halves();
         e.layout = resolve_screen_layout(&both, &stored);
+        e.placed = vec!["fans".into(), "strip".into()];
         let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
         let f = settled(&mut e, &fans, &spec);
         let s = settled(&mut e, &strip, &spec);
@@ -758,11 +780,21 @@ mod tests {
             {"x0": 0.7, "y0": 0.5, "x1": 0.9, "y1": 0.5}, {"x": 0.5, "y": 0.5, "w": 0.6}]}))
         .unwrap();
         let spec = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"});
+        e.placed = vec!["z".into()];
         let out = settled(&mut e, &z, &spec);
         let red = |i: usize| out[i * 3] > 200 && out[i * 3 + 2] < 50;
         let blue = |i: usize| out[i * 3 + 2] > 200 && out[i * 3] < 50;
         assert!((0..8).all(red) && (8..12).all(blue), "the fan red, the strip blue");
         assert!(red(12) && blue(13), "the panel's left LED red, its right one blue");
+        // only the strip on the screen: the fan and the panel stay dark
+        let mut e = halves();
+        e.layout = serde_json::from_value(json!({"z": [{"x": 0.2, "y": 0.5, "r": 0.1, "rot": 0},
+            {"x0": 0.7, "y0": 0.5, "x1": 0.9, "y1": 0.5}, {"x": 0.5, "y": 0.5, "w": 0.6}]}))
+        .unwrap();
+        e.placed = vec!["z#1".into()];
+        let out = settled(&mut e, &z, &spec);
+        let dark = |i: usize| out[i * 3..i * 3 + 3] == [0, 0, 0];
+        assert!((0..8).all(dark) && (8..12).all(blue) && (12..14).all(dark), "only part 2 lights");
     }
 
     #[test]

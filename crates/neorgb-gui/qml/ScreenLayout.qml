@@ -12,6 +12,9 @@ Item {
     property var zones: []          // zones that use this layout
     property var layout: ({})       // {zone id: [item per segment]} from the daemon
     property var frame: ({})        // live LED colours, hex per zone
+    // which parts of a zone are on the screen: function (zone, segment) -> bool; null: all
+    property var segShown: null
+    function shown(z, s) { return !segShown || segShown(z, s) }
     property var screen: ({})       // {thumb, w, h}
     property var reversed: ({})     // {zone id: bool}
     property string selected: ""
@@ -144,6 +147,7 @@ Item {
             var z = order[zi], items = work[z.id] || []
             for (var s = items.length - 1; s >= 0; s--) {
                 var it = items[s]
+                if (!shown(z, s)) continue
                 if (boxy(z, s)) {
                     var kr = rectOf(z, s, it), cx = [kr[0], kr[0] + kr[2]], cy = [kr[1], kr[1] + kr[3]]
                     for (var ci = 0; ci < 4; ci++)       // corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right
@@ -221,6 +225,7 @@ Item {
                     continue
                 }
                 for (var s = 0; s < items.length && s < segs.length; s++) {
+                    if (!ed.shown(z, s)) { idx += segs[s]; continue }
                     var it = items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
                     var lx, ly, room, kind = ed.segKind(z, s)
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
