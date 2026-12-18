@@ -16,6 +16,10 @@ struct Sensor {
     core: &'static str,
     combined: bool,
     value: Option<(f64, Instant)>,
+    /// The critical temperature the driver gives for this input.
+    crit: Option<f64>,
+    /// The driver reports a broken or missing probe.
+    fault: bool,
 }
 
 #[derive(Default)]
@@ -31,6 +35,9 @@ pub struct Sensors(Arc<Mutex<Inner>>);
 
 /// "Sensor counts as failed after", unless set otherwise (cooling.settings.sensor_timeout).
 const MAX_AGE: Duration = Duration::from_secs(10);
+
+/// From here on a reading is no temperature, whatever limit the driver gives.
+const TOO_HOT: f64 = 120.0;
 
 impl Inner {
     fn max_age(&self) -> Duration {
@@ -104,9 +111,12 @@ fn scan(hwmon: &Path, ecores: &HashSet<String>) -> Vec<Sensor> {
                 "nvme" => format!("NVMe {label}"),
                 _ => format!("{chip} {label}"),
             };
+            let crit = read(hw.join(format!("temp{idx}_crit"))).parse::<f64>().ok().map(|c| c / 1000.0);
+            let crit = crit.filter(|c| *c > 0.0); // 0: never set, as on many memory modules
             let mut add = |id: String, label: String, core, combined| {
                 out.retain(|s| s.id != id);
-                out.push(Sensor { id, label, path: Some(path.clone()), core, combined, value: None });
+                let path = Some(path.clone());
+                out.push(Sensor { id, label, path, core, combined, value: None, crit, fault: false });
             };
             let whole = label.starts_with("Package id ") || ["Tctl", "Tdie", "Composite"].contains(&label.as_str());
             add(format!("hwmon:{chip}:{device}:{label}"), nice, core_kind(&chip, &label, ecores), whole);
@@ -140,6 +150,21 @@ impl Inner {
     }
 }
 
+impl Inner {
+    fn fresh(&self, s: &Sensor) -> Option<f64> {
+        s.value.filter(|(_, at)| at.elapsed() < self.max_age()).map(|(v, _)| v)
+    }
+
+    /// Whether the reading is a temperature.  It is none if there is no value, if the driver
+    /// reports a fault, from `TOO_HOT` on, or if an input stands still on 0 or above its own
+    /// critical temperature, as one without a probe does.  A hot part moves.
+    fn valid(&self, s: &Sensor) -> bool {
+        let Some(v) = self.fresh(s) else { return false };
+        let still = || self.history.get(&s.id).is_none_or(|h| h.iter().all(|(_, x)| *x == v));
+        !s.fault && v < TOO_HOT && !((v == 0.0 || s.crit.is_some_and(|c| v > c)) && still())
+    }
+}
+
 impl Sensors {
     /// After how many seconds without a reading a sensor counts as lost.
     pub fn set_max_age(&self, seconds: f64) {
@@ -167,8 +192,15 @@ impl Sensors {
             g.sensors.iter().filter_map(|s| Some((s.id.clone(), s.path.clone()?))).collect()
         };
         for (id, path) in paths {
-            let Ok(raw) = read(path).parse::<f64>() else { continue };
-            self.0.lock().unwrap().set(&id, raw / 1000.0);
+            let fault = path.to_str().and_then(|p| p.strip_suffix("_input")).map(|p| read(format!("{p}_fault")));
+            let raw = read(path).parse::<f64>();
+            let mut g = self.0.lock().unwrap();
+            if let Some(s) = g.sensors.iter_mut().find(|s| s.id == id) {
+                s.fault = fault.is_some_and(|f| f == "1");
+            }
+            if let Ok(raw) = raw {
+                g.set(&id, raw / 1000.0);
+            }
         }
     }
 
@@ -177,7 +209,8 @@ impl Sensors {
         let Some(value) = value else { return }; // goes stale by itself
         let mut g = self.0.lock().unwrap();
         if !g.sensors.iter().any(|s| s.id == id) {
-            g.sensors.push(Sensor { id: id.into(), label: label.into(), path: None, core: "", combined, value: None });
+            let (id, label) = (id.into(), label.into());
+            g.sensors.push(Sensor { id, label, path: None, core: "", combined, value: None, crit: None, fault: false });
             sort(&mut g.sensors);
         }
         g.set(id, value);
@@ -188,10 +221,6 @@ impl Sensors {
         self.0.lock().unwrap().sensors.iter().find(|s| s.id == id)?.path.clone()
     }
 
-    pub fn ids(&self) -> Vec<String> {
-        self.0.lock().unwrap().sensors.iter().map(|s| s.id.clone()).collect()
-    }
-
     pub fn label(&self, id: &str) -> String {
         let g = self.0.lock().unwrap();
         g.sensors.iter().find(|s| s.id == id).map_or(id, |s| &s.label).to_string()
@@ -199,8 +228,13 @@ impl Sensors {
 
     pub fn get(&self, id: &str) -> Option<f64> {
         let g = self.0.lock().unwrap();
-        let age = g.max_age();
-        g.sensors.iter().find(|s| s.id == id)?.value.filter(|(_, at)| at.elapsed() < age).map(|(v, _)| v)
+        g.fresh(g.sensors.iter().find(|s| s.id == id)?)
+    }
+
+    /// The sensors whose reading is a temperature.
+    pub fn valid_ids(&self) -> Vec<String> {
+        let g = self.0.lock().unwrap();
+        g.sensors.iter().filter(|s| g.valid(s)).map(|s| s.id.clone()).collect()
     }
 
     /// It had a reading and has none any more.
@@ -221,8 +255,6 @@ impl Sensors {
     /// Stale sensors have no value, so a hung chip reads "–" in the app.
     pub fn listing(&self) -> Value {
         let g = self.0.lock().unwrap();
-        let age = g.max_age();
-        let fresh = |s: &Sensor| s.value.filter(|(_, at)| at.elapsed() < age).map(|(v, _)| v);
         let has = |id: &str| g.sensors.iter().any(|x| x.id == id);
         // "cpu" and "gpu" are one of the single sensors under a short name; the app offers only one of the two
         let alias = |s: &Sensor| match s.id.as_str() {
@@ -235,7 +267,7 @@ impl Sensors {
                 .unwrap_or(""),
         };
         let one = |s: &Sensor| {
-            json!({"id": s.id, "label": s.label, "value": fresh(s), "alias": alias(s),
+            json!({"id": s.id, "label": s.label, "value": g.fresh(s), "valid": g.valid(s), "alias": alias(s),
                    "group": if s.combined { "combined" } else { "single" }, "core": s.core})
         };
         g.sensors.iter().map(one).collect()
@@ -315,6 +347,35 @@ mod tests {
         s.push("gpu:hotspot", "GPU Hotspot", false, Some(50.0));
         assert!(aliases(&s).contains(&("GPU Hotspot".into(), "gpu".into())));
         assert!(!aliases(&s).contains(&("GPU Chip".into(), "gpu".into())));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_input_without_a_probe_has_no_valid_reading() {
+        let dir = std::env::temp_dir().join(format!("neorgb-hwmon-probe-{}", std::process::id()));
+        let hw = dir.join("hwmon0");
+        fs::create_dir_all(&hw).unwrap();
+        let put = |file: &str, text: &str| fs::write(hw.join(file), text).unwrap();
+        put("name", "chip");
+        // open, nothing, fault, fine, limit unknown, no data, too hot, limit not set
+        for (n, input) in ["95000", "0", "30000", "40000", "95000", "", "120000", "41000"].iter().enumerate() {
+            put(&format!("temp{n}_input"), input);
+        }
+        for n in [0, 1, 3] {
+            put(&format!("temp{n}_crit"), "90000");
+        }
+        put("temp7_crit", "0");
+        put("temp2_fault", "1");
+        let sensors = scan(&dir, &HashSet::new());
+        let s = Sensors(Arc::new(Mutex::new(Inner { sensors, ..Inner::default() })));
+        let valid = |s: &Sensors| -> Vec<String> {
+            s.poll();
+            s.valid_ids().iter().map(|id| id.rsplit(':').next().unwrap().to_string()).collect()
+        };
+        assert_eq!(valid(&s), ["temp3", "temp4", "temp7"]);
+        // one that moves up there is a hot part, not an open input
+        put("temp0_input", "96000");
+        assert_eq!(valid(&s), ["temp0", "temp3", "temp4", "temp7"]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

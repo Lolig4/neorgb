@@ -445,8 +445,8 @@ fn knows(f: &Fan, src: &TempSource) -> bool {
     f.in_device.is_some() && src.device_uid == f.uid && (!amd || src.temp_name == AMD_CURVE_TEMP)
 }
 
-/// The sensors that suit a curve in a device.  An input with nothing connected reads 0 °C or
-/// its upper end: a fan that follows it would never speed up, or never slow down.
+/// The sensors that suit a curve in a device.  An input without a probe is left out: a
+/// fan that follows it would never speed up, or never slow down.
 fn in_device_sensors(shared: &Shared, l: &Link, cfg: &Value) -> HashMap<String, Vec<String>> {
     let managed = |f: &&Fan| f.writable && cfg["devices"][&f.key]["fan_control"] != json!(false);
     let fans: Vec<&Fan> = l.fans.iter().filter(|f| f.in_device.is_some()).filter(managed).collect();
@@ -454,10 +454,7 @@ fn in_device_sensors(shared: &Shared, l: &Link, cfg: &Value) -> HashMap<String, 
     if fans.is_empty() {
         return out;
     }
-    for id in shared.sensors.ids() {
-        if !shared.sensors.get(&id).is_some_and(|t| t > 0.0 && t < 125.0) {
-            continue;
-        }
+    for id in shared.sensors.valid_ids() {
         let Some(src) = source(&shared.sensors, l, &id) else { continue };
         let able: Vec<_> = fans.iter().filter(|f| knows(f, &src)).map(|f| f.id.clone()).collect();
         if !able.is_empty() {

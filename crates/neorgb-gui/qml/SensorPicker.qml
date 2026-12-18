@@ -70,8 +70,7 @@ Popup {
                     Text { anchors { left: box.right; leftMargin: 10; right: place.visible ? place.left : val.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: parent.text; color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight }
                     Text { id: place; visible: text !== ""; anchors { right: val.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                        // an input with nothing connected reads 0 °C or its upper end
-                        readonly property bool dead: entry.t !== null && (entry.t <= 0 || entry.t >= 125)
+                        readonly property bool dead: modelData.valid === false   // the service decides that
                         text: dead ? qsTr("no valid reading") : pop.places(modelData).join(", "); color: dead ? Theme.faint : Theme.accent2; font.pixelSize: 11 }
                     Text { id: val; width: Math.max(implicitWidth, 52); horizontalAlignment: Text.AlignRight
                         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
