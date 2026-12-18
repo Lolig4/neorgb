@@ -517,6 +517,12 @@ fn state(s: &Shared) -> Value {
             f["cfg"] = stored.clone();
         }
     }
+    let mut temps = s.sensors.listing();
+    for t in temps.as_array_mut().into_iter().flatten() {
+        // the fans whose device can run a curve on this sensor itself
+        let fans = t["id"].as_str().and_then(|id| cooling.in_device.get(id));
+        t["in_device"] = json!(fans.map_or(&[][..], |f| f));
+    }
     let errors = s.wled_errors.lock().unwrap();
     for d in devices.iter_mut().filter(|d| d["kind"] == "wled" && d["status"] == "ok") {
         if let Some(e) = d["key"].as_str().and_then(|k| errors.get(k)).filter(|e| !e.is_empty()) {
@@ -576,7 +582,7 @@ fn state(s: &Shared) -> Value {
     let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
     json!({
         "batteries": batteries, "mice": mice, "devices": devices, "fans": fans,
-        "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": s.sensors.listing(),
+        "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": temps,
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error,
                    "thumb": thumb, "w": screen::W, "h": screen::H},

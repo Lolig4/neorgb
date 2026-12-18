@@ -188,6 +188,10 @@ impl Sensors {
         self.0.lock().unwrap().sensors.iter().find(|s| s.id == id)?.path.clone()
     }
 
+    pub fn ids(&self) -> Vec<String> {
+        self.0.lock().unwrap().sensors.iter().map(|s| s.id.clone()).collect()
+    }
+
     pub fn label(&self, id: &str) -> String {
         let g = self.0.lock().unwrap();
         g.sensors.iter().find(|s| s.id == id).map_or(id, |s| &s.label).to_string()

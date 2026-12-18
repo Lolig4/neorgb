@@ -22,6 +22,13 @@ Popup {
         else c.splice(i, 1)
         chosen = c; changed = true
     }
+    // the fans whose device can run a curve on this sensor alone itself, and those devices
+    function ownFans(s) { var ids = s.in_device || []; return (win.st.fans || []).filter(function (f) { return ids.indexOf(f.id) >= 0 }) }
+    function places(s) {
+        var kinds = ownFans(s).map(function (f) { return f.source === "aio" ? qsTr("AIO") : f.source === "gpu" ? qsTr("Graphics card") : qsTr("Mainboard") })
+        return kinds.filter(function (k, i) { return kinds.indexOf(k) === i })
+    }
+    function fanNames(s) { return ownFans(s).map(function (f) { return f.cfg.label || qsTr(f.name) }).join(", ") }
     // saved once, when the list closes
     onClosed: if (changed) picked(chosen)
 
@@ -31,6 +38,8 @@ Popup {
             width: parent.width; spacing: 2
             Text { text: qsTr("Choose sensors"); color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold }
             Text { text: qsTr("%1 selected").arg(pop.chosen.length); color: Theme.muted; font.pixelSize: 12 }
+            Text { visible: pop.list.some(function (s) { return pop.places(s).length > 0 }); width: parent.width; topPadding: 4; wrapMode: Text.WordWrap
+                text: qsTr("Curve in the chip: choose only one marked sensor"); color: Theme.accent2; font.pixelSize: 12 }
         }
         ListView {
             id: lv
@@ -58,10 +67,17 @@ Popup {
                         color: entry.on ? Theme.accent : "transparent"; border.color: entry.on ? Theme.accent : Theme.muted
                         Text { anchors.centerIn: parent; visible: entry.on; text: "✓"; color: Theme.card; font.pixelSize: 13; font.weight: Font.Bold }
                     }
-                    Text { anchors { left: box.right; leftMargin: 10; right: val.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    Text { anchors { left: box.right; leftMargin: 10; right: place.visible ? place.left : val.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: parent.text; color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight }
-                    Text { id: val; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    Text { id: place; visible: text !== ""; anchors { right: val.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        // an input with nothing connected reads 0 °C or its upper end
+                        readonly property bool dead: entry.t !== null && (entry.t <= 0 || entry.t >= 125)
+                        text: dead ? qsTr("no valid reading") : pop.places(modelData).join(", "); color: dead ? Theme.faint : Theme.accent2; font.pixelSize: 11 }
+                    Text { id: val; width: Math.max(implicitWidth, 52); horizontalAlignment: Text.AlignRight
+                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: entry.t === null ? "–" : Theme.fmt(entry.t) + " °C"; color: Theme.muted; font.pixelSize: 13 }
+                    ToolTip.visible: ma.containsMouse && !place.dead && place.visible; ToolTip.delay: 400
+                    ToolTip.text: qsTr("Can run the curve itself for: %1").arg(pop.fanNames(modelData))
                     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
                 }
             }

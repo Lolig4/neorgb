@@ -19,6 +19,9 @@ use std::time::Duration;
 /// Pumps never run slower than this, whatever a curve says.
 const PUMP_MIN: f64 = 50.0;
 
+/// The only temperature coolercontrold lets a curve in an AMD card follow (its TEMP_FOR_FAN_CURVE).
+const AMD_CURVE_TEMP: &str = "temp1";
+
 /// What the app sees.
 #[derive(Default)]
 pub struct View {
@@ -26,6 +29,8 @@ pub struct View {
     pub fans: Vec<Value>,
     /// Model of the graphics card whose temperatures are shown.
     pub gpu: String,
+    /// Sensors a curve can follow inside a device, by id: the ids of the fans that can.
+    pub in_device: HashMap<String, Vec<String>>,
 }
 
 /// A fan header, pump or GPU fan.
@@ -430,7 +435,36 @@ fn order(sensors: &sensors::Sensors, l: &Link, cfg: &Value, f: &Fan) -> Order {
 /// can, and the curve follows the device's own temperature alone (the firmware knows no
 /// other).  Ramps and hysteresis are then the firmware's.
 fn in_device(f: &Fan, c: &Value, src: &TempSource) -> bool {
-    f.in_device.is_some() && c["in_device"] == json!(true) && src.device_uid == f.uid
+    c["in_device"] == json!(true) && knows(f, src)
+}
+
+/// Whether the firmware behind a fan can follow this temperature: one of its own, and on AMD
+/// cards only `AMD_CURVE_TEMP`.
+fn knows(f: &Fan, src: &TempSource) -> bool {
+    let amd = f.in_device == Some("hw_fan_curve_enabled");
+    f.in_device.is_some() && src.device_uid == f.uid && (!amd || src.temp_name == AMD_CURVE_TEMP)
+}
+
+/// The sensors that suit a curve in a device.  An input with nothing connected reads 0 °C or
+/// its upper end: a fan that follows it would never speed up, or never slow down.
+fn in_device_sensors(shared: &Shared, l: &Link, cfg: &Value) -> HashMap<String, Vec<String>> {
+    let managed = |f: &&Fan| f.writable && cfg["devices"][&f.key]["fan_control"] != json!(false);
+    let fans: Vec<&Fan> = l.fans.iter().filter(|f| f.in_device.is_some()).filter(managed).collect();
+    let mut out = HashMap::new();
+    if fans.is_empty() {
+        return out;
+    }
+    for id in shared.sensors.ids() {
+        if !shared.sensors.get(&id).is_some_and(|t| t > 0.0 && t < 125.0) {
+            continue;
+        }
+        let Some(src) = source(&shared.sensors, l, &id) else { continue };
+        let able: Vec<_> = fans.iter().filter(|f| knows(f, &src)).map(|f| f.id.clone()).collect();
+        if !able.is_empty() {
+            out.insert(id, able);
+        }
+    }
+    out
 }
 
 /// Switch the device's firmware curve for a channel on or off in coolercontrold's settings
@@ -581,9 +615,9 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
             "in_device": f.in_device.is_some(),
             "in_device_now": matches!(l.applied.get(&f.id), Some(Order::Curve(_, true))),
             // the curve follows one of the device's own temperatures alone: only then can it go in
-            "in_device_fits": f.in_device.is_some() && follows
+            "in_device_fits": follows
                 && curve_source(&shared.sensors, l, c["curve"].as_str().unwrap_or(""), curve)
-                    .is_some_and(|(src, _)| src.device_uid == f.uid),
+                    .is_some_and(|(src, _)| knows(f, &src)),
         }));
         by_key[&f.key].as_array_mut().unwrap().push(json!(f.id));
     }
@@ -604,6 +638,7 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
     let read = |d: &&Device| l.sources.get("gpu").is_some_and(|s| s.device_uid == d.uid);
     let gpu = l.devices.iter().find(read).or_else(|| l.devices.iter().find(card));
     view.gpu = gpu.map(|d| d.name.clone()).unwrap_or_default();
+    view.in_device = in_device_sensors(shared, l, &cfg.data);
     *shared.cooling.lock().unwrap() = view;
 }
 
@@ -720,6 +755,19 @@ mod tests {
         assert!(!in_device(pump, &json!({}), &liquid), "off unless switched on");
         assert!(!in_device(pump, &on, &cpu), "the firmware only knows its own liquid");
         assert!(!in_device(fan, &on, &liquid));
+    }
+
+    #[test]
+    fn a_curve_in_an_amd_card_follows_only_one_temperature() {
+        let d = device(json!({"uid": "A", "name": "Radeon", "system_name": "", "type": "GPU", "type_index": 1,
+            "info": {"channels": {"fan1": {"label": null, "speed_options":
+                        {"min_duty": 0, "max_duty": 100, "fixed_enabled": true, "extension": "AmdRdnaGpu"}}},
+                     "temps": {}, "model": null, "temp_min": 0, "temp_max": 100,
+                     "driver_info": {"drv_type": "Kernel", "name": null, "version": null, "locations": []}}}));
+        let fan = &fans(&[d], "")[0];
+        let temp = |n: &str| TempSource { device_uid: "A".into(), temp_name: n.into() };
+        assert!(knows(fan, &temp(AMD_CURVE_TEMP)));
+        assert!(!knows(fan, &temp("temp2")), "the daemon refuses the others");
     }
 
     #[test]
