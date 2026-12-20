@@ -104,7 +104,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
     steps:
       # checkout runs git init: without a default branch name git prints a long hint
       - run: git config --global init.defaultBranch main
@@ -130,12 +129,41 @@ jobs:
           else
             gh release create "$TAG" * --title "NeoRGB ${TAG#v}" --notes-file ../notes.md --verify-tag --repo "$GITHUB_REPOSITORY"
           fi
-      # the next release takes the build cache from this run's artifacts; this tag's Actions
-      # caches no other run can read
-      - name: Drop this tag's caches
+
+  # Only the newest build cache and build image of each distribution are ever used again.
+  tidy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # they serve a second attempt of this run, and all three packages are built
+      - name: Drop this run's Actions caches
         env:
-          GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_id }}
         run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json key --jq ".[].key | select(contains(\"-$RUN-\") or endswith(\"-$RUN\"))" |
+          gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 --json key --jq ".[].key | select(startswith(\"build-\") and contains(\"-$RUN-\"))" |
             while read -r key; do gh cache delete "$key" --repo "$GITHUB_REPOSITORY"; done
+      - name: Drop older build caches
+        run: |
+          for distro in debian fedora arch; do
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-cache-$distro&per_page=100" \
+                --jq '.artifacts[] | select(.expired | not) | "\(.created_at) \(.id)"' | sort -r | tail -n +2 |
+              while read -r made id; do
+                echo "build-cache-$distro of $made"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+              done
+          done
+      - name: Drop older build images
+        run: |
+          for distro in debian fedora arch; do
+            images="users/$GITHUB_REPOSITORY_OWNER/packages/container/neorgb-build-$distro/versions"
+            gh api --paginate "$images?per_page=100" --jq '.[] | "\(.created_at) \(.id)"' | sort -r | tail -n +2 |
+              while read -r made id; do
+                echo "neorgb-build-$distro of $made"
+                gh api -X DELETE "$images/$id"
+              done
+          done
