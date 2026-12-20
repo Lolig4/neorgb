@@ -1,5 +1,6 @@
 //! Temperatures from hwmon, for the temperature effect and the app.
 //! What hwmon does not have (NVIDIA cards) is pushed in by `cooling`.
+//! The cores of some AMD CPUs come from the `ryzen_smu` kernel module, if it is loaded.
 
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -39,6 +40,12 @@ const MAX_AGE: Duration = Duration::from_secs(10);
 /// From here on a reading is no temperature, whatever limit the driver gives.
 const TOO_HOT: f64 = 120.0;
 
+/// The files of the `ryzen_smu` kernel module.
+const AMD_SMU: &str = "/sys/kernel/ryzen_smu_drv";
+
+/// Ids of the sensors only we can read: no fan curve can follow them.
+const AMD_CORE: &str = "smu:core";
+
 impl Inner {
     fn max_age(&self) -> Duration {
         self.max_age.unwrap_or(MAX_AGE)
@@ -70,6 +77,27 @@ fn core_kind(chip: &str, label: &str, ecores: &HashSet<String>) -> &'static str 
         ("k10temp", _) if label.starts_with("Tccd") => "C",
         _ => "",
     }
+}
+
+/// The temperature of every core of an AMD CPU, which the kernel's own driver does not have.
+/// The table has no public description.  Only the one layout checked on a real CPU is read
+/// (7800X3D: a load on one core warms exactly its value), with all eight cores in place.
+fn amd_cores(smu: &Path, cpus: &Path) -> Option<Vec<f64>> {
+    const VERSION: u32 = 0x54_0104;
+    const SIZE: usize = 1704;
+    const FIRST_CORE: usize = 309;
+    if fs::read(smu.join("pm_table_version")).ok()? != VERSION.to_le_bytes() {
+        return None;
+    }
+    let cpus = fs::read_dir(cpus).ok()?.flatten().map(|e| read(e.path().join("topology/core_id")));
+    let ids: HashSet<u32> = cpus.filter_map(|id| id.parse().ok()).collect();
+    let table = fs::read(smu.join("pm_table")).ok()?;
+    if ids != (0..8).collect() || table.len() != SIZE {
+        return None;
+    }
+    let value = |i: usize| f32::from_le_bytes(table.as_chunks().0[FIRST_CORE + i]);
+    let cores: Vec<f64> = (0..8).map(|i| f64::from(value(i))).collect();
+    cores.iter().all(|t| *t > 0.0 && *t < TOO_HOT).then_some(cores)
 }
 
 /// Sort key that puts "Core 4" before "Core 12".
@@ -179,6 +207,9 @@ impl Sensors {
         std::thread::spawn(move || {
             loop {
                 bg.poll();
+                if let Some(cores) = amd_cores(Path::new(AMD_SMU), Path::new("/sys/devices/system/cpu")) {
+                    bg.set_cores(&cores);
+                }
                 std::thread::sleep(Duration::from_secs(1));
             }
         });
@@ -214,6 +245,16 @@ impl Sensors {
             sort(&mut g.sensors);
         }
         g.set(id, value);
+    }
+
+    /// The cores take the place of the chiplet in the heat map.
+    fn set_cores(&self, cores: &[f64]) {
+        for (i, t) in cores.iter().enumerate() {
+            self.push(&format!("{AMD_CORE}{i}"), &format!("CPU Core {i}"), false, Some(*t));
+        }
+        for s in &mut self.0.lock().unwrap().sensors {
+            s.core = if s.id.starts_with(AMD_CORE) { "C" } else { "" };
+        }
     }
 
     /// The hwmon file of a sensor.
@@ -268,7 +309,8 @@ impl Sensors {
         };
         let one = |s: &Sensor| {
             json!({"id": s.id, "label": s.label, "value": g.fresh(s), "valid": g.valid(s), "alias": alias(s),
-                   "group": if s.combined { "combined" } else { "single" }, "core": s.core})
+                   "group": if s.combined { "combined" } else { "single" }, "core": s.core,
+                   "curve": !s.id.starts_with(AMD_CORE)})
         };
         g.sensors.iter().map(one).collect()
     }
@@ -347,6 +389,50 @@ mod tests {
         s.push("gpu:hotspot", "GPU Hotspot", false, Some(50.0));
         assert!(aliases(&s).contains(&("GPU Hotspot".into(), "gpu".into())));
         assert!(!aliases(&s).contains(&("GPU Chip".into(), "gpu".into())));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cores_of_an_amd_cpu() {
+        let dir = std::env::temp_dir().join(format!("neorgb-smu-{}", std::process::id()));
+        for c in 0..16 {
+            let topology = dir.join(format!("cpu{c}/topology"));
+            fs::create_dir_all(&topology).unwrap();
+            fs::write(topology.join("core_id"), format!("{}\n", c % 8)).unwrap();
+        }
+        let mut table = vec![0f32; 426];
+        for (i, t) in table[309..317].iter_mut().enumerate() {
+            *t = 50.0 + i as f32;
+        }
+        let write = |version: u32, table: &[f32]| {
+            fs::write(dir.join("pm_table_version"), version.to_le_bytes()).unwrap();
+            fs::write(dir.join("pm_table"), table.iter().flat_map(|f| f.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+        };
+        write(0x54_0104, &table);
+        let cores = amd_cores(&dir, &dir).unwrap();
+        assert_eq!(cores, [50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0]);
+        let s = Sensors::default();
+        s.push("hwmon:k10temp:x:Tccd1", "CPU Tccd1", false, Some(60.0));
+        s.0.lock().unwrap().sensors[0].core = "C";
+        s.set_cores(&cores);
+        let l = s.listing();
+        let cells: Vec<_> = l.as_array().unwrap().iter().filter(|x| x["core"] != "").collect();
+        assert_eq!(cells.len(), 8);
+        assert!(cells.iter().all(|x| x["curve"] == false));
+        // a layout nobody checked, a short table, a value that is no temperature, fewer cores
+        write(0x54_0105, &table);
+        assert!(amd_cores(&dir, &dir).is_none());
+        write(0x54_0104, &table[..400]);
+        assert!(amd_cores(&dir, &dir).is_none());
+        table[312] = f32::NAN;
+        write(0x54_0104, &table);
+        assert!(amd_cores(&dir, &dir).is_none());
+        table[312] = 53.0;
+        write(0x54_0104, &table);
+        assert!(amd_cores(&dir, &dir).is_some());
+        fs::remove_dir_all(dir.join("cpu7")).unwrap();
+        fs::remove_dir_all(dir.join("cpu15")).unwrap();
+        assert!(amd_cores(&dir, &dir).is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 

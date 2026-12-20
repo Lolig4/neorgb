@@ -15,7 +15,7 @@ Popup {
     focus: true
     background: Rectangle { radius: 14; color: Theme.card; border.color: Theme.line }
 
-    function openWith(ids) { chosen = ids.slice(); list = win.sensorChoices(chosen); changed = false; open() }
+    function openWith(ids) { chosen = ids.slice(); list = win.sensorChoices(chosen).filter(function (s) { return s.curve !== false || ids.indexOf(s.id) >= 0 }); changed = false; open() }
     function toggle(id) {
         var c = chosen.slice(), i = c.indexOf(id)
         if (i < 0) c.push(id)
