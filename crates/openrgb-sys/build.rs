@@ -73,6 +73,7 @@ const CORE_SOURCES: &[&str] = &[
     "interop/DeviceGuard.cpp",
     "interop/DeviceGuardLock.cpp",
     "interop/DeviceGuardManager.cpp",
+    "interop/DeviceLockHooks.cpp",
     "net_port/net_port.cpp",
     "qt/hsv.cpp",
     "scsiapi/scsiapi_linux.c",

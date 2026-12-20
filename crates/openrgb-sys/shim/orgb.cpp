@@ -34,6 +34,8 @@
 #include "DetectionManager.h"
 #undef private
 
+#include "DeviceLockHooks.h"
+
 #include "LogManager.h"
 #include "ResourceManager.h"
 #include "RGBController.h"
@@ -765,6 +767,18 @@ int orgb_set_zone_colors(orgb_dev d, uint32_t zone, const uint32_t* colors, size
     {
         c->SetColor(start + (unsigned)i, colors[i]);
     }
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
+int orgb_set_device_lock(orgb_lock_fn acquire, orgb_lock_fn release)
+{
+    ORGB_GUARD_BEGIN
+    if((acquire == nullptr) != (release == nullptr))
+    {
+        return fail(ORGB_ERR_INVALID_ARG, "acquire and release come as a pair");
+    }
+    SetDeviceLockHooks(acquire, release);
     return ORGB_OK;
     ORGB_GUARD_END
 }

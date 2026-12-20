@@ -57,6 +57,14 @@ int         orgb_set_settings(const char* key, const char* json);
 char*       orgb_get_settings(const char* key);
 int         orgb_save_settings(void);
 
+/* Hooks that lock a device around a command and its answer. The path is that of the device's HID
+ * node as OpenRGB knows it ("/dev/hidraw5"). acquire waits until nobody else uses the device;
+ * release gives it back. A thread that holds the lock does not call acquire again until it has
+ * released. Both NULL (the default): no locking. Set once, before orgb_init(); the hooks run on
+ * OpenRGB's threads, may block, and must not call this library. */
+typedef void (*orgb_lock_fn)(const char* path);
+int         orgb_set_device_lock(orgb_lock_fn acquire, orgb_lock_fn release);
+
 /* Detectors compiled in, one line per name: "<kind>\t<default 0|1>\t<enabled 0|1>\t<name>\n".
  * kind is hid, hid_wrapped, i2c, i2c_dram, i2c_pci, usb_serial, other or dynamic. */
 char*       orgb_detectors(void);   /* usable before orgb_init(); enabled == default then */

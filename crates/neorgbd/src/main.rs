@@ -61,6 +61,9 @@ fn main() -> ExitCode {
     for sig in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(sig, shared.stop.clone()).expect("signal handler");
     }
+    if let Err(e) = sources::usb::lock_drivers(&shared) {
+        eprintln!("WARNING the light drivers take no USB lock: {e}");
+    }
     let s = shared.clone();
     std::thread::spawn(move || ipc::serve(s, listener));
 

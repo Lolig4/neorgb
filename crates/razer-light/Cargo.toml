@@ -1,0 +1,17 @@
+[package]
+name = "razer-light"
+description = "Razer devices OpenRGB lacks: per-LED entries derived from OpenRazer's drivers (cargo xtask razer-devices)"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-or-later"
+publish = false
+build = "build.rs"
+
+[dependencies]
+openrazer-sys = { path = "../openrazer-sys" }
+
+[dev-dependencies]
+openrgb-sys = { path = "../openrgb-sys" }
+
+[build-dependencies]
+cc = "1"

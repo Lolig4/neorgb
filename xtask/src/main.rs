@@ -22,6 +22,8 @@ cargo xtask <command>
                                      (Fedora, Debian, Arch and distributions based on them)
   check-version [VERSION]            all package files carry the same version
   cooling                            build coolercontrold into target/cooling/
+  razer-devices [--check]            write RazerDevicesOpenRazer.cpp (Razer devices OpenRGB lacks,
+                                     derived from the openrazer submodule); lists those left out
   install --destdir DIR              build everything and copy it there (used by the packages)
   dev COMMAND ...                    run a command in the build container,
                                      e.g. cargo xtask dev cargo test
@@ -38,6 +40,9 @@ fn main() -> ExitCode {
         "package" => package::run(rest),
         "check-version" => version::check(rest.first().map(String::as_str)).map(|v| println!("version {v}")),
         "cooling" => cooling::build(),
+        "razer-devices" => {
+            sh(Command::new("cargo").args(["run", "-q", "-p", "razer-light", "--"]).args(rest).current_dir(root()))
+        }
         "install" => install::run(rest),
         "dev" => dev::run(rest),
         "help" | "-h" | "--help" => {

@@ -6,13 +6,14 @@
 //! by USB device into one entry each; a change goes to the source that owns the setting.
 
 pub mod ratbag;
+pub mod usb;
 
 use crate::{Shared, watch};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// For a device that was asleep or is plugged in later.
@@ -342,15 +343,16 @@ fn expect(s: &mut Value, value: &Value) {
 }
 
 impl Shared {
-    /// One mutex per USB device, held for a whole command with its answer: the interfaces
-    /// of a receiver must not talk at once.
-    pub fn usb_lock(&self, place: &str) -> Arc<Mutex<()>> {
-        self.usb.lock().unwrap().entry(usb_device(place).into()).or_default().clone()
+    /// One lock per USB device, held for a whole command with its answer: the interfaces
+    /// of a receiver must not talk at once.  The light drivers take the same one.
+    pub fn usb_lock(&self, place: &str) -> Arc<usb::UsbLock> {
+        self.usb
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(usb_device(place).into())
+            .or_default()
+            .clone()
     }
-}
-
-fn locked(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
-    lock.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Takes back what a source published when its thread ends, however it ends.
@@ -442,7 +444,7 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
 fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &str, value: &Value) -> bool {
     let dir = shared.cfg.lock().unwrap().dir().to_path_buf();
     let lock = shared.usb_lock(&d.place);
-    let _usb = locked(&lock);
+    let _usb = lock.lock();
     // no backup, no change
     let done = match backup(&dir, &d.key, rank, src.name(), &src.backup(&d.found.node)) {
         Ok(()) => src.change(&d.found.node, id, value),

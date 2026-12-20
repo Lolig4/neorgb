@@ -68,7 +68,7 @@ pub struct Shared {
     /// What devices store themselves, from all sources, and changes on their way to them.
     pub settings: sources::Hub,
     /// One mutex per USB device, see `usb_lock`.
-    usb: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    usb: Mutex<HashMap<String, Arc<sources::usb::UsbLock>>>,
     /// Zones that light up so the user can find them, by zone id.
     pub identify: Mutex<HashMap<String, Identify>>,
     /// While the LEDs of a zone are being counted or its parts checked.

@@ -825,6 +825,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "razer-light"
+version = "1.2.2"
+dependencies = [
+ "cc",
+ "openrazer-sys",
+ "openrgb-sys",
+]
+
+[[package]]
 name = "regex"
 version = "1.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

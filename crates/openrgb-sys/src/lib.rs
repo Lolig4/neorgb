@@ -103,6 +103,10 @@ pub mod ffi {
         pub fn orgb_save_settings() -> c_int;
         pub fn orgb_detectors() -> *mut c_char;
         pub fn orgb_print_udev_rules() -> c_int;
+        pub fn orgb_set_device_lock(
+            acquire: Option<unsafe extern "C" fn(*const c_char)>,
+            release: Option<unsafe extern "C" fn(*const c_char)>,
+        ) -> c_int;
         pub fn orgb_set_detector_enabled(name: *const c_char, enabled: c_int) -> c_int;
         pub fn orgb_disable_all_detectors() -> c_int;
         pub fn orgb_detect() -> c_int;
@@ -695,6 +699,49 @@ pub fn print_udev_rules() -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Device lock
+// ---------------------------------------------------------------------------------------------
+
+/// What the program that hosts the drivers does so that nobody else talks to a device while a
+/// driver does.  A driver calls `acquire` before a command and `release` after its answer, on
+/// its own threads.  `path` is the device's HID node, `/dev/hidraw5`.  `acquire` may block; a
+/// thread that holds the lock does not ask again before it has released.
+pub trait DeviceLock: Send + Sync {
+    fn acquire(&self, path: &str);
+    fn release(&self, path: &str);
+}
+
+static DEVICE_LOCK: std::sync::OnceLock<&'static dyn DeviceLock> = std::sync::OnceLock::new();
+
+/// Runs `f` with the registered lock and the path.  A panic stops here: it must not reach C++.
+fn with_lock(path: *const c_char, f: fn(&dyn DeviceLock, &str)) {
+    let Some(lock) = DEVICE_LOCK.get() else {
+        return;
+    };
+    // SAFETY: the drivers pass a NUL-terminated path that lives through the call.
+    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(*lock, &path)));
+}
+
+unsafe extern "C" fn lock_acquire(path: *const c_char) {
+    with_lock(path, |l, p| l.acquire(p));
+}
+
+unsafe extern "C" fn lock_release(path: *const c_char) {
+    with_lock(path, |l, p| l.release(p));
+}
+
+/// Makes the drivers take `lock` around every command and its answer.  Without it they do not
+/// lock.  Call it once, before [`Session::init`]; a second call fails.
+pub fn set_device_lock(lock: &'static dyn DeviceLock) -> Result<()> {
+    DEVICE_LOCK
+        .set(lock)
+        .map_err(|_| Error::InvalidArgument("the device lock is already set".into()))?;
+    // SAFETY: both are functions of this crate that live as long as the process.
+    check(unsafe { ffi::orgb_set_device_lock(Some(lock_acquire), Some(lock_release)) })
+}
+
+// ---------------------------------------------------------------------------------------------
 // Session
 // ---------------------------------------------------------------------------------------------
 
@@ -1012,5 +1059,46 @@ mod unit {
         assert_eq!(d.direct_mode(), Some(0));
         assert_eq!(d.zones[0].matrix, [Some(1), None, Some(0)]);
         assert_eq!((d.zones[1].matrix_width, d.zones[1].matrix.len()), (0, 0));
+    }
+    struct Log(std::sync::Mutex<Vec<String>>);
+
+    impl DeviceLock for Log {
+        fn acquire(&self, path: &str) {
+            self.0.lock().unwrap().push(format!("acquire {path}"));
+            if path == "/dev/panics" {
+                panic!("a hook failed");
+            }
+        }
+
+        fn release(&self, path: &str) {
+            self.0.lock().unwrap().push(format!("release {path}"));
+        }
+    }
+
+    #[test]
+    fn the_device_lock_reaches_the_hooks_and_stops_panics() {
+        // nothing set: the drivers' calls do nothing
+        // SAFETY: C strings that live through the call
+        unsafe {
+            lock_acquire(c"/dev/hidraw1".as_ptr());
+            lock_release(c"/dev/hidraw1".as_ptr());
+        }
+        let log: &'static Log = Box::leak(Box::new(Log(Default::default())));
+        set_device_lock(log).unwrap();
+        // SAFETY: as above
+        unsafe {
+            lock_acquire(c"/dev/hidraw1".as_ptr());
+            lock_release(c"/dev/hidraw1".as_ptr());
+            lock_acquire(c"/dev/panics".as_ptr()); // must not unwind into the caller
+        }
+        assert_eq!(
+            *log.0.lock().unwrap(),
+            [
+                "acquire /dev/hidraw1",
+                "release /dev/hidraw1",
+                "acquire /dev/panics"
+            ]
+        );
+        assert!(set_device_lock(log).is_err(), "only once");
     }
 }
