@@ -90,10 +90,11 @@ Canvas {
         }
         return { pts: (s.points || []).map(function (p) { return [(p[0] + 0.5) / s.w, (p[1] + 0.5) / s.h] }), size: [s.w, s.h] }
     }
-    function col(i) {
+    // `hx` and `tn` are `hex` and `tint`, read once per paint: each read of a property copies it
+    function col(hx, tn, i) {
         var o = i * 6
-        if (!hex || o + 6 > hex.length) return tint
-        var h = hex.substr(o, 6)
+        if (o + 6 > hx.length) return tn
+        var h = hx.substr(o, 6)
         return h === "000000" ? "#2b303b" : "#" + h     // an LED that is off, still to be seen
     }
     onShapeChanged: requestPaint()
@@ -156,9 +157,10 @@ Canvas {
             var e = g.px[g.px.length - 1]
             c.beginPath(); c.moveTo(g.px[0][0], g.px[0][1]); c.lineTo(e[0], e[1]); c.stroke()
         }
+        var hx = hex, tn = tint, px = g.px
         for (var i = 0; i < l.pts.length; i++) {
-            c.fillStyle = col(i)
-            c.beginPath(); c.arc(g.px[i][0], g.px[i][1], dot, 0, Math.PI * 2); c.fill()
+            c.fillStyle = col(hx, tn, i)
+            c.beginPath(); c.arc(px[i][0], px[i][1], dot, 0, Math.PI * 2); c.fill()
         }
         if (first < 0) return
         // numbers on the wire, next to the LED and away from the middle (an inner ring: towards

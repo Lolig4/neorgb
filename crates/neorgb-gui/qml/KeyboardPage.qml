@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "ScreenPicture.js" as Pic
 import "."
 
 // Keyboard setup wizard: pick the layout, check every key against the real
@@ -42,6 +43,8 @@ Flickable {
         var l = label(i)
         return abbr[l] || l.replace("Number Pad ", "")
     }
+    // the key captions, made when the names change and not on every paint
+    readonly property var caps: { var out = []; for (var i = 0; i < (kb ? kb.leds : 0); i++) out.push(keyCap(i)); return out }
     readonly property var placed: keys.map(function (k, i) { return k ? i : -1 }).filter(function (i) { return i >= 0 })
     readonly property var unplaced: {
         var out = []
@@ -153,11 +156,12 @@ Flickable {
                     onVisibleChanged: if (visible) requestPaint()
                     property var drag: null
                     property var ghost: null       // key being dragged: [x, y, w, h]
-                    function col(i) {
-                        var hex = win.frame[page.kb ? page.kb.id : ""] || "", o = i * 6
+                    // `hex` comes once per paint: each read of a property copies it
+                    function col(hex, i) {
+                        var o = i * 6
                         if (o + 6 > hex.length) return "rgb(40,44,56)"
-                        return "rgb(" + Math.max(parseInt(hex.substr(o, 2), 16), 34) + "," + Math.max(parseInt(hex.substr(o + 2, 2), 16), 38)
-                               + "," + Math.max(parseInt(hex.substr(o + 4, 2), 16), 48) + ")"
+                        return Pic.css(Math.max(Pic.hexByte(hex, o), 34) << 16 | Math.max(Pic.hexByte(hex, o + 2), 38) << 8
+                                       | Math.max(Pic.hexByte(hex, o + 4), 48))
                     }
                     function keyAt(ux, uy) {
                         var best = -1, area = 1e9
@@ -170,16 +174,18 @@ Flickable {
                     onPaint: {
                         var c = getContext("2d"); c.reset()
                         c.font = "10px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"
-                        for (var i = 0; i < page.keys.length; i++) {
-                            var k = (drag && drag.led === i && ghost) ? ghost : page.keys[i]
+                        var keys = page.keys, caps = page.caps, sel = page.sel, d = drag, g = ghost, uu = u
+                        var hex = win.frame[page.kb ? page.kb.id : ""] || ""
+                        for (var i = 0; i < keys.length; i++) {
+                            var k = (d && d.led === i && g) ? g : keys[i]
                             if (!k) continue
-                            var x = k[0] * u + 2, y = k[1] * u + 2, w = k[2] * u - 4, h = k[3] * u - 4
-                            c.fillStyle = view.col(i)
+                            var x = k[0] * uu + 2, y = k[1] * uu + 2, w = k[2] * uu - 4, h = k[3] * uu - 4
+                            c.fillStyle = col(hex, i)
                             c.fillRect(x, y, w, h)
-                            if (i === page.sel) { c.strokeStyle = "#ffffff"; c.lineWidth = 3; c.strokeRect(x - 1, y - 1, w + 2, h + 2) }
-                            if (u > 30) {
+                            if (i === sel) { c.strokeStyle = "#ffffff"; c.lineWidth = 3; c.strokeRect(x - 1, y - 1, w + 2, h + 2) }
+                            if (uu > 30) {
                                 c.fillStyle = "rgba(0,0,0,0.75)"
-                                c.fillText(page.keyCap(i), x + w / 2, y + h / 2, w - 4)
+                                c.fillText(caps[i] || "", x + w / 2, y + h / 2, w - 4)
                             }
                         }
                     }
