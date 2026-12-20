@@ -23,8 +23,8 @@ Flickable {
     // light off and on again, whatever its effects are; a zone switched on follows the global effect if that shows anything
     function light(zones, on) {
         var all = effect({}) === "off" ? { follow: false, spec: { effect: "static" } } : { follow: true }
-        zones.filter(function (z) { return (effect(z) !== "off") !== on }).forEach(function (z) {
-            backend.call("set_zone", Object.assign({ zone: z.id }, on ? all : { follow: false, spec: { effect: "off" } })) })
+        zones.filter(function (z) { return (effect(z) !== "off") !== on || !!z.cfg.dark === on }).forEach(function (z) {
+            backend.call("set_zone", Object.assign({ zone: z.id, dark: !on }, on ? all : { follow: false, spec: { effect: "off" } })) })
     }
     function devCfg(key) { return (((st.config || {}).devices || {})[key]) || ({}) }
     function chanCfg(key, ch) { return (devCfg(key).channels || {})[String(ch)] || ({}) }

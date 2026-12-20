@@ -179,11 +179,12 @@ Column {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton
+            preventStealing: true      // dragging a band up or down moves it, not the page
             property int over: -1
             cursorShape: over >= 0 ? Qt.SizeAllCursor : Qt.ArrowCursor
             onPressed: function (m) {
                 var i = eq.bandAt(m.x, m.y)
-                if (i < 0) return
+                if (i < 0) { m.accepted = false; return }    // off the bands the page may scroll
                 eq.sel = i; eq.drag = i; eq.holdUntil = Date.now() + 1500
             }
             onPositionChanged: function (m) {
@@ -203,8 +204,8 @@ Column {
             }
             onWheel: function (m) {
                 var i = eq.bandAt(m.x, m.y)
-                if (i < 0) i = eq.sel
-                if (i < 0 || i >= eq.work.length) return
+                if (i < 0) { m.accepted = false; return }    // the wheel scrolls the page, on a band it sets Q
+                if (i >= eq.work.length) return
                 var b = eq.work[i], q = Eq.clamp(b.q * Math.pow(1.1, m.angleDelta.y / 120), eq.qr[0], eq.qr[1])
                 eq.sel = i; b.q = eq.round(q, 2)
                 eq.queue()

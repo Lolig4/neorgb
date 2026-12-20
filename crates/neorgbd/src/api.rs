@@ -76,6 +76,12 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 if let Some(f) = p["follow"].as_bool() {
                     z["follow"] = json!(f);
                 }
+                // switched off under Devices: dark, and not offered under Lighting
+                match p["dark"].as_bool() {
+                    Some(true) => z["dark"] = json!(true),
+                    Some(false) => _ = z.as_object_mut().map(|o| o.remove("dark")),
+                    None => {}
+                }
                 if p["spec"].is_object() {
                     lighting::patch(entry(z, "spec", global), &p["spec"]);
                 }

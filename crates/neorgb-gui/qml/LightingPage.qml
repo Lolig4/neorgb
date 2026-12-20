@@ -156,6 +156,7 @@ Flickable {
                         model: st.zones || []
                         Rectangle {
                             property bool sel: page.target === modelData.id
+                            visible: !modelData.cfg.dark     // light switched off under Devices
                             width: modelData.kind === "ring" ? 150 : 300
                             // as much room below the LEDs as on their left (the drawing keeps 3 px itself)
                             height: tileCol.y + tileCol.implicitHeight + 9
