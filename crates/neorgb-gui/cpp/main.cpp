@@ -13,6 +13,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQmlDebuggingEnabler>
 #include <QQuickWindow>
 #include <functional>
 #include <memory>
@@ -120,6 +121,8 @@ extern "C" int neorgb_run(int argc, char **argv)
             qputenv("NEORGB_LANG", "en");
         qInstallMessageHandler(collect);
     }
+    if (qEnvironmentVariableIsSet("NEORGB_QML_DEBUG"))   // dev helper: for qmlprofiler, with -qmljsdebugger=port:N,block
+        QQmlDebuggingEnabler::enableDebugging(true);
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
     QQuickStyle::setStyle("Basic");
