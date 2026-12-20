@@ -121,6 +121,15 @@ pub fn cargo() -> Command {
     c
 }
 
+/// SOURCE_DATE_EPOCH for what is built from a submodule: the age of its file `of`, which the
+/// source archive sets to the submodule's commit.  makepkg gives every build a new time and
+/// the others every release, and build scripts then compile unchanged code again.
+pub fn source_time(of: &Path) -> Result<String> {
+    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", of.display());
+    let time = std::fs::metadata(of).and_then(|m| m.modified()).map_err(|e| err(&e))?;
+    Ok(time.duration_since(std::time::UNIX_EPOCH).map_err(|e| err(&e))?.as_secs().to_string())
+}
+
 pub fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }

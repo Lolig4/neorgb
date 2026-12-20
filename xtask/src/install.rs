@@ -1,7 +1,7 @@
 //! Build everything and lay it out as a package wants it.  The spec, debian/rules
 //! and the PKGBUILD all call this, so the file list exists once.
 
-use crate::{Result, cargo, cooling, output, read, root, sh};
+use crate::{Result, cargo, cooling, output, read, root, sh, source_time};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,7 @@ pub fn run(args: &[String]) -> Result {
     let built = fixed_tree(&root)?;
     sh(cargo()
         .args(["build", "--locked", "--release", "-p", "neorgbd", "-p", "neorgb-gui", "-p", "cooling-client"])
+        .env("SOURCE_DATE_EPOCH", source_time(&built.join("openrgb/OpenRGB.pro"))?)
         .env("NEORGB_REQUIRE_QT", "1") // no app without a window in a package
         .current_dir(&built))?;
     cooling::build_in(&built)?;

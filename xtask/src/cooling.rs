@@ -1,6 +1,6 @@
 //! Build coolercontrold from coolercontrol without its web UI.
 
-use crate::{Result, cargo, root, sh};
+use crate::{Result, cargo, root, sh, source_time};
 use std::fs;
 use std::path::PathBuf;
 
@@ -52,6 +52,7 @@ pub fn build_in(root: &std::path::Path) -> Result {
     sh(cargo()
         .args(["build", "--locked", "--release", "-p", "coolercontrold"])
         .current_dir(&src)
+        .env("SOURCE_DATE_EPOCH", source_time(&src.join("Cargo.toml"))?)
         .env("CARGO_TARGET_DIR", &target))?;
     let out = root.join("target/cooling");
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
