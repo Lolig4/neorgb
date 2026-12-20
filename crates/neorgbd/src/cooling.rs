@@ -590,8 +590,8 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let now = now.and_then(|s| s.channels.iter().find(|c| c.name == f.channel));
         let rpm = now.and_then(|c| c.rpm).unwrap_or(0);
         by_key.entry(&f.key).or_insert(json!([]));
-        if f.source == "board" && !seen(&mut cfg, f, rpm) {
-            continue; // nothing ever spun on this header
+        if may_be_empty(f) && !seen(&mut cfg, f, rpm) {
+            continue; // nothing ever spun on this connector
         }
         let c = fan_cfg(&cfg.data, f);
         let curve = &cfg.data["cooling"]["curves"][c["curve"].as_str().unwrap_or("")];
@@ -668,7 +668,13 @@ fn card_name(d: &Device) -> String {
     amd().or_else(|| d.info.model.clone().filter(|m| !m.is_empty())).unwrap_or_else(|| d.name.clone())
 }
 
-/// Whether a fan ever turned on this mainboard header; remembered in the settings.
+/// Mainboards and the hubs of AIOs report all their connectors, also those with nothing on them.
+/// A pump is always there.
+fn may_be_empty(f: &Fan) -> bool {
+    f.source == "board" || f.source == "aio" && !f.pump
+}
+
+/// Whether a fan ever turned on this connector; remembered in the settings.
 fn seen(cfg: &mut crate::config::Config, f: &Fan, rpm: u32) -> bool {
     let n = json!(port(&f.channel));
     let ports = &cfg.data["devices"][&f.key]["seen_ports"];
@@ -781,6 +787,7 @@ mod tests {
                      "driver_info": {"drv_type": "Liquidctl", "name": null, "version": null, "locations": []}}}));
         let all = fans(std::slice::from_ref(&d), "");
         let (pump, fan) = (all.iter().find(|f| f.pump).unwrap(), all.iter().find(|f| !f.pump).unwrap());
+        assert!(!may_be_empty(pump) && may_be_empty(fan));
         assert!(pump.in_device.is_some() && fan.in_device.is_none(), "only the channel the firmware offers it for");
         let liquid = extra_sources(std::slice::from_ref(&d))["liquid"].clone();
         let cpu = TempSource { device_uid: "hwmon-k10temp".into(), temp_name: "temp1".into() };
