@@ -51,7 +51,8 @@ Column {
     }
     // while dragging: at most every 100 ms; flush() sends what is left
     function queue() {
-        work = work.slice()
+        // new band objects: bindings on a band (the fields below) only see a new object
+        work = work.map(function (b) { return { freq: b.freq, gain: b.gain, q: b.q, filter: b.filter } })
         if (!tick.running) { push(); tick.start() } else dirty = true
     }
     function flush() { tick.stop(); if (dirty) push() }
@@ -239,6 +240,7 @@ Column {
         readonly property var b: eq.work[eq.sel] || ({ freq: eq.fr[0], gain: 0, q: 1, filter: eq.kinds[0] })
         width: parent.width; spacing: 10
         NCombo {
+            visible: eq.kinds.length > 1     // a device with one filter type has nothing to choose
             width: 150
             model: eq.kinds.map(function (k) { return eq.filterName(k) })
             currentIndex: Math.max(eq.kinds.indexOf(detail.b.filter), 0)
