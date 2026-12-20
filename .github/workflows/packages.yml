@@ -18,6 +18,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      packages: write   # the build images
     strategy:
       fail-fast: false
       matrix:
@@ -58,9 +62,18 @@ jobs:
           else
             echo "none yet: everything is compiled once"
           fi
+      - name: Log in where the build images are kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for rt in docker podman; do
+            if command -v $rt; then echo "$GH_TOKEN" | $rt login ghcr.io -u "$GITHUB_ACTOR" --password-stdin; fi
+          done
+      # compilers and libraries stay the same until `cargo xtask update-images`
       - run: cargo xtask package ${{ matrix.distro }}
         env:
           NEORGB_CACHE: cache
+          NEORGB_IMAGES: ghcr.io/${{ github.repository_owner }}
       # also after a failure: the next attempt continues where this one stopped
       - uses: actions/cache/save@v6
         if: always()

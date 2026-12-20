@@ -61,6 +61,10 @@ be there, or QML drawing code stops at the first missing one without an error.
 - Try a driver change on the device before committing it. Never send undocumented commands;
   some devices have a factory reset among them.
 - Build or install packages (`cargo xtask package`) only when the user asks.
+- The package builds use fixed images with compilers and libraries, dated in
+  `packaging/build-images`. `cargo xtask check-version` and the Packages workflow warn when they
+  are over 30 days old. Run the check before every release and tell the user about the warning;
+  to renew them: `cargo xtask update-images`, commit, push, run the workflow once by hand.
 - Commits: one subject line, no body apart from trailers.
 - Interface texts are English in the QML and in what the daemon sends, German in
   `crates/neorgb-gui/data/de.json`. A test fails if a translation is missing.

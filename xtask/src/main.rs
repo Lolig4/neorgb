@@ -4,6 +4,7 @@
 
 mod cooling;
 mod dev;
+mod images;
 mod install;
 mod package;
 mod version;
@@ -20,7 +21,9 @@ cargo xtask <command>
                                      DISTRO: arch, debian, fedora (default: all)
   package --local [--ref REF]        build this system's own package without a container
                                      (Fedora, Debian, Arch and distributions based on them)
-  check-version [VERSION]            all package files carry the same version
+  check-version [VERSION]            all package files carry the same version;
+                                     reminds of old build images
+  update-images                      renew the compilers and libraries of the package builds
   cooling                            build coolercontrold into target/cooling/
   razer-devices [--check]            write RazerDevicesOpenRazer.cpp (Razer devices OpenRGB lacks,
                                      derived from the openrazer submodule); lists those left out
@@ -38,7 +41,11 @@ fn main() -> ExitCode {
     };
     let done = match cmd {
         "package" => package::run(rest),
-        "check-version" => version::check(rest.first().map(String::as_str)).map(|v| println!("version {v}")),
+        "check-version" => version::check(rest.first().map(String::as_str)).and_then(|v| {
+            println!("version {v}");
+            images::remind()
+        }),
+        "update-images" => images::update(),
         "cooling" => cooling::build(),
         "razer-devices" => {
             sh(Command::new("cargo").args(["run", "-q", "-p", "razer-light", "--"]).args(rest).current_dir(root()))

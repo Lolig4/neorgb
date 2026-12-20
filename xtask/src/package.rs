@@ -3,7 +3,7 @@
 //! Each one is built in a container of its distribution, installed there and the
 //! UI loaded once (neorgb --smoke-test).  The GitHub workflow runs the same code.
 
-use crate::{Result, container_runtime, output, read, root, sh, version};
+use crate::{Result, container_runtime, images, output, read, root, sh, version};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -12,9 +12,9 @@ struct Distro {
     name: &'static str,
     image: &'static str,
     /// What the build needs, from /src.  Runs once into an image of its own that is used
-    /// again until one of `deps` changes, or after a month for the distribution's updates.
+    /// again until the dependencies in `deps` change or the images are renewed (images.rs).
     setup: &'static str,
-    /// The files in /src that name the build dependencies.
+    /// The file in /src that names the build dependencies.
     deps: &'static str,
     /// Runs in the container with $VER; /src is the checkout, /out is dist/ with the source archive.
     script: &'static str,
@@ -26,7 +26,8 @@ const DISTROS: [Distro; 3] = [
         image: "docker.io/library/archlinux:latest",
         setup: r#"
             pacman -Syu --noconfirm --needed base-devel sccache >/dev/null
-            bash -c '. /src/packaging/arch/PKGBUILD && pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"' >/dev/null"#,
+            bash -c '. /src/packaging/arch/PKGBUILD && pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}"' >/dev/null
+            rm -rf /var/cache/pacman/pkg/*"#,
         deps: "packaging/arch/PKGBUILD",
         script: r#"
             useradd -m b
@@ -47,16 +48,19 @@ const DISTROS: [Distro; 3] = [
             apt-get install -y -qq build-essential rustup sccache >/dev/null
             mkdir /tmp/deps && cp -r /src/packaging/debian /tmp/deps/debian
             apt-get build-dep -y -qq /tmp/deps >/dev/null
-            rm -r /tmp/deps"#,
+            rm -r /tmp/deps
+            rustup default stable >/dev/null 2>&1
+            apt-get clean"#,
         deps: "packaging/debian/control",
         script: r#"
             export DEBIAN_FRONTEND=noninteractive
-            rustup default stable >/dev/null 2>&1
+            rm -rf /cache/rustup # up to 1.3.0 it was there, now it is in the image
             mkdir /b && cd /b && tar xf /out/neorgb-$VER.tar.gz && cd neorgb-$VER
             cp -r packaging/debian debian
             apt-get build-dep -y -qq . >/dev/null
             dpkg-buildpackage -us -uc -b
             cp ../neorgb_$VER-*.deb /out/
+            apt-get update -qq
             apt-get install -y -qq ../neorgb_$VER-*.deb >/dev/null"#,
     },
     Distro {
@@ -64,7 +68,8 @@ const DISTROS: [Distro; 3] = [
         image: "registry.fedoraproject.org/fedora:45",
         setup: r#"
             dnf -y -q install rpm-build sccache 'dnf-command(builddep)' >/dev/null
-            dnf -y -q builddep /src/packaging/fedora/neorgb.spec >/dev/null"#,
+            dnf -y -q builddep /src/packaging/fedora/neorgb.spec >/dev/null
+            dnf -q clean all >/dev/null"#,
         deps: "packaging/fedora/neorgb.spec",
         script: r#"
             rpmbuild -bb -D "_sourcedir /out" -D "_rpmdir /rpms" /src/packaging/fedora/neorgb.spec
@@ -114,6 +119,9 @@ pub fn run(args: &[String]) -> Result {
     let o = parse(args)?;
     let root = root();
     let ver = version::check(None)?;
+    if !o.local {
+        images::remind()?;
+    }
     let git = |args: &[&str]| output(Command::new("git").args(args).current_dir(&root));
     let sha = git(&["rev-parse", "--verify", &format!("{}^{{commit}}", o.git_ref)])?;
     let dist = root.join("dist");
@@ -188,7 +196,7 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Resul
         };
         c.args(["-e", &format!("VER={ver}"), "-v", &format!("{cache}:/cache")])
             .args(["-e", "SCCACHE_DIR=/cache/sccache", "-e", "SCCACHE_CACHE_SIZE=2G"])
-            .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/cache/rustup"])
+            .args(["-e", "CARGO_HOME=/cache/cargo", "-e", "RUSTUP_HOME=/opt/rustup"])
             // kept from build to build: only what changed is compiled again
             .args(["-e", "CARGO_TARGET_DIR=/cache/target"])
             // the same source path every time, whatever the version (install.rs fixed_tree)
@@ -202,17 +210,28 @@ fn container(rt: &str, d: &Distro, root: &Path, dist: &Path, ver: &str) -> Resul
 }
 
 /// The distribution's image with the build dependencies installed, made the first time
-/// and again when they change; older ones are removed.
+/// and again when they change or are renewed; older ones are removed.  With NEORGB_IMAGES
+/// (ghcr.io/OWNER, the GitHub workflow sets it) the images are kept there: the same compiler
+/// every time is what makes the build cache fit.
 fn prepared(rt: &str, d: &Distro, root: &Path, run: impl Fn() -> Command) -> Result<String> {
     use std::hash::{Hash, Hasher};
-    let month =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() / (30 * 86400));
     let mut h = std::hash::DefaultHasher::new();
-    (d.image, d.setup, read(&root.join(d.deps))?, month).hash(&mut h);
+    (d.image, d.setup, dependencies(&read(&root.join(d.deps))?), images::date()?).hash(&mut h);
     let repo = format!("localhost/neorgb-build-{}", d.name);
     let tag = format!("{repo}:{:016x}", h.finish());
+    let kept = std::env::var("NEORGB_IMAGES")
+        .ok()
+        .filter(|r| !r.is_empty())
+        .map(|r| format!("{}/neorgb-build-{}:{:016x}", r.to_lowercase(), d.name, h.finish()));
     let quiet = |c: &mut Command| c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     if quiet(Command::new(rt).args(["image", "inspect", &tag])).is_ok_and(|s| s.success()) {
+        return Ok(tag);
+    }
+    if let Some(kept) = &kept
+        && quiet(Command::new(rt).args(["pull", "-q", kept])).is_ok_and(|s| s.success())
+    {
+        println!("== {}: build dependencies from {kept}", d.name);
+        sh(Command::new(rt).args(["tag", kept, &tag]))?;
         return Ok(tag);
     }
     println!("== {}: build dependencies into {tag}", d.name);
@@ -222,11 +241,32 @@ fn prepared(rt: &str, d: &Distro, root: &Path, run: impl Fn() -> Command) -> Res
         .and_then(|()| sh(Command::new(rt).args(["commit", "-q", &name, &tag]).stdout(std::process::Stdio::null())));
     let _ = quiet(Command::new(rt).args(["rm", "-f", &name]));
     made.map_err(|e| format!("{}: setting up the build dependencies: {e}", d.name))?;
+    if let Some(kept) = &kept {
+        sh(Command::new(rt).args(["tag", &tag, kept]))?;
+        // the build goes on without it, only the next one has to make the image again
+        if let Err(e) = sh(Command::new(rt).args(["push", "-q", kept])) {
+            images::warn(&format!("{kept} could not be stored: {e}"));
+        }
+    }
     let all = output(Command::new(rt).args(["images", "--format", "{{.Repository}}:{{.Tag}}", &repo]))?;
     for old in all.lines().filter(|t| *t != tag && t.starts_with(&repo)) {
         let _ = quiet(Command::new(rt).args(["rmi", old]));
     }
     Ok(tag)
+}
+
+/// The lines of a package file that name what the build needs.  The rest, such as the version,
+/// changes with every release and must not make a new image.
+fn dependencies(file: &str) -> Vec<&str> {
+    let mut inside = false;
+    let named =
+        |l: &str| ["BuildRequires:", "Build-Depends:", "depends=(", "makedepends=("].iter().any(|k| l.starts_with(k));
+    file.lines()
+        .filter(|l| {
+            inside = named(l) || inside && l.starts_with([' ', '\t']);
+            inside
+        })
+        .collect()
 }
 
 /// Build the running system's own package format; no container and no test installation.
@@ -306,6 +346,20 @@ mod tests {
         assert_eq!(family("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"), Some("debian"));
         assert_eq!(family("ID=cachyos\nID_LIKE=arch\n"), Some("arch"));
         assert_eq!(family("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n"), None);
+    }
+
+    #[test]
+    fn only_dependencies_make_a_new_image() {
+        let spec = "Version: 1\nBuildRequires:  cmake\nRequires: x\n%changelog\n- y\n";
+        assert_eq!(dependencies(spec), ["BuildRequires:  cmake"]);
+        let control = "Source: n\nBuild-Depends: a,\n               b\nHomepage: h\n\nDepends: c\n";
+        assert_eq!(dependencies(control), ["Build-Depends: a,", "               b"]);
+        for d in &DISTROS {
+            let file = read(&root().join(d.deps)).unwrap();
+            let found = dependencies(&file);
+            assert!(found.iter().any(|l| l.contains("cmake")), "{}: {found:?}", d.name);
+            assert!(!found.iter().any(|l| l.contains(&version::current().unwrap())), "{}: {found:?}", d.name);
+        }
     }
 
     #[test]
