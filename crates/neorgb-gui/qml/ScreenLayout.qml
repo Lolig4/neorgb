@@ -91,18 +91,19 @@ Item {
     onSelectedChanged: { hot = ""; fg.requestPaint() }
     onReversedChanged: fg.requestPaint()
     onHotChanged: fg.requestPaint()
-    onScreenChanged: if (!drag) takePicture()
+    onScreenChanged: if (!drag && visible) takePicture()
     // the screen picture: with the frames while placing (live), else from the state
     readonly property string thumb: frame.screen || (screen || {}).thumb || ""
     readonly property int tw: (screen || {}).w || 64
     readonly property int th: (screen || {}).h || 36
     // the picture as numbers, decoded once and not for every LED
     property bool hasPicture: false
-    onThumbChanged: if (!drag) takePicture()     // while dragging the picture stays still
-    Component.onCompleted: takePicture()
+    onThumbChanged: if (!drag && visible) takePicture()     // while dragging the picture stays still
+    Component.onCompleted: if (visible) takePicture()
     function takePicture() {
-        var a = new Uint8Array(thumb.length / 2)
-        for (var i = 0; i < a.length; i++) a[i] = Pic.hexByte(thumb, i * 2)
+        // read once: each read of a text property copies all of it, 14 KB for every byte here
+        var t = thumb, a = new Uint8Array(t.length / 2)
+        for (var i = 0; i < a.length; i++) a[i] = Pic.hexByte(t, i * 2)
         Pic.set(a)
         hasPicture = a.length >= tw * th * 3
         if (visible) bg.requestPaint()

@@ -1,5 +1,6 @@
 import QtQuick
 import "."
+import "ScreenPicture.js" as Pic
 
 // Draws the live colours of one zone: fans/pumps as rings, strips as a bar,
 // keyboards key by key, a header with parts set up part by part.
@@ -26,16 +27,17 @@ Canvas {
     onKeysChanged: if (visible) requestPaint()
     onPartsChanged: if (visible) requestPaint()
     renderStrategy: Canvas.Cooperative
-    function col(i, a) {
+    // `h` is `hex`, read once per paint: each read of a text property copies it
+    function col(h, i, a) {
         var o = i * 6
-        if (o + 6 > hex.length) return "rgb(20,24,32)"
-        var r = parseInt(hex.substr(o, 2), 16), g = parseInt(hex.substr(o + 2, 2), 16), b = parseInt(hex.substr(o + 4, 2), 16)
+        if (o + 6 > h.length) return "rgb(20,24,32)"
+        var r = Pic.hexByte(h, o), g = Pic.hexByte(h, o + 2), b = Pic.hexByte(h, o + 4)
         if (a !== undefined) return "rgba(" + r + "," + g + "," + b + "," + a + ")"
         // lift very dark LEDs a bit so "off" still shows the shape
-        return "rgb(" + Math.max(r, 22) + "," + Math.max(g, 26) + "," + Math.max(b, 34) + ")"
+        return Pic.css(Math.max(r, 22) << 16 | Math.max(g, 26) << 8 | Math.max(b, 34))
     }
     onPaint: {
-        var c = getContext("2d"); c.reset()
+        var c = getContext("2d"), h = hex; c.reset()
         var n = leds, segs = (segments && segments.length) ? segments : [n]
         if (!n) return
         if (mixed) {
@@ -53,7 +55,7 @@ Canvas {
                 if (pt.component === "rest") {      // drawn as a strip without parts
                     var lw = pw / pt.leds
                     for (var li = 0; li < pt.leds; li++) {
-                        c.fillStyle = col(first + li)
+                        c.fillStyle = col(h, first + li)
                         var rw = Math.max(1, lw - (lw > 4 ? 2 : 0))
                         c.beginPath()
                         if (c.roundedRect) c.roundedRect(x0 + li * lw, py, rw, ph, 2, 2); else c.rect(x0 + li * lw, py, rw, ph)
@@ -76,7 +78,7 @@ Canvas {
                     }
                     var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
                     for (var di = 0; di < pt.points.length; di++) {
-                        c.fillStyle = col(first + di)
+                        c.fillStyle = col(h, first + di)
                         c.beginPath(); c.arc(x0 + pt.points[di][0] * pw, py + pt.points[di][1] * ph, dot, 0, Math.PI * 2); c.fill()
                     }
                 }
@@ -87,7 +89,7 @@ Canvas {
             for (var k = 0; k < keys.length; k++) {
                 var kk = keys[k]
                 if (!kk) continue
-                c.fillStyle = col(k)
+                c.fillStyle = col(h, k)
                 c.fillRect(kk[0] * u + 0.5, kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
             }
         } else if (kind === "ring") {
@@ -100,9 +102,9 @@ Canvas {
                 for (var i = 0; i < segs[s]; i++) {
                     var a = -Math.PI / 2 + i / segs[s] * Math.PI * 2
                     var px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r, dot = segs[s] > 20 ? 3 : 4.2
-                    c.fillStyle = col(idx + i, 0.22)
+                    c.fillStyle = col(h, idx + i, 0.22)
                     c.beginPath(); c.arc(px, py, dot * 2, 0, Math.PI * 2); c.fill()
-                    c.fillStyle = col(idx + i)
+                    c.fillStyle = col(h, idx + i)
                     c.beginPath(); c.arc(px, py, dot, 0, Math.PI * 2); c.fill()
                 }
                 idx += segs[s]
@@ -110,7 +112,7 @@ Canvas {
         } else {
             var w = width / n
             for (var j = 0; j < n; j++) {
-                c.fillStyle = col(j)
+                c.fillStyle = col(h, j)
                 var bw = Math.max(1, w - (w > 4 ? 2 : 0))
                 c.beginPath()
                 if (c.roundedRect) c.roundedRect(j * w, 4, bw, height - 8, 2, 2); else c.rect(j * w, 4, bw, height - 8)
