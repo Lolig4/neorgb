@@ -511,6 +511,12 @@ Flickable {
                     background: Rectangle { radius: 9; color: Theme.panel; border.color: wRename.activeFocus ? Theme.accent : Theme.line }
                     onEditingFinished: if (text.trim() !== dev.name) backend.call("rename_wled", { key: dev.key, name: text.trim() })
                 }
+                NButton {
+                    readonly property var chain: (page.devCfg(dev.key).chains || {})["0"] || []
+                    visible: (dev.zones || []).length > 0
+                    text: chain.length > 1 ? qsTr("%1 parts · edit layout").arg(chain.length) : qsTr("Edit layout")
+                    onClicked: page.win.openHeaderLayout(dev.zones[0])
+                }
                 NButton { text: qsTr("Open WLED interface"); onClicked: Qt.openUrlExternally(dev.path) }
                 NButton { text: qsTr("Remove"); danger: true; onClicked: backend.call("remove_wled", { key: dev.key }) }
             }

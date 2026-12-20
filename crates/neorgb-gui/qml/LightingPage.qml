@@ -60,7 +60,7 @@ Flickable {
         if (z.preset) return "header"       // a pump head and the like: its grid is there as a part
         var d = (st.devices || []).find(function (x) { return x.key === z.device }), m = z.id.match(/\/z(\d+)$/)
         var oz = d && m ? (d.orgb_zones || []).find(function (o) { return o.index === parseInt(m[1]) }) : null
-        return oz && oz.max > oz.min ? "header" : ""
+        return oz && (oz.max > oz.min || d.kind === "wled") ? "header" : ""   // WLED: its strip, laid out in parts
     }
     function editLayout(z) {
         if (layoutKind(z) === "keys") win.openKeyboard(z.id, 2)

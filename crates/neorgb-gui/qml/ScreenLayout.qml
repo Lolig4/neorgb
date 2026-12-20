@@ -90,14 +90,16 @@ Item {
     onSelectedChanged: { hot = ""; fg.requestPaint() }
     onReversedChanged: fg.requestPaint()
     onHotChanged: fg.requestPaint()
-    onScreenChanged: if (visible) bg.requestPaint()
+    onScreenChanged: if (!drag) takePicture()
     // the screen picture: with the frames while placing (live), else from the state
     readonly property string thumb: frame.screen || (screen || {}).thumb || ""
     readonly property int tw: (screen || {}).w || 64
     readonly property int th: (screen || {}).h || 36
     // the picture as numbers, decoded once and not for every LED
     property var pix: []
-    onThumbChanged: {
+    onThumbChanged: if (!drag) takePicture()     // while dragging the picture stays still
+    Component.onCompleted: takePicture()
+    function takePicture() {
         var a = new Array(thumb.length / 2)
         for (var i = 0; i < a.length; i++) a[i] = parseInt(thumb.substr(i * 2, 2), 16)
         pix = a
@@ -125,8 +127,8 @@ Item {
         var m = spot(px, py)
         return m ? "rgb(" + (255 - m[0]) + "," + (255 - m[1]) + "," + (255 - m[2]) + ")" : "rgba(0,0,0,0.6)"
     }
-    onWidthChanged: { bg.requestPaint(); fg.requestPaint() }
-    onVisibleChanged: if (visible) { bg.requestPaint(); fg.requestPaint() }
+    onWidthChanged: { grid.requestPaint(); fg.requestPaint() }
+    onVisibleChanged: if (visible) { takePicture(); grid.requestPaint(); fg.requestPaint() }
 
     function send() {
         holdUntil = Date.now() + 1500
@@ -247,26 +249,39 @@ Item {
 
     Rectangle { anchors.fill: parent; radius: 10; color: "#0b0d12"; border.color: Theme.line }
 
-    Canvas {     // the screen picture
+    // The screen picture: one pixel per spot, written at once and scaled up.  Drawing every
+    // spot as a rectangle took longer than a frame and held up the mouse.
+    readonly property bool hasPicture: pix.length >= tw * th * 3
+    Canvas {
         id: bg
+        width: ed.tw; height: ed.th
+        transformOrigin: Item.TopLeft
+        scale: ed.width / ed.tw
+        smooth: false
+        visible: ed.hasPicture
+        renderStrategy: Canvas.Cooperative
+        onAvailableChanged: requestPaint()
+        onPaint: {
+            var c = getContext("2d")
+            if (!ed.hasPicture) return
+            var img = c.createImageData(width, height), d = img.data, p = ed.pix
+            for (var i = 0, j = 0; i < width * height; i++, j += 3) {
+                d[i * 4] = p[j]; d[i * 4 + 1] = p[j + 1]; d[i * 4 + 2] = p[j + 2]; d[i * 4 + 3] = 255
+            }
+            c.drawImage(img, 0, 0)      // putImageData shows nothing here (Qt 6.12)
+        }
+    }
+    Rectangle { anchors.fill: parent; visible: ed.hasPicture; color: Qt.rgba(0, 0, 0, 0.45) }
+    Canvas {     // no picture: a grid
+        id: grid
+        visible: !ed.hasPicture
         anchors.fill: parent; anchors.margins: 1
         renderStrategy: Canvas.Cooperative
         onPaint: {
             var c = getContext("2d"); c.reset()
-            var hex = ed.thumb, w = ed.tw, h = ed.th
-            if (hex.length >= w * h * 6) {
-                var cw = width / w, ch = height / h
-                for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-                    var o = (y * w + x) * 6
-                    c.fillStyle = "#" + hex.substr(o, 6)
-                    c.fillRect(Math.floor(x * cw), Math.floor(y * ch), Math.ceil(cw), Math.ceil(ch))
-                }
-                c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, width, height)
-            } else {
-                c.strokeStyle = "#1a1e28"; c.lineWidth = 1
-                for (var gx = 1; gx < 8; gx++) { c.beginPath(); c.moveTo(gx * width / 8, 0); c.lineTo(gx * width / 8, height); c.stroke() }
-                for (var gy = 1; gy < 6; gy++) { c.beginPath(); c.moveTo(0, gy * height / 6); c.lineTo(width, gy * height / 6); c.stroke() }
-            }
+            c.strokeStyle = "#1a1e28"; c.lineWidth = 1
+            for (var gx = 1; gx < 8; gx++) { c.beginPath(); c.moveTo(gx * width / 8, 0); c.lineTo(gx * width / 8, height); c.stroke() }
+            for (var gy = 1; gy < 6; gy++) { c.beginPath(); c.moveTo(0, gy * height / 6); c.lineTo(width, gy * height / 6); c.stroke() }
         }
     }
 
@@ -366,7 +381,7 @@ Item {
             if (ed.drag) ed.paintItems(c, true)
         }
     }
-    function drop() { if (drag) { drag = null; settling = true; fg.requestPaint() } }
+    function drop() { if (drag) { drag = null; settling = true; takePicture(); fg.requestPaint() } }
 
     MouseArea {
         anchors.fill: parent
