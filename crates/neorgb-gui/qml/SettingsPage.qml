@@ -79,6 +79,60 @@ Flickable {
         }
 
         Card {
+            id: rm
+            readonly property var m: st.razer_module || ({})
+            readonly property var commands: m.commands || []
+            readonly property bool there: m.state === "active" || m.state === "installed"
+            property bool open: false
+            Layout.fillWidth: true
+            visible: !!m.state
+            title: qsTr("OpenRazer driver")
+            subtitle: qsTr("A kernel driver for Razer devices. NeoRGB needs it only for a few functions.")
+            Column {
+                width: parent.width; spacing: 10
+                Row {
+                    spacing: 8
+                    Rectangle { width: 9; height: 9; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: rm.m.state === "active" ? Theme.good : rm.there ? Theme.warn : Theme.faint }
+                    Text { color: Theme.text; font.pixelSize: 13; text: ({ active: qsTr("Detected"), installed: qsTr("Installed, but not loaded"),
+                        unbuilt: qsTr("Installed, but not built for the running kernel"), missing: qsTr("Not installed") })[rm.m.state] || "" }
+                }
+                Text { visible: rm.m.state !== "active"; width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
+                    text: qsTr("Does not work without it: macro keys (M1 to M6), tilting the mouse wheel, and blocking the Windows key, Alt+Tab and Alt+F4. Light, DPI, battery and everything else work without it.") }
+                Text { visible: rm.m.state === "installed"; width: parent.width; wrapMode: Text.WordWrap; color: Theme.muted; font.pixelSize: 13
+                    text: qsTr("It loads by itself as soon as a supported Razer device is connected.") }
+                Text { visible: rm.m.state !== "active" && !!rm.m.secure_boot; width: parent.width; wrapMode: Text.WordWrap; color: Theme.warn; font.pixelSize: 13
+                    text: rm.m.key ? qsTr("Secure Boot detected: the kernel only loads the driver with a key of your own. The commands set it up.")
+                        : qsTr("Secure Boot detected: the kernel may refuse the driver unless it is signed with a key this computer trusts.") }
+                Text { visible: !!rm.m.eac; width: parent.width; wrapMode: Text.WordWrap; color: Theme.bad; font.pixelSize: 13
+                    text: qsTr("Easy Anti-Cheat v2 detected: games like Fortnite only accept kernel drivers signed by a known organization. A driver built on your own computer is not, so they may no longer start.") }
+                Row {
+                    spacing: 10
+                    visible: rm.m.state !== "active"
+                    NButton { visible: rm.commands.length > 0; text: rm.open ? qsTr("Hide commands") : qsTr("Show commands"); onClicked: rm.open = !rm.open }
+                    NButton { text: qsTr("Open instructions"); onClicked: Qt.openUrlExternally("https://openrazer.github.io/#download") }
+                }
+                Text { visible: !rm.there && rm.commands.length === 0; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                    text: qsTr("There are no ready commands for this system.") }
+                Column {
+                    visible: rm.open && rm.commands.length > 0
+                    width: parent.width; spacing: 10
+                    Rectangle {
+                        width: parent.width; height: cmds.implicitHeight + 24; radius: 8
+                        color: Theme.panel; border.color: Theme.line
+                        TextEdit { id: cmds; x: 12; y: 12; width: parent.width - 24; text: rm.commands.join("\n"); readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
+                            color: Theme.text; selectionColor: Theme.accent; font.family: "monospace"; font.pixelSize: 13 }
+                    }
+                    NButton { text: qsTr("Copy"); onClicked: backend.copyText(rm.commands.join("\n")) }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: qsTr("Run them in a terminal one after the other, then restart the computer.") }
+                    Text { visible: !!rm.m.headers; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                        text: qsTr("If the kernel headers are not found, your kernel comes from somewhere else: get the matching headers there.") }
+                    Text { visible: !!rm.m.key; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
+                        text: qsTr("The last command asks for a password for the key. After the restart pick “Enroll MOK” and enter it.") }
+                }
+            }
+        }
+
+        Card {
             Layout.fillWidth: true
             title: qsTr("About")
             Text { text: qsTr("NeoRGB %1 · GPL-3.0-or-later · with the drivers of OpenRGB and the fan control of CoolerControl").arg(backend.version); color: Theme.muted; font.pixelSize: 13 }

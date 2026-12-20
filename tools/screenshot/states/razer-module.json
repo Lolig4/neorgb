@@ -1,0 +1,43 @@
+{
+ "devices": [],
+ "config": {
+  "homeassistant": {
+   "url": "http://homeassistant.local:8123",
+   "has_token": true,
+   "entities": [
+    "switch.licht_1",
+    "light.decke"
+   ],
+   "enabled": true,
+   "threshold": 54,
+   "max_rate": 10
+  },
+  "devices": {},
+  "lighting": {}
+ },
+ "ha": {
+  "active": true,
+  "on": false,
+  "level": 0.31,
+  "flashes": 12,
+  "test": null
+ },
+ "zones": [],
+ "fans": [],
+ "uptime": 100,
+ "settings": {},
+ "razer_module": {
+  "state": "missing",
+  "commands": [
+   "sudo dnf install kernel-devel-7.1.2-300.fc45.x86_64",
+   "sudo dnf config-manager addrepo --from-repofile=https://download.opensuse.org/repositories/hardware:/razer/Fedora_45/hardware:razer.repo",
+   "sudo dnf install openrazer-kernel-modules-dkms",
+   "sudo gpasswd -a $USER plugdev",
+   "sudo mokutil --import /var/lib/dkms/mok.pub"
+  ],
+  "headers": true,
+  "secure_boot": true,
+  "key": true,
+  "eac": true
+ }
+}

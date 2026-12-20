@@ -591,6 +591,7 @@ fn state(s: &Shared) -> Value {
         "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
         "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
+        "razer_module": crate::razer_module::describe(),
     })
 }
 
