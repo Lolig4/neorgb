@@ -33,6 +33,7 @@ fn main() -> ExitCode {
                 // the same device may be in both lists
                 let mut rules = mice;
                 rules.extend(openrazer_sys::udev_rules());
+                rules.extend(headsetcontrol_sys::udev_rules());
                 rules.sort();
                 rules.dedup();
                 println!("{}", rules.join("\n"));

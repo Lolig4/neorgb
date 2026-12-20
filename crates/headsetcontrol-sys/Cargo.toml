@@ -1,0 +1,13 @@
+[package]
+name = "headsetcontrol-sys"
+description = "HeadsetControl's library (the submodule), built in, behind a safe Rust interface"
+version = "1.0.0"   # fixed, not the app's: a release must not compile the C++ under it again (no sccache across releases)
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[dependencies]
+
+[build-dependencies]
+cc = "1"

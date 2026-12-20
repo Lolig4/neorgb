@@ -5,6 +5,7 @@
 //! another (talking to a wireless mouse takes a second or two).  Their devices are merged
 //! by USB device into one entry each; a change goes to the source that owns the setting.
 
+pub mod headset;
 pub mod openrazer;
 pub mod ratbag;
 pub mod usb;
@@ -87,7 +88,7 @@ pub trait Source {
 pub type Make = fn() -> Option<Box<dyn Source>>;
 
 /// The sources in the order of their ranking: for a setting two of them offer, the first wins.
-pub const SOURCES: [Make; 2] = [ratbag::start, openrazer::start];
+pub const SOURCES: [Make; 3] = [ratbag::start, openrazer::start, headset::start];
 
 /// Start one thread per source.  Wait for them at exit: they may be writing to a device.
 pub fn spawn(shared: &Arc<Shared>, sources: &[Make]) -> Vec<std::thread::JoinHandle<()>> {

@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/*", "xtask"]
 default-members = ["crates/neorgbd"]          # what plain `cargo run` starts
-exclude = ["openrgb", "coolercontrol", "libratbag", "openrazer"]
+exclude = ["openrgb", "coolercontrol", "libratbag", "openrazer", "headsetcontrol"]
 resolver = "3"
 
 [workspace.package]

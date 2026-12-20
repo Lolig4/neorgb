@@ -23,6 +23,9 @@ RGB lighting and fan control for Linux in one app.
 - **Razer devices:** DPI, polling rate, battery, scroll wheel and simple lights through the drivers of
   [OpenRazer](https://openrazer.github.io), without its kernel module. Macro keys, tilting the wheel and
   blocking keys need the module; NeoRGB controls it if it is installed. Not tried on real devices yet.
+- **Headsets:** battery, chat mix, sidetone, volume, equalizer, microphone, lights, noise cancelling and
+  power settings through [HeadsetControl](https://github.com/Sapd/HeadsetControl), for the headsets it
+  supports. What a headset cannot say is remembered by NeoRGB and sent again at start. Not tried on all models.
 - **Other programs** that control the same devices (OpenRGB, OpenRazer's service) are closed with a
   notification. This can be switched off in the settings.
 - **WLED** over the network, added by IP address, and split into segments by LED address
@@ -77,6 +80,8 @@ The earlier Python version is in the `python` branch.
 | `crates/openrazer-sys` | Razer drivers from `openrazer`, run in user space | in the service |
 | `crates/razer-light` | Finds the Razer lights OpenRGB lacks, for `cargo xtask razer-devices` | |
 | `openrazer` | Razer devices (submodule, the original) | in the service |
+| `crates/headsetcontrol-sys` | Headset library from `headsetcontrol` for Rust | in the service |
+| `headsetcontrol` | Headset settings (submodule, the original) | in the service |
 | `coolercontrol` | Fans and temperatures (submodule, our fork) | root |
 
 ## Development
@@ -109,6 +114,6 @@ packages and then publishes the release with them, notes from `packaging/debian/
 
 GPL-3.0-or-later. The drivers come from OpenRGB (GPL-2.0-or-later), fan control from
 CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT), Razer devices from
-OpenRazer (GPL-2.0-or-later). The drawings of the mice come from
+OpenRazer (GPL-2.0-or-later), headsets from HeadsetControl (GPL-3.0-or-later). The drawings of the mice come from
 [Piper](https://github.com/libratbag/piper) (GPL-2.0-or-later); `crates/neorgb-gui/mice/convert.py`
 adapts them, new ones go into `mice/own`.

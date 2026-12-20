@@ -18,3 +18,8 @@
 	url = https://github.com/openrazer/openrazer.git
 	shallow = true
 	branch = master
+[submodule "headsetcontrol"]
+	path = headsetcontrol
+	url = https://github.com/Sapd/HeadsetControl
+	shallow = true
+	branch = master

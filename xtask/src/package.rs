@@ -159,7 +159,7 @@ fn source_archive(root: &Path, dist: &Path, ver: &str, sha: &str) -> Result {
         sh(Command::new("tar").arg("xf").arg(&tar).arg("-C").arg(to))
     };
     add(root, sha, &top)?;
-    for sub in ["openrgb", "coolercontrol", "libratbag", "openrazer"] {
+    for sub in ["openrgb", "coolercontrol", "libratbag", "openrazer", "headsetcontrol"] {
         let commit = output(Command::new("git").args(["rev-parse", &format!("{sha}:{sub}")]).current_dir(root))?;
         add(&root.join(sub), &commit, &top.join(sub))
             .map_err(|e| format!("{sub}: {e}\nnot checked out?  git submodule update --init"))?;
