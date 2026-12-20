@@ -197,6 +197,15 @@
      "light": true
     },
     {
+     "id": "led0.color",
+     "name": "Colour",
+     "group": "Light of the mouse",
+     "type": "color",
+     "value": "#22d3ee",
+     "light": true,
+     "idle": true
+    },
+    {
      "id": "buttons",
      "name": "Button assignment",
      "type": "buttons",

@@ -57,7 +57,8 @@ Popup {
                         GradientStop { position: 1.00; color: "#ff0000" } } }
                 Rectangle { y: pop.hue * hb.height - 3; x: -2; width: hb.width + 4; height: 6; radius: 3; color: "transparent"; border.color: "white"; border.width: 2 }
                 MouseArea { anchors.fill: parent
-                    function set(m) { pop.hue = Math.max(0, Math.min(0.999, m.y / hb.height)); pop.emitColor() }
+                    // black, white and grey have no hue: without this they would stay what they are
+                    function set(m) { pop.hue = Math.max(0, Math.min(0.999, m.y / hb.height)); if (pop.val < 0.02) pop.val = 1; if (pop.sat < 0.02) pop.sat = 1; pop.emitColor() }
                     onPressed: function (m) { set(m) } onPositionChanged: function (m) { set(m) } }
             }
         }

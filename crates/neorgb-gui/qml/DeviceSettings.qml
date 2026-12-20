@@ -39,7 +39,7 @@ Column {
     // Under the heading of a group, what does not explain itself gets its name in front of it.
     function caption(b, i) {
         var s = b.items[i]
-        return b.group && s && (["number", "info"].indexOf(s.type) >= 0 || s.type === "choice" && i > 0) ? qsTr(s.name) : ""
+        return b.group && s && (["number", "info", "color"].indexOf(s.type) >= 0 || s.type === "choice" && i > 0) ? qsTr(s.name) : ""
     }
 
     Text { visible: !!ds.device.error; width: parent.width; wrapMode: Text.WordWrap; color: Theme.bad; font.pixelSize: 13; text: qsTr(ds.device.error || "") }
@@ -86,7 +86,7 @@ Column {
                                 readonly property var s: blk.b.items[index] || ({})
                                 anchors.verticalCenter: blk.b.wide ? undefined : parent.verticalCenter
                                 width: blk.b.wide ? ds.width : (item ? item.implicitWidth : 0)
-                                enabled: !s.needs
+                                enabled: !s.needs && !s.idle
                                 opacity: enabled ? 1 : 0.5
                                 sourceComponent: ({ "switch": cSwitch, "choice": cChoice, "number": cNumber, "color": cColor, "steps": cSteps,
                                     "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "info": cInfo })[s.type]

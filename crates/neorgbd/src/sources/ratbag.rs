@@ -130,9 +130,11 @@ pub fn settings(d: &Value, names: &[String]) -> Vec<Value> {
             modes.iter().filter_map(Value::as_str).map(|m| json!({"value": m, "name": mode_name(m)})).collect();
         out.push(json!({"id": format!("led{n}.mode"), "name": text("Mode"), "group": group, "type": "choice",
                         "value": led["mode"], "options": options, "light": true}));
-        if matches!(led["mode"].as_str(), Some("on" | "breathing")) {
+        // stays in place in the modes that have no colour of their own, so nothing jumps
+        if led["mono"] != true {
+            let idle = !matches!(led["mode"].as_str(), Some("on" | "breathing"));
             out.push(json!({"id": format!("led{n}.color"), "name": text("Colour"), "group": group, "type": "color",
-                            "value": led["color"], "light": true}));
+                            "value": led["color"], "light": true, "idle": idle}));
         }
     }
     if !list("buttons").is_empty() {
@@ -249,6 +251,7 @@ mod tests {
         assert_eq!((&by_id(&s, "rate")["unit"], &by_id(&s, "rate")["value"]), (&json!("Hz"), &json!(1000)));
         assert_eq!(by_id(&s, "led0.mode")["options"][1], json!({"value": "on", "name": "Steady"}));
         assert_eq!(by_id(&s, "led0.color")["group"], "Light of the mouse");
+        assert_eq!(by_id(&s, "led0.color")["idle"], false);
         assert_eq!(by_id(&s, "buttons")["names"], json!(["Left button"]));
     }
 
@@ -279,6 +282,9 @@ mod tests {
         m["profile"] = json!(0);
         m["profiles"][0]["leds"][0]["mode"] = json!("cycle");
         m["profiles"][0]["rates"] = json!([]);
+        assert_eq!(ids(&settings(&m, &[])), ["dpi", "led0.mode", "led0.color", "buttons"]);
+        assert_eq!(by_id(&settings(&m, &[]), "led0.color")["idle"], true);
+        m["profiles"][0]["leds"][0]["mono"] = json!(true);
         assert_eq!(ids(&settings(&m, &[])), ["dpi", "led0.mode", "buttons"]);
         m["profiles"][0]["leds"] = json!([m["profiles"][0]["leds"][0].clone(), m["profiles"][0]["leds"][0].clone()]);
         assert_eq!(by_id(&settings(&m, &[]), "led1.mode")["group"], "Light of the mouse 2");

@@ -144,6 +144,7 @@ mod ffi {
         pub fn ratbag_led_get_mode(l: *const ratbag_led) -> c_int;
         pub fn ratbag_led_set_mode(l: *mut ratbag_led, m: c_int) -> c_int;
         pub fn ratbag_led_get_color(l: *const ratbag_led) -> ratbag_color;
+        pub fn ratbag_led_get_colordepth(l: *const ratbag_led) -> c_int;
         pub fn ratbag_led_set_color(l: *mut ratbag_led, c: ratbag_color) -> c_int;
         pub fn ratbag_led_get_brightness(l: *const ratbag_led) -> c_uint;
         pub fn ratbag_led_set_brightness(l: *mut ratbag_led, b: c_uint) -> c_int;
@@ -223,6 +224,7 @@ const SPECIALS: [&str; 18] = [
     "battery",
 ];
 const SPECIAL_BASE: c_int = (1 << 30) + 1;
+const MONOCHROME: c_int = 0;
 const LED_MODES: [&str; 4] = ["off", "on", "cycle", "breathing"];
 
 fn check(rc: c_int) -> Result<(), String> {
@@ -548,6 +550,7 @@ fn describe_profile(p: *mut ffi::ratbag_profile, buttons: u32, leds: u32) -> Val
                     "modes": modes.map(|(_, m)| m).collect::<Vec<_>>(),
                     "color": format!("#{:02x}{:02x}{:02x}", c.red.min(255), c.green.min(255), c.blue.min(255)),
                     "brightness": ffi::ratbag_led_get_brightness(l.0),
+                    "mono": ffi::ratbag_led_get_colordepth(l.0) == MONOCHROME,
                 })
             })
             .collect();

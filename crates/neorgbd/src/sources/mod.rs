@@ -411,6 +411,7 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
     let _retract = Retract(shared, rank);
     let hub = &shared.settings;
     let mut known: Vec<Known> = vec![];
+    let mut again: Vec<String> = vec![];
     let (mut seen, mut woken, mut looked) = (0, hub.woken.load(Ordering::Relaxed), Instant::now());
     while !shared.stopping() {
         let wakes = hub.woken.load(Ordering::Relaxed);
@@ -421,7 +422,7 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
         let asked = hub.scan.load(Ordering::Relaxed);
         if asked != seen || looked.elapsed() >= LOOK_AGAIN {
             seen = asked;
-            look(shared, rank, src.as_mut(), &mut known);
+            look(shared, rank, src.as_mut(), &mut known, &mut again);
             looked = Instant::now();
         }
         // what followed a change that failed was meant for a state the device never got to
@@ -433,8 +434,9 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
             let Some(i) = known.iter().position(|k| k.key == order.key) else { continue };
             match order.change {
                 None => {
+                    // what is shown stays until the new answer is there
                     src.forget(&known[i].found.node);
-                    hub.retain(rank, |k| k != order.key);
+                    again.push(order.key);
                     known.remove(i);
                     hub.rescan();
                 }
@@ -457,7 +459,8 @@ fn locked(shared: &Shared, place: &str, f: &mut dyn FnMut()) {
     f();
 }
 
-fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Known>) {
+/// `again`: the devices whose settings are read anew although they are shown already.
+fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Known>, again: &mut Vec<String>) {
     let nodes = watch::nodes();
     let lights = shared.view.lock().unwrap().devices.clone();
     let excluded = |key: &str| shared.cfg.lock().unwrap().device(key)["disabled"] == json!(true);
@@ -476,7 +479,8 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
         })
         .collect();
     shared.settings.retain(rank, |k| known.iter().any(|d| d.key == k));
-    for d in known.iter().filter(|d| !shared.settings.has(rank, &d.key)) {
+    let again = std::mem::take(again);
+    for d in known.iter().filter(|d| again.contains(&d.key) || !shared.settings.has(rank, &d.key)) {
         eprintln!("INFO settings of {} read", d.found.name);
         shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
     }
