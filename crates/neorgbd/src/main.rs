@@ -1,6 +1,6 @@
 //! neorgbd: lighting effects for everything the OpenRGB drivers know.
 
-use neorgbd::{Shared, config, cooling, homeassistant, ipc, rgb, sensors, sleep, sources, wled};
+use neorgbd::{Shared, config, conflicts, cooling, homeassistant, ipc, rgb, sensors, sleep, sources, wled};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -72,6 +72,12 @@ fn main() -> ExitCode {
     let s = shared.clone();
     std::thread::spawn(move || ipc::serve(s, listener));
 
+    // before anything touches a device; a trial run with --only ends nobody's programs
+    if only.is_empty() {
+        let first = conflicts::first(&shared);
+        let s = shared.clone();
+        std::thread::spawn(move || conflicts::run(&s, first));
+    }
     let s = shared.clone();
     let setup =
         rgb::Setup { dir: dir.join("drivers"), only, debug_devices: std::env::var("NEORGB_DEBUG_DEVICES").ok() };

@@ -200,6 +200,41 @@
           "unit": "s"
         },
         {
+          "id": "tilt_hwheel",
+          "name": "Scroll sideways",
+          "group": "Wheel tilt",
+          "type": "switch",
+          "keep": true,
+          "value": true,
+          "needs": "Needs the OpenRazer driver, see Settings."
+        },
+        {
+          "id": "tilt_repeat_delay",
+          "name": "Repeat after",
+          "group": "Wheel tilt",
+          "type": "number",
+          "keep": true,
+          "value": 250,
+          "min": 0,
+          "max": 1000,
+          "step": 50,
+          "unit": "ms",
+          "needs": "Needs the OpenRazer driver, see Settings."
+        },
+        {
+          "id": "tilt_repeat",
+          "name": "Repeat every",
+          "group": "Wheel tilt",
+          "type": "number",
+          "keep": true,
+          "value": 33,
+          "min": 0,
+          "max": 200,
+          "step": 1,
+          "unit": "ms",
+          "needs": "Needs the OpenRazer driver, see Settings."
+        },
+        {
           "id": "firmware",
           "name": "Firmware",
           "type": "info",
@@ -310,6 +345,33 @@
               "name": "Pulsing"
             }
           ]
+        },
+        {
+          "id": "key_super",
+          "name": "Windows key",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": false,
+          "needs": "Needs the OpenRazer driver, see Settings."
+        },
+        {
+          "id": "key_alt_tab",
+          "name": "Alt+Tab",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": false,
+          "needs": "Needs the OpenRazer driver, see Settings."
+        },
+        {
+          "id": "key_alt_f4",
+          "name": "Alt+F4",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": false,
+          "needs": "Needs the OpenRazer driver, see Settings."
         },
         {
           "id": "firmware",

@@ -8,8 +8,10 @@
 //! (see [`classify`]); a test fails for a new one, so an update of OpenRazer cannot lose a file
 //! unnoticed.
 //!
-//! What is *not* done here: pairing receivers, key blocking and tilt repeat (only the kernel
-//! module can), and the light of devices OpenRGB drives (OpenRGB does it).  The simple light of
+//! Key blocking and the wheel tilt are done by OpenRazer's kernel module ([`module`]); where it
+//! drives a keyboard, the keyboard is put into driver mode, so that its special keys work.
+//!
+//! What is *not* done here: pairing receivers, and the light of devices OpenRGB drives (OpenRGB does it).  The simple light of
 //! the devices OpenRGB does not drive is offered as settings ([`light_only`]).
 //!
 //! Care for the hardware:
@@ -23,7 +25,9 @@
 //! - Each command holds the lock of the USB device for itself only (`Device` needs it for a whole
 //!   command with its answer), never for a whole scan.
 
-use super::{Conflict, Found, Source, Usb, text, usb_device};
+mod module;
+
+use super::{Found, Source, Usb, text, usb_device};
 use crate::watch;
 use openrazer_sys::{Device, Error, Fault, HidrawTransport, Kind, Model, Transport, UsbDevice, model};
 use serde_json::{Value, json};
@@ -40,6 +44,8 @@ const RETRY_LIMIT: Duration = Duration::from_secs(10 * 60);
 const RAZER: u16 = 0x1532;
 /// What the driver takes for the DPI of the stages.
 const MAX_STAGES: usize = 5;
+const NORMAL_MODE: u8 = 0x00;
+const DRIVER_MODE: u8 = 0x03;
 /// Lowest DPI Razer's own software offers.
 const DPI_MIN: u32 = 100;
 
@@ -157,20 +163,13 @@ const ROWS: &[Row] = &[
     row("device_serial", "serial", text("Serial number"), DEVICE, Shape::Text),
 ];
 
-/// Files that make no setting, and why.  Pairing, key blocking and tilt repeat are for other
-/// steps; the rest is not a setting of the device.
+/// Files that make no setting, and why.  Pairing is left out on purpose; the rest is not a setting of the device.
 const SKIPPED: &[(&str, &str)] = &[
     ("version", "the version of the driver, not of the device"),
     ("test", "the driver's own test file"),
     ("device_type", "the name comes from the model"),
-    ("device_mode", "driver mode: NeoRGB switches it itself where a model needs it, with the kernel module"),
+    ("device_mode", "driver mode: NeoRGB switches it itself, see `drive`"),
     ("kbd_layout", "only a number; the daemon looks the name up elsewhere, nothing changes it"),
-    ("key_super", "blocks keys: only the kernel module can (a later step)"),
-    ("key_alt_tab", "blocks keys: only the kernel module can (a later step)"),
-    ("key_alt_f4", "blocks keys: only the kernel module can (a later step)"),
-    ("tilt_hwheel", "software of the kernel module (a later step)"),
-    ("tilt_repeat", "software of the kernel module (a later step)"),
-    ("tilt_repeat_delay", "software of the kernel module (a later step)"),
     ("hyperpolling_wireless_dongle_pair", "pairing receivers: left out on purpose"),
     ("hyperpolling_wireless_dongle_unpair", "pairing receivers: left out on purpose"),
     ("matrix_custom_frame", "light picture by picture: OpenRGB drives these"),
@@ -285,7 +284,7 @@ pub enum Class {
 
 /// What a file of a device is.  `None` is a file this code has never seen.
 pub fn classify(attr: &str) -> Option<Class> {
-    if ROWS.iter().any(|r| r.attr == attr) {
+    if ROWS.iter().any(|r| r.attr == attr) || module::owns(attr) {
         return Some(Class::Setting);
     }
     if let Some((_, why)) = SKIPPED.iter().find(|(a, _)| *a == attr) {
@@ -509,6 +508,10 @@ struct Known {
     /// The problem that was last written to the log: say it once.
     logged: Option<String>,
     first_read: bool,
+    /// The drivers the mode of the device was last set for; `None` sets it again.
+    mode_for: Option<module::Binding>,
+    /// We put it into driver mode.
+    driven: bool,
     /// How many files were written (the tests count them).
     #[allow(dead_code)]
     writes: u32,
@@ -628,6 +631,7 @@ impl OpenRazer {
             } else {
                 round(&mut known, usb, Round::All);
             }
+            drive(&mut known, usb);
             report(&mut known);
             self.devices.push(known);
         }
@@ -657,6 +661,8 @@ impl OpenRazer {
             battery_read: None,
             logged: None,
             first_read: true,
+            mode_for: None,
+            driven: false,
             writes: 0,
         })
     }
@@ -670,17 +676,58 @@ impl OpenRazer {
                 if now < t.next {
                     continue;
                 }
-                Round::All
+                Some(Round::All)
             } else if !k.stale.is_empty() {
-                Round::Stale
-            } else if k.battery_read.is_some_and(|t| now.duration_since(t) >= BATTERY_EVERY) {
-                Round::Battery
+                Some(Round::Stale)
+            } else if !k.battery_files().is_empty()
+                && k.battery_read.is_some_and(|t| now.duration_since(t) >= BATTERY_EVERY)
+            {
+                Some(Round::Battery)
             } else {
-                continue;
+                None
             };
-            round(k, usb, what);
+            if let Some(what) = what {
+                // a wireless device may have been switched off meanwhile, which resets its mode
+                if what != Round::Stale {
+                    k.mode_for = None;
+                }
+                round(k, usb, what);
+            }
+            drive(k, usb);
             report(k);
         }
+    }
+}
+
+/// Put a device into the mode OpenRazer uses it in: driver mode while the kernel module
+/// translates its special keys, normal mode without it, where those keys would be dead.  The
+/// module itself sets normal mode each time it takes a device.  Only for the models where
+/// OpenRazer's service does it too, and only written if the device says something else.
+fn drive(k: &mut Known, usb: Usb) {
+    if !k.model.driver_mode || !k.has("device_mode") || module::laptop(k.model) || k.trouble.is_some() {
+        return;
+    }
+    let now = module::binding(usb_device(&k.place));
+    if k.mode_for.as_ref() == Some(&now) {
+        return;
+    }
+    let want = if now.complete { DRIVER_MODE } else { NORMAL_MODE };
+    let place = k.place.clone();
+    let result = with_lock(usb, &place, || k.dev.read("device_mode")).and_then(|raw| {
+        if raw.first() == Some(&want) {
+            return Ok(());
+        }
+        eprintln!("INFO {}: {} mode", k.model.name, if now.complete { "driver" } else { "normal" });
+        with_lock(usb, &place, || k.dev.write("device_mode", &[want, 0]))
+    });
+    match result.map_err(|e| fail_of(&e)) {
+        Ok(()) => {
+            k.driven = now.complete;
+            k.mode_for = Some(now);
+        }
+        Err(Fail::Unsupported) => k.mode_for = Some(now),
+        Err(f @ (Fail::Silent | Fail::Gone | Fail::Denied)) => settle(k, Some(f)),
+        Err(_) => {} // next time
     }
 }
 
@@ -1007,11 +1054,13 @@ impl Known {
             return vec![];
         }
         let mut out: Vec<Value> = self.rows().filter_map(|r| self.setting(r)).collect();
+        let mut more = module::settings(self.model, usb_device(&self.place));
         if light_only(self.model) {
-            // the info at the end stays at the end
-            let at = out.iter().position(|s| s["group"] == DEVICE).unwrap_or(out.len());
-            out.splice(at..at, self.light());
+            more.extend(self.light());
         }
+        // the info at the end stays at the end
+        let at = out.iter().position(|s| s["group"] == DEVICE).unwrap_or(out.len());
+        out.splice(at..at, more);
         out
     }
 }
@@ -1032,6 +1081,26 @@ impl Source for OpenRazer {
         self.shown.borrow_mut().retain(|n, _| present.contains(n));
         self.find(nodes, skip, usb);
         self.tend(usb);
+    }
+
+    fn woke(&mut self) {
+        for k in &mut self.devices {
+            k.mode_for = None;
+            // it did not answer because the computer slept
+            if let Some(t) = &mut k.trouble {
+                t.next = Instant::now();
+            }
+        }
+    }
+
+    /// Without us nobody puts the module's translation to use: give the keys back.
+    fn stop(&mut self, usb: Usb) {
+        for k in self.devices.iter_mut().filter(|k| k.driven) {
+            let place = k.place.clone();
+            if let Err(e) = with_lock(usb, &place, || k.dev.write("device_mode", &[NORMAL_MODE, 0])) {
+                eprintln!("WARNING {}: stays in driver mode: {e}", k.model.name);
+            }
+        }
     }
 
     fn forget(&mut self, node: &str) {
@@ -1086,14 +1155,6 @@ impl Source for OpenRazer {
         };
         json!({"model": k.model.name, "ids": k.ids, "files": k.raw.iter().map(|(a, b)| (a.to_string(), raw(b))).collect::<serde_json::Map<_, _>>()})
     }
-
-    fn conflicts(&self) -> &'static [Conflict] {
-        &[
-            Conflict { name: "openrazer-daemon", kind: "light", root: false },
-            Conflict { name: "openrazer-daemon", kind: "mouse", root: false },
-            Conflict { name: "openrazer-daemon", kind: "keyboard", root: false },
-        ]
-    }
 }
 
 // ---- changes -----------------------------------------------------------------------------------
@@ -1107,6 +1168,9 @@ struct Write {
 }
 
 fn change(k: &mut Known, id: &str, value: &Value) -> Result<(), String> {
+    if module::owns(id) {
+        return module::change(usb_device(&k.place), id, value);
+    }
     let before = k.mem.clone();
     let plan = match id.strip_prefix("light.") {
         Some(rest) => light_plan(k, rest, value)?,

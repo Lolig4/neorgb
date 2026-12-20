@@ -1,6 +1,7 @@
 use super::*;
 use openrazer_sys::{Behavior, Call, FakeTransport, models, set_delay_percent};
 use std::io;
+use std::path::Path;
 
 /// Answers a read with what the last write to the same command said: most commands read back
 /// in the layout they were written.
@@ -163,7 +164,8 @@ fn every_writable_setting_sends_one_change_and_reads_back() {
     for m in models() {
         let (mut k, fake) = device(m);
         for s in k.settings() {
-            let Some(new) = other(&s) else { continue };
+            // those of the kernel module go to its files, which are not here
+            let Some(new) = other(&s).filter(|_| s["needs"].is_null()) else { continue };
             let id = s["id"].as_str().unwrap();
             let (before, writes) = (reports(&fake), k.writes);
             if let Err(e) = change(&mut k, id, &new) {
@@ -328,7 +330,7 @@ fn a_new_device_that_does_not_answer_ends_the_round_at_the_first_command() {
     round(&mut k, NOLOCK, Round::All);
     let gets = fake.calls().iter().filter(|c| matches!(c, Call::GetFeature { .. })).count();
     assert!(gets <= 10, "{gets} reads for a device that does not answer");
-    assert!(k.trouble.is_some() && k.settings().is_empty());
+    assert!(k.trouble.is_some() && k.settings().iter().all(|s| !s["needs"].is_null()));
     // not asked again before its time
     let (next, now) = (k.trouble.as_ref().unwrap().next, Instant::now());
     assert!(next > now + Duration::from_secs(30));
@@ -553,15 +555,33 @@ fn nonsense_answers_are_no_values() {
     let s = OpenRazer::new(Box::new(|_, _| unreachable!()));
     let mut k = s.add(m, "hidraw1", PLACE, Box::new(fake)).unwrap();
     round(&mut k, NOLOCK, Round::All);
-    assert!(k.settings().is_empty());
+    assert!(k.settings().iter().all(|s| !s["needs"].is_null()));
     assert!(problem_text(&k.trouble.as_ref().unwrap().fail).contains("makes no sense"));
 }
 
-/// Writes `tools/screenshot/states/razer.json` from what `describe` says for three models.
+/// Writes `tools/screenshot/states/razer.json`, and `razer-driver.json` with OpenRazer's kernel
+/// module, from what `describe` says for four models.
 /// `cargo test -p neorgbd write_screenshot_state -- --ignored`
 #[test]
 #[ignore]
 fn write_screenshot_state() {
+    let sys = Sys::new("shot");
+    sys.bind(0, "razerkbd");
+    for (file, value) in [
+        ("key_super", &b"\x01"[..]),
+        ("key_alt_tab", b"\x00"),
+        ("key_alt_f4", b"\x00"),
+        ("tilt_hwheel", b"1\n"),
+        ("tilt_repeat", b"33\n"),
+        ("tilt_repeat_delay", b"250\n"),
+    ] {
+        std::fs::write(sys.hid(0).join(file), value).unwrap();
+    }
+    write_state("razer.json", PLACE);
+    write_state("razer-driver.json", &sys.place());
+}
+
+fn write_state(file: &str, place: &str) {
     let mut settings = serde_json::Map::new();
     let mut devices = vec![];
     type Raws = &'static [(&'static str, &'static [u8])];
@@ -598,6 +618,7 @@ fn write_screenshot_state() {
     for (n, (name, kind, raws)) in picks.iter().enumerate() {
         let m = named(name);
         let (mut k, _) = device(m);
+        k.place = place.to_string();
         for (a, b) in raws.iter() {
             if let Some(a) = m.attributes.iter().find(|x| x.name == *a) {
                 k.raw.insert(Box::leak(a.name.clone().into_boxed_str()), b.to_vec());
@@ -625,6 +646,150 @@ fn write_screenshot_state() {
     let mut state = base.clone();
     state["devices"] = json!(devices);
     state["settings"] = Value::Object(settings);
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/screenshot/states/razer.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/screenshot/states").join(file);
     std::fs::write(path, serde_json::to_string_pretty(&state).unwrap() + "\n").unwrap();
+}
+
+/// A USB device in a made-up sysfs: HID interfaces with the driver each has.
+struct Sys(std::path::PathBuf);
+
+impl Sys {
+    fn new(name: &str) -> Self {
+        let d = std::env::temp_dir().join(format!("neorgb-razer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("usb1/1-2")).unwrap();
+        Sys(d)
+    }
+    fn hid(&self, i: u32) -> std::path::PathBuf {
+        self.0.join(format!("usb1/1-2/1-2:1.{i}/0003:1532:0226.000{i}"))
+    }
+    fn bind(&self, i: u32, driver: &str) {
+        std::fs::create_dir_all(self.hid(i)).unwrap();
+        let _ = std::fs::remove_file(self.hid(i).join("driver"));
+        std::os::unix::fs::symlink(format!("/sys/bus/hid/drivers/{driver}"), self.hid(i).join("driver")).unwrap();
+    }
+    fn place(&self) -> String {
+        self.hid(0).to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for Sys {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The modes that were written to the device (class 0, command 4).
+fn modes(f: &FakeTransport) -> Vec<u8> {
+    f.reports().iter().filter(|r| r.len() > 8 && (r[6], r[7]) == (0x00, 0x04)).map(|r| r[8]).collect()
+}
+
+#[test]
+fn the_mode_follows_the_kernel_module() {
+    let sys = Sys::new("mode");
+    (0..3).for_each(|i| sys.bind(i, "hid-generic"));
+    let (mut k, fake) = device(named("BlackWidow V3"));
+    assert!(k.model.driver_mode);
+    k.place = sys.place();
+    drive(&mut k, NOLOCK);
+    assert_eq!((modes(&fake), k.driven), (vec![], false), "it is in normal mode already");
+    let asked = fake.calls().len();
+    drive(&mut k, NOLOCK);
+    assert_eq!(fake.calls().len(), asked, "nothing changed, nothing sent");
+    // only half of the interfaces
+    sys.bind(0, "razerkbd");
+    drive(&mut k, NOLOCK);
+    assert_eq!(modes(&fake), Vec::<u8>::new());
+    (1..3).for_each(|i| sys.bind(i, "razerkbd"));
+    drive(&mut k, NOLOCK);
+    assert_eq!((modes(&fake), k.driven), (vec![3], true));
+    // the module took the device again, which put it into normal mode
+    fake.answer(0x00, 0x84, &[0, 0]);
+    std::thread::sleep(Duration::from_millis(5));
+    let keep = sys.hid(1).join("other");
+    std::fs::write(keep, "").unwrap(); // so that the new link gets a new number
+    sys.bind(1, "razerkbd");
+    k.mode_for = None;
+    drive(&mut k, NOLOCK);
+    assert_eq!(modes(&fake), vec![3, 3]);
+    // the module is gone
+    (0..3).for_each(|i| sys.bind(i, "hid-generic"));
+    drive(&mut k, NOLOCK);
+    assert_eq!((modes(&fake), k.driven), (vec![3, 3, 0], false));
+}
+
+#[test]
+fn the_keys_are_given_back_at_the_end_and_set_again_after_standby() {
+    let sys = Sys::new("stop");
+    sys.bind(0, "razerkbd");
+    let (mut k, fake) = device(named("BlackWidow V3"));
+    k.place = sys.place();
+    let mut s = OpenRazer::new(Box::new(|_, _| unreachable!()));
+    s.devices.push(k);
+    s.tend(NOLOCK);
+    assert_eq!(modes(&fake), vec![3]);
+    fake.answer(0x00, 0x84, &[0, 0]);
+    s.tend(NOLOCK);
+    assert_eq!(modes(&fake), vec![3]);
+    s.woke();
+    s.tend(NOLOCK);
+    assert_eq!(modes(&fake), vec![3, 3]);
+    s.stop(NOLOCK);
+    assert_eq!(modes(&fake), vec![3, 3, 0]);
+}
+
+#[test]
+fn only_models_openrazer_does_it_for_change_their_mode() {
+    let sys = Sys::new("models");
+    sys.bind(0, "razerkbd");
+    let mut n = 0;
+    for m in models() {
+        let (mut k, fake) = device(m);
+        k.place = sys.place();
+        drive(&mut k, NOLOCK);
+        let expected = m.driver_mode && !module::laptop(m);
+        assert_eq!(modes(&fake), if expected { vec![3] } else { vec![] }, "{}", m.name);
+        n += usize::from(expected);
+    }
+    assert!(n > 50);
+}
+
+#[test]
+fn what_lives_in_the_module_goes_to_its_files() {
+    let sys = Sys::new("files");
+    (0..3).for_each(|i| sys.bind(i, "razerkbd"));
+    let usb = sys.0.join("usb1/1-2").to_string_lossy().into_owned();
+    let kbd = named("BlackWidow V3");
+    let s = module::settings(kbd, &usb);
+    assert_eq!(s.len(), 3);
+    assert!(s.iter().all(|s| s["needs"].as_str().is_some_and(|n| n.contains("driver"))), "no files yet");
+    assert!(module::change(&usb, "key_super", &json!(true)).is_err());
+    // two interfaces send keys, the third takes the commands
+    let files: Vec<_> = [0, 1].iter().map(|i| sys.hid(*i).join("key_super")).collect();
+    files.iter().for_each(|f| std::fs::write(f, [0]).unwrap());
+    let s = module::settings(kbd, &usb);
+    assert_eq!((&s[0]["value"], &s[0]["needs"], &s[0]["keep"]), (&json!(false), &Value::Null, &json!(true)));
+    module::change(&usb, "key_super", &json!(true)).unwrap();
+    assert!(files.iter().all(|f| std::fs::read(f).unwrap() == [1]), "raw bytes, not text");
+    assert_eq!(module::settings(kbd, &usb)[0]["value"], true);
+    module::change(&usb, "key_super", &json!(false)).unwrap();
+    assert!(files.iter().all(|f| std::fs::read(f).unwrap()[0] == 0));
+    assert!(!sys.hid(2).join("key_super").exists());
+    // the wheel: numbers in text
+    let mouse = models().iter().find(|m| m.attribute("tilt_hwheel").is_some()).unwrap();
+    std::fs::write(sys.hid(0).join("tilt_hwheel"), "1\n").unwrap();
+    std::fs::write(sys.hid(0).join("tilt_repeat"), "33\n").unwrap();
+    std::fs::write(sys.hid(0).join("tilt_repeat_delay"), "250\n").unwrap();
+    let s = module::settings(mouse, &usb);
+    let value = |id: &str| by_id(&s, id).unwrap()["value"].clone();
+    assert_eq!(
+        [value("tilt_hwheel"), value("tilt_repeat"), value("tilt_repeat_delay")],
+        [json!(true), json!(33), json!(250)]
+    );
+    std::fs::write(sys.hid(0).join("tilt_repeat"), "").unwrap();
+    module::change(&usb, "tilt_repeat", &json!(100)).unwrap();
+    assert_eq!(std::fs::read(sys.hid(0).join("tilt_repeat")).unwrap(), b"100");
+    assert!(module::change(&usb, "tilt_repeat", &json!(5000)).is_err());
+    // the laptops' keys are not the module's
+    assert!(module::settings(named("Blade 14"), &usb).is_empty());
 }

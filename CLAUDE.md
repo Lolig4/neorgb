@@ -10,6 +10,11 @@ interface. What each part is for: table "Structure" in `README.md`.
 - `neorgbd` (user service) drives lights through `openrgb-sys` and mice through `ratbag-sys`.
 - `neorgbd` controls fans through `cooling-client`, which talks to `coolercontrold`, a
   separate root service on 127.0.0.1:11990.
+- Settings that devices store come from sources (`crates/neorgbd/src/sources`): libratbag and
+  OpenRazer. The app draws them by type and knows no vendor.
+- `conflicts.rs` closes other programs that control the same devices. Runs with `--only` do not.
+- `openrazer/` is a submodule of the original project, unchanged. After updating it, run
+  `cargo xtask razer-devices` and the tests.
 - `openrgb/`, `libratbag/`, `coolercontrol/` are submodules: our forks, branch `neorgb`.
   Driver changes belong there. Push the submodule commit before the one here that points to it.
 

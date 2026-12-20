@@ -9,6 +9,7 @@
 pub mod api;
 pub mod components;
 pub mod config;
+pub mod conflicts;
 pub mod cooling;
 pub mod effects;
 pub mod homeassistant;
@@ -68,6 +69,8 @@ pub struct Shared {
     pub batteries: Mutex<HashMap<String, (u8, bool)>>,
     /// What devices store themselves, from all sources, and changes on their way to them.
     pub settings: sources::Hub,
+    /// Other programs that control the same devices.
+    pub conflicts: conflicts::Conflicts,
     /// One mutex per USB device, see `usb_lock`.
     usb: Mutex<HashMap<String, Arc<sources::usb::UsbLock>>>,
     /// Zones that light up so the user can find them, by zone id.
@@ -109,6 +112,7 @@ impl Shared {
             preview: Default::default(),
             batteries: Default::default(),
             settings: Default::default(),
+            conflicts: Default::default(),
             usb: Default::default(),
             identify: Default::default(),
             count_test: Default::default(),

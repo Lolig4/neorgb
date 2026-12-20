@@ -219,10 +219,10 @@ mod tests {
     fn source_texts_have_german() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neorgbd/src/sources");
         let (mut missing, mut seen) = (vec![], 0);
-        for file in
-            std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "rs"))
-        {
-            let src = std::fs::read_to_string(file.path()).unwrap();
+        let list = |d: PathBuf| std::fs::read_dir(d).unwrap().flatten().map(|f| f.path());
+        let files = list(dir.clone()).chain(list(dir.join("openrazer"))).chain([dir.join("../conflicts.rs")]);
+        for file in files.filter(|f| f.extension().is_some_and(|e| e == "rs") && !f.ends_with("tests.rs")) {
+            let src = std::fs::read_to_string(&file).unwrap();
             // the tests of a source use made-up texts
             let src = src.split("#[cfg(test)]").next().unwrap_or("");
             for line in src.lines() {
@@ -230,7 +230,7 @@ mod tests {
                     if line[..start - 1].ends_with("text(") {
                         seen += 1;
                         if !DE.contains_key(&unescape(lit)) {
-                            missing.push(format!("{}: {lit}", file.file_name().to_string_lossy()));
+                            missing.push(format!("{}: {lit}", file.display()));
                         }
                     }
                 }

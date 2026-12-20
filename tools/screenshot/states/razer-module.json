@@ -39,5 +39,15 @@
   "secure_boot": true,
   "key": true,
   "eac": true
+ },
+ "conflicts": {
+  "stop": true,
+  "programs": [
+   {
+    "name": "ratbagd",
+    "state": "asked",
+    "system": true
+   }
+  ]
  }
 }

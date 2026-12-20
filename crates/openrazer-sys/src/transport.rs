@@ -173,6 +173,16 @@ impl HidrawTransport {
         }
         Ok(&self.open[&interface])
     }
+
+    /// The last error.  ENODEV: another driver took the device over and the node was made anew,
+    /// so the next call opens it again.
+    fn failed(&mut self, interface: u16) -> io::Error {
+        let e = io::Error::last_os_error();
+        if e.raw_os_error() == Some(19) {
+            self.open.remove(&interface);
+        }
+        e
+    }
 }
 
 impl Transport for HidrawTransport {
@@ -181,7 +191,7 @@ impl Transport for HidrawTransport {
         // SAFETY: HIDIOCSFEATURE reads `report.len()` bytes from the pointer
         let n = unsafe { ioctl(fd, hidioc(0x06, report.len()), report.as_ptr()) };
         if n < 0 {
-            Err(io::Error::last_os_error())
+            Err(self.failed(interface))
         } else {
             Ok(())
         }
@@ -192,7 +202,7 @@ impl Transport for HidrawTransport {
         // SAFETY: HIDIOCGFEATURE writes at most `report.len()` bytes to the pointer
         let n = unsafe { ioctl(fd, hidioc(0x07, report.len()), report.as_mut_ptr()) };
         if n < 0 {
-            Err(io::Error::last_os_error())
+            Err(self.failed(interface))
         } else {
             Ok(n as usize)
         }
@@ -207,7 +217,7 @@ impl Transport for HidrawTransport {
         if n >= 0 {
             return Ok(());
         }
-        let e = io::Error::last_os_error();
+        let e = self.failed(interface);
         if !matches!(e.raw_os_error(), Some(25 | 22)) {
             return Err(e); // not ENOTTY / EINVAL: a real failure
         }

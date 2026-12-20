@@ -79,6 +79,34 @@ Flickable {
         }
 
         Card {
+            id: cf
+            readonly property var c: st.conflicts || ({})
+            readonly property var programs: c.programs || []
+            Layout.fillWidth: true
+            visible: c.stop !== undefined
+            title: qsTr("Other programs")
+            subtitle: qsTr("OpenRGB, OpenRazer's service and others control the same devices. Two at once overwrite each other.")
+            Column {
+                width: parent.width; spacing: 8
+                NSwitch { text: qsTr("Close such programs and notify me"); checked: !!cf.c.stop; onToggled: backend.call("set_conflicts", { stop: checked }) }
+                Text { text: qsTr("System services are only stopped with the administrator password. Switched off, NeoRGB only warns and leaves Razer devices to OpenRazer while its service runs.")
+                    color: Theme.faint; font.pixelSize: 12; width: parent.width; wrapMode: Text.WordWrap }
+                Repeater {
+                    model: cf.programs.length
+                    Row {
+                        id: prog
+                        readonly property var p: cf.programs[index] || ({})
+                        height: 32; spacing: 8
+                        Rectangle { width: 9; height: 9; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: Theme.warn }
+                        Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.text; font.pixelSize: 13
+                            text: (prog.p.state === "stopping" ? qsTr("%1 is being closed") : qsTr("%1 is running")).arg(prog.p.name || "") }
+                        NButton { visible: !!prog.p.system; text: qsTr("Stop it"); onClicked: backend.call("stop_conflict", { name: prog.p.name }) }
+                    }
+                }
+            }
+        }
+
+        Card {
             id: rm
             readonly property var m: st.razer_module || ({})
             readonly property var commands: m.commands || []

@@ -1,8 +1,8 @@
 [Unit]
 Description=NeoRGB fan control (CoolerControl daemon)
 After=network.target lm-sensors.service lm_sensors.service
-# two daemons must never drive the same fans
-Conflicts=coolercontrold.service
+# two programs must never drive the same fans
+Conflicts=coolercontrold.service fancontrol.service
 StartLimitIntervalSec=60
 StartLimitBurst=10
 

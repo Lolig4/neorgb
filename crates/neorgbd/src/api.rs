@@ -5,7 +5,7 @@ use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
 use crate::effects::{self, resolve_screen_layout};
 use crate::homeassistant::{Client, parse_entities, test_connection};
-use crate::{CountTest, Shared, components, keyboard, lighting, screen, sensors, wled};
+use crate::{CountTest, Shared, components, conflicts, keyboard, lighting, screen, sensors, wled};
 use serde_json::{Map, Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -252,6 +252,11 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 s.settings.set(key, text(p, "id")?, &p["value"])?;
             }
         }
+        "set_conflicts" => {
+            let on = p["stop"].as_bool().ok_or("parameter stop is missing")?;
+            s.change(|c| entry(c, "conflicts", json!({}))["stop"] = json!(on));
+        }
+        "stop_conflict" => conflicts::stop_system(s, text(p, "name")?)?,
         "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
         "set_homeassistant" => {
             let link = |h: &Value| [h["url"].clone(), h["token"].clone(), h["entities"].clone()];
@@ -498,7 +503,10 @@ fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
 }
 
 fn state(s: &Shared) -> Value {
-    let mut config = s.cfg.lock().unwrap().data.clone();
+    let (mut config, conflicts_on) = {
+        let c = s.cfg.lock().unwrap();
+        (c.data.clone(), conflicts::enabled(&c))
+    };
     // the token stays in the service
     let ha = &mut config["homeassistant"];
     ha["has_token"] = json!(ha["token"].as_str().is_some_and(|t| !t.is_empty()));
@@ -591,6 +599,7 @@ fn state(s: &Shared) -> Value {
         "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
         "hw_effects": BUILTIN["hw_effects"], "uptime": s.started.elapsed().as_secs_f64(), "config": config,
+        "conflicts": {"stop": conflicts_on, "programs": s.conflicts.describe()},
         "razer_module": crate::razer_module::describe(),
     })
 }

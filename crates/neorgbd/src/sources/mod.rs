@@ -36,14 +36,6 @@ pub struct Found {
     pub kind: &'static str,
 }
 
-/// A program that fights with ours over a device.  Only data for now.
-pub struct Conflict {
-    pub name: &'static str,
-    /// `light`, `mouse` or `keyboard`.
-    pub kind: &'static str,
-    pub root: bool,
-}
-
 /// Runs a function while holding the lock of the USB device at `place`: for a source that talks
 /// to a device while it scans.  One command with its answer at a time.
 pub type Usb<'a> = &'a dyn Fn(&str, &mut dyn FnMut());
@@ -68,10 +60,15 @@ pub trait Source {
     fn updated(&mut self, _node: &str) -> bool {
         false
     }
+    /// The computer woke up: devices may have lost what only lasts as long as their power.
+    fn woke(&mut self) {}
+    /// The service ends: undo what only makes sense while it runs.
+    fn stop(&mut self, _usb: Usb) {}
     /// Read the device again the next time `scan` runs.
     fn forget(&mut self, node: &str);
     fn devices(&self) -> Vec<Found>;
-    /// The settings of a device as in the contract, in the order shown.
+    /// The settings of a device as in the contract, in the order shown.  One with `"keep": true`
+    /// is not stored by the device: the last value set is kept here and set again when needed.
     fn describe(&self, node: &str) -> Vec<Value>;
     /// A text for the end of the device's settings.
     fn note(&self) -> Option<&'static str> {
@@ -85,9 +82,6 @@ pub trait Source {
     fn change(&mut self, node: &str, id: &str, value: &Value) -> Result<(), String>;
     /// Everything the device stores, raw.  Written once before the first change.
     fn backup(&self, node: &str) -> Value;
-    fn conflicts(&self) -> &'static [Conflict] {
-        &[]
-    }
 }
 
 pub type Make = fn() -> Option<Box<dyn Source>>;
@@ -136,7 +130,7 @@ fn key(node: &str, kind: &str, ids: &str, nodes: &watch::Nodes, lights: &[Value]
 }
 
 /// `1e7d:2cb6` from the kernel's `0003:00001E7D:00002CB6`.
-fn hid_ids(nodes: &watch::Nodes, node: &str) -> String {
+pub(crate) fn hid_ids(nodes: &watch::Nodes, node: &str) -> String {
     let id = nodes.get(node).map_or("", |(_, id)| id);
     let part = |i: usize| id.split(':').nth(i).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0);
     format!("{:04x}:{:04x}", part(1), part(2))
@@ -157,6 +151,8 @@ pub struct Hub {
     orders: Mutex<Vec<Order>>,
     /// Counts up to make all sources look for devices now; each remembers the last number.
     scan: AtomicU64,
+    /// Counts the times the computer woke up.
+    woken: AtomicU64,
 }
 
 fn setting<'a>(entry: &'a Value, id: &str) -> Option<&'a Value> {
@@ -187,6 +183,16 @@ fn merge(into: &mut Value, from: &Value) {
 impl Hub {
     pub fn rescan(&self) {
         self.scan.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn woke(&self) {
+        self.woken.fetch_add(1, Ordering::Relaxed);
+        self.rescan();
+    }
+
+    /// Whether the source with this rank has a device.
+    pub fn any(&self, rank: usize) -> bool {
+        self.parts.lock().unwrap().get(&rank).is_some_and(|p| !p.is_empty())
     }
 
     fn publish(&self, rank: usize, key: &str, entry: Value) {
@@ -405,8 +411,13 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
     let _retract = Retract(shared, rank);
     let hub = &shared.settings;
     let mut known: Vec<Known> = vec![];
-    let (mut seen, mut looked) = (0, Instant::now());
+    let (mut seen, mut woken, mut looked) = (0, hub.woken.load(Ordering::Relaxed), Instant::now());
     while !shared.stopping() {
+        let wakes = hub.woken.load(Ordering::Relaxed);
+        if wakes != woken {
+            woken = wakes;
+            src.woke();
+        }
         let asked = hub.scan.load(Ordering::Relaxed);
         if asked != seen || looked.elapsed() >= LOOK_AGAIN {
             seen = asked;
@@ -436,19 +447,25 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    src.stop(&|place, f| locked(shared, place, f));
+}
+
+/// Run `f` while holding the lock of the USB device at `place`.
+fn locked(shared: &Shared, place: &str, f: &mut dyn FnMut()) {
+    let lock = shared.usb_lock(place);
+    let _usb = lock.lock();
+    f();
 }
 
 fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Known>) {
     let nodes = watch::nodes();
     let lights = shared.view.lock().unwrap().devices.clone();
     let excluded = |key: &str| shared.cfg.lock().unwrap().device(key)["disabled"] == json!(true);
-    let skip = |node: &str, kind: &str| excluded(&key(node, kind, &hid_ids(&nodes, node), &nodes, &lights));
-    let usb = |place: &str, f: &mut dyn FnMut()| {
-        let lock = shared.usb_lock(place);
-        let _usb = lock.lock();
-        f();
+    let skip = |node: &str, kind: &str| {
+        let ids = hid_ids(&nodes, node);
+        shared.conflicts.holds(&ids) || excluded(&key(node, kind, &ids, &nodes, &lights))
     };
-    src.scan_with(&nodes, &skip, &usb);
+    src.scan_with(&nodes, &skip, &|place, f| locked(shared, place, f));
     *known = src
         .devices()
         .into_iter()
@@ -469,6 +486,36 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
             shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
         }
     }
+    for d in known.iter() {
+        restore(shared, rank, src, d);
+    }
+}
+
+/// Set again what the user chose and the device does not store, if it is different now.
+fn restore(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known) {
+    let wanted = shared.cfg.lock().unwrap().device(&d.key)["settings"].clone();
+    let Some(wanted) = wanted.as_object().filter(|w| !w.is_empty()) else { return };
+    if shared.settings.queued(rank, &d.key) {
+        return;
+    }
+    let mut done = false;
+    for s in src.describe(&d.found.node) {
+        let Some((id, value)) = s["id"].as_str().and_then(|id| Some((id, wanted.get(id)?))) else { continue };
+        if s["keep"] != true || !s["needs"].is_null() || s["value"] == *value || validate(&s, value).is_err() {
+            continue;
+        }
+        let mut result = Ok(());
+        locked(shared, &d.place, &mut || result = src.change(&d.found.node, id, value));
+        match result {
+            Ok(()) => eprintln!("INFO {}: {id} set again", d.found.name),
+            Err(e) => eprintln!("WARNING {}: {id} could not be set again: {e}", d.found.name),
+        }
+        done = true;
+    }
+    // `describe` above counts as shown, so what it said has to reach the app
+    if done {
+        shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+    }
 }
 
 fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &str, value: &Value) -> bool {
@@ -485,6 +532,9 @@ fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &st
         eprintln!("WARNING {}: {e}", d.found.name);
     }
     let e = entry(src, &d.found, error.as_deref());
+    if error.is_none() && setting(&e, id).is_some_and(|s| s["keep"] == true) {
+        shared.change(|c| c["devices"][&d.key]["settings"][id] = value.clone());
+    }
     // otherwise the app already shows what comes next
     if error.is_some() || !shared.settings.queued(rank, &d.key) {
         shared.settings.publish(rank, &d.key, e);

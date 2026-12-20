@@ -427,3 +427,45 @@ fn a_ended_source_takes_back_what_it_published() {
     drop(Retract(&shared, 3));
     assert!(shared.settings.view().is_empty());
 }
+
+fn fake_keeps() -> Option<Box<dyn Source>> {
+    let mut kept = switch("kept", false);
+    kept["keep"] = json!(true);
+    Some(Box::new(Fake { name: "fake-keeps", settings: vec![kept, switch("stored", false)], mode: Mode::Works }))
+}
+
+#[test]
+fn what_the_device_does_not_store_is_set_again() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    LOG.lock().unwrap().clear();
+    let dir = dir("keeps");
+    let shared = Shared::new(Config::load(&dir), Default::default());
+    let source = || {
+        let threads = spawn(&shared, &[fake_keeps]);
+        shared.stop.store(false, Ordering::Relaxed);
+        shared.settings.rescan();
+        until("the device", || settings_of(&shared)[KEY].is_object());
+        threads
+    };
+    let end = |threads: Vec<std::thread::JoinHandle<()>>| {
+        shared.stop.store(true, Ordering::Relaxed);
+        threads.into_iter().for_each(|t| drop(t.join()));
+    };
+    let t = source();
+    assert!(logged("fake-keeps").is_empty(), "nothing was chosen yet");
+    set(&shared, "kept", json!(true)).unwrap();
+    set(&shared, "stored", json!(true)).unwrap();
+    until("the changes", || logged("fake-keeps").len() == 2);
+    until("the note", || shared.cfg.lock().unwrap().device(KEY)["settings"] == json!({"kept": true}));
+    end(t);
+    // the service starts again, the device has forgotten it
+    LOG.lock().unwrap().clear();
+    let t = source();
+    until("it is set again", || logged("fake-keeps") == [("kept".to_string(), json!(true))]);
+    until("the app sees it", || settings_of(&shared)[KEY]["settings"][0]["value"] == true);
+    shared.settings.rescan();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(logged("fake-keeps").len(), 1, "once is enough");
+    end(t);
+    std::fs::remove_dir_all(dir).unwrap();
+}

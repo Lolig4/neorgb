@@ -1,0 +1,665 @@
+{
+  "devices": [
+    {
+      "key": "mouse:1532:00aa:1-10",
+      "kind": "mouse",
+      "name": "Razer Basilisk V3 Pro (Wired)",
+      "label": "",
+      "firmware": "",
+      "status": "ok",
+      "error": "",
+      "path": "/dev/hidraw10",
+      "zones": [],
+      "fans": []
+    },
+    {
+      "key": "keyboard:1532:026b:1-11",
+      "kind": "keyboard",
+      "name": "Razer Huntsman V2 Tenkeyless",
+      "label": "",
+      "firmware": "",
+      "status": "ok",
+      "error": "",
+      "path": "/dev/hidraw11",
+      "zones": [],
+      "fans": []
+    },
+    {
+      "key": "mouse:1532:0015:1-12",
+      "kind": "mouse",
+      "name": "Razer Naga",
+      "label": "",
+      "firmware": "",
+      "status": "ok",
+      "error": "",
+      "path": "/dev/hidraw12",
+      "zones": [],
+      "fans": []
+    },
+    {
+      "key": "mouse:1532:00da:1-13",
+      "kind": "mouse",
+      "name": "Razer Cobra HyperSpeed",
+      "label": "",
+      "firmware": "",
+      "status": "ok",
+      "error": "",
+      "path": "/dev/hidraw13",
+      "zones": [],
+      "fans": []
+    }
+  ],
+  "config": {
+    "homeassistant": {
+      "url": "http://homeassistant.local:8123",
+      "has_token": true,
+      "entities": [
+        "switch.licht_1",
+        "light.decke"
+      ],
+      "enabled": true,
+      "threshold": 54,
+      "max_rate": 10
+    },
+    "devices": {},
+    "lighting": {}
+  },
+  "ha": {
+    "active": true,
+    "on": false,
+    "level": 0.31,
+    "flashes": 12,
+    "test": null
+  },
+  "zones": [],
+  "fans": [],
+  "uptime": 100,
+  "settings": {
+    "mouse:1532:00aa:1-10": {
+      "name": "Razer Basilisk V3 Pro (Wired)",
+      "ids": "1532:00aa",
+      "node": "hidraw10",
+      "kind": "mouse",
+      "error": null,
+      "note": "Sent to the device and kept there, as far as the device does that. NeoRGB makes a backup before the first change.",
+      "settings": [
+        {
+          "id": "rate",
+          "name": "Polling rate",
+          "type": "choice",
+          "value": 1000,
+          "options": [
+            {
+              "value": 125,
+              "name": "125"
+            },
+            {
+              "value": 500,
+              "name": "500"
+            },
+            {
+              "value": 1000,
+              "name": "1000"
+            }
+          ],
+          "unit": "Hz"
+        },
+        {
+          "id": "dpi",
+          "name": "DPI steps",
+          "type": "steps",
+          "value": [
+            {
+              "dpi": 800,
+              "active": false,
+              "enabled": true,
+              "switchable": false
+            },
+            {
+              "dpi": 1600,
+              "active": true,
+              "enabled": true,
+              "switchable": false
+            },
+            {
+              "dpi": 3200,
+              "active": false,
+              "enabled": true,
+              "switchable": false
+            }
+          ],
+          "min": 100,
+          "max": 30000
+        },
+        {
+          "id": "scroll_mode",
+          "name": "Scroll mode",
+          "type": "choice",
+          "value": 0,
+          "group": "Scroll wheel",
+          "options": [
+            {
+              "value": 0,
+              "name": "Notched"
+            },
+            {
+              "value": 1,
+              "name": "Free spinning"
+            }
+          ]
+        },
+        {
+          "id": "scroll_acceleration",
+          "name": "Scroll acceleration",
+          "type": "switch",
+          "value": true,
+          "group": "Scroll wheel"
+        },
+        {
+          "id": "scroll_smart_reel",
+          "name": "Smart reel",
+          "type": "switch",
+          "value": false,
+          "group": "Scroll wheel"
+        },
+        {
+          "id": "battery",
+          "name": "Battery",
+          "type": "info",
+          "value": 80,
+          "group": "Power",
+          "unit": "%"
+        },
+        {
+          "id": "charging",
+          "name": "Charging",
+          "type": "info",
+          "value": "No",
+          "group": "Power"
+        },
+        {
+          "id": "low_battery",
+          "name": "Low battery warning at",
+          "type": "number",
+          "value": 15,
+          "group": "Power",
+          "min": 5,
+          "max": 25,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "id": "idle_time",
+          "name": "Sleep after",
+          "type": "number",
+          "value": 300,
+          "group": "Power",
+          "min": 60,
+          "max": 900,
+          "step": 60,
+          "unit": "s"
+        },
+        {
+          "id": "tilt_hwheel",
+          "name": "Scroll sideways",
+          "group": "Wheel tilt",
+          "type": "switch",
+          "keep": true,
+          "value": true,
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "tilt_repeat_delay",
+          "name": "Repeat after",
+          "group": "Wheel tilt",
+          "type": "number",
+          "keep": true,
+          "value": 250,
+          "min": 0,
+          "max": 1000,
+          "step": 50,
+          "unit": "ms",
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "tilt_repeat",
+          "name": "Repeat every",
+          "group": "Wheel tilt",
+          "type": "number",
+          "keep": true,
+          "value": 33,
+          "min": 0,
+          "max": 200,
+          "step": 1,
+          "unit": "ms",
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "firmware",
+          "name": "Firmware",
+          "type": "info",
+          "value": "v1.2",
+          "group": "Device"
+        },
+        {
+          "id": "serial",
+          "name": "Serial number",
+          "type": "info",
+          "value": "XX0000000000",
+          "group": "Device"
+        }
+      ]
+    },
+    "keyboard:1532:026b:1-11": {
+      "name": "Razer Huntsman V2 Tenkeyless",
+      "ids": "1532:026b",
+      "node": "hidraw11",
+      "kind": "keyboard",
+      "error": null,
+      "note": "Sent to the device and kept there, as far as the device does that. NeoRGB makes a backup before the first change.",
+      "settings": [
+        {
+          "id": "rate",
+          "name": "Polling rate",
+          "type": "choice",
+          "value": 1000,
+          "options": [
+            {
+              "value": 125,
+              "name": "125"
+            },
+            {
+              "value": 250,
+              "name": "250"
+            },
+            {
+              "value": 500,
+              "name": "500"
+            },
+            {
+              "value": 1000,
+              "name": "1000"
+            },
+            {
+              "value": 2000,
+              "name": "2000"
+            },
+            {
+              "value": 4000,
+              "name": "4000"
+            },
+            {
+              "value": 8000,
+              "name": "8000"
+            }
+          ],
+          "unit": "Hz"
+        },
+        {
+          "id": "keyswitch",
+          "name": "Key switch optimisation",
+          "type": "choice",
+          "value": 1,
+          "options": [
+            {
+              "value": 0,
+              "name": "Typing"
+            },
+            {
+              "value": 1,
+              "name": "Gaming"
+            }
+          ]
+        },
+        {
+          "id": "game_light",
+          "name": "Game mode light",
+          "type": "switch",
+          "value": false,
+          "group": "Indicator lights"
+        },
+        {
+          "id": "macro_light",
+          "name": "Macro light",
+          "type": "switch",
+          "value": false,
+          "group": "Indicator lights"
+        },
+        {
+          "id": "macro_light_effect",
+          "name": "Macro light effect",
+          "type": "choice",
+          "value": 0,
+          "group": "Indicator lights",
+          "options": [
+            {
+              "value": 0,
+              "name": "Steady"
+            },
+            {
+              "value": 1,
+              "name": "Blinking"
+            },
+            {
+              "value": 2,
+              "name": "Pulsing"
+            }
+          ]
+        },
+        {
+          "id": "key_super",
+          "name": "Windows key",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": true,
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "key_alt_tab",
+          "name": "Alt+Tab",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": false,
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "key_alt_f4",
+          "name": "Alt+F4",
+          "group": "Blocked keys",
+          "type": "switch",
+          "keep": true,
+          "value": false,
+          "hint": "Not stored in the device: NeoRGB sets it again whenever it starts."
+        },
+        {
+          "id": "firmware",
+          "name": "Firmware",
+          "type": "info",
+          "value": "v1.0",
+          "group": "Device"
+        }
+      ]
+    },
+    "mouse:1532:0015:1-12": {
+      "name": "Razer Naga",
+      "ids": "1532:0015",
+      "node": "hidraw12",
+      "kind": "mouse",
+      "error": null,
+      "note": "Sent to the device and kept there, as far as the device does that. NeoRGB makes a backup before the first change.",
+      "settings": [
+        {
+          "id": "dpi",
+          "name": "DPI",
+          "type": "number",
+          "value": 741,
+          "min": 100,
+          "max": 5600,
+          "step": 50
+        },
+        {
+          "id": "light.logo.effect",
+          "name": "Effect",
+          "group": "Logo light",
+          "type": "choice",
+          "value": "on",
+          "options": [
+            {
+              "value": "none",
+              "name": "Off"
+            },
+            {
+              "value": "on",
+              "name": "On"
+            }
+          ],
+          "hint": "The device cannot say which effect is set: this shows what was last set here."
+        },
+        {
+          "id": "light.scroll.effect",
+          "name": "Effect",
+          "group": "Scroll wheel light",
+          "type": "choice",
+          "value": null,
+          "options": [
+            {
+              "value": "none",
+              "name": "Off"
+            },
+            {
+              "value": "on",
+              "name": "On"
+            }
+          ],
+          "hint": "The device cannot say which effect is set: this shows what was last set here."
+        },
+        {
+          "id": "light.backlight.effect",
+          "name": "Effect",
+          "group": "Backlight",
+          "type": "choice",
+          "value": null,
+          "options": [
+            {
+              "value": "none",
+              "name": "Off"
+            },
+            {
+              "value": "on",
+              "name": "On"
+            }
+          ],
+          "hint": "The device cannot say which effect is set: this shows what was last set here."
+        },
+        {
+          "id": "firmware",
+          "name": "Firmware",
+          "type": "info",
+          "value": "v0.0",
+          "group": "Device"
+        }
+      ]
+    },
+    "mouse:1532:00da:1-13": {
+      "name": "Razer Cobra HyperSpeed",
+      "ids": "1532:00da",
+      "node": "hidraw13",
+      "kind": "mouse",
+      "error": null,
+      "note": "Sent to the device and kept there, as far as the device does that. NeoRGB makes a backup before the first change.",
+      "settings": [
+        {
+          "id": "rate",
+          "name": "Polling rate",
+          "type": "choice",
+          "value": 1000,
+          "options": [
+            {
+              "value": 125,
+              "name": "125"
+            },
+            {
+              "value": 500,
+              "name": "500"
+            },
+            {
+              "value": 1000,
+              "name": "1000"
+            }
+          ],
+          "unit": "Hz"
+        },
+        {
+          "id": "battery",
+          "name": "Battery",
+          "type": "info",
+          "value": 0,
+          "group": "Power",
+          "unit": "%"
+        },
+        {
+          "id": "charging",
+          "name": "Charging",
+          "type": "info",
+          "value": "No",
+          "group": "Power"
+        },
+        {
+          "id": "low_battery",
+          "name": "Low battery warning at",
+          "type": "number",
+          "value": 0,
+          "group": "Power",
+          "min": 5,
+          "max": 25,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "id": "idle_time",
+          "name": "Sleep after",
+          "type": "number",
+          "value": 0,
+          "group": "Power",
+          "min": 60,
+          "max": 900,
+          "step": 60,
+          "unit": "s"
+        },
+        {
+          "id": "light.main.effect",
+          "name": "Effect",
+          "group": "Light",
+          "type": "choice",
+          "value": "static",
+          "options": [
+            {
+              "value": "none",
+              "name": "Off"
+            },
+            {
+              "value": "static",
+              "name": "Steady"
+            },
+            {
+              "value": "spectrum",
+              "name": "Colour cycle"
+            },
+            {
+              "value": "wave",
+              "name": "Wave"
+            }
+          ],
+          "hint": "The device cannot say which effect is set: this shows what was last set here."
+        },
+        {
+          "id": "light.main.color",
+          "name": "Colour",
+          "group": "Light",
+          "type": "color",
+          "value": "#22d3ee",
+          "hint": "The device cannot say its colour: this shows what was last set here."
+        },
+        {
+          "id": "light.main.direction",
+          "name": "Direction",
+          "group": "Light",
+          "type": "choice",
+          "value": 1,
+          "options": [
+            {
+              "value": 1,
+              "name": "Left to right"
+            },
+            {
+              "value": 2,
+              "name": "Right to left"
+            }
+          ]
+        },
+        {
+          "id": "light.main.brightness",
+          "name": "Brightness",
+          "group": "Light",
+          "type": "number",
+          "value": 100,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "id": "light.logo.effect",
+          "name": "Effect",
+          "group": "Logo light",
+          "type": "choice",
+          "value": null,
+          "options": [
+            {
+              "value": "none",
+              "name": "Off"
+            },
+            {
+              "value": "static",
+              "name": "Steady"
+            },
+            {
+              "value": "spectrum",
+              "name": "Colour cycle"
+            },
+            {
+              "value": "wave",
+              "name": "Wave"
+            }
+          ],
+          "hint": "The device cannot say which effect is set: this shows what was last set here."
+        },
+        {
+          "id": "light.logo.color",
+          "name": "Colour",
+          "group": "Logo light",
+          "type": "color",
+          "value": "#ffffff",
+          "hint": "The device cannot say its colour: this shows what was last set here."
+        },
+        {
+          "id": "light.logo.direction",
+          "name": "Direction",
+          "group": "Logo light",
+          "type": "choice",
+          "value": 1,
+          "options": [
+            {
+              "value": 1,
+              "name": "Left to right"
+            },
+            {
+              "value": 2,
+              "name": "Right to left"
+            }
+          ]
+        },
+        {
+          "id": "light.logo.brightness",
+          "name": "Brightness",
+          "group": "Logo light",
+          "type": "number",
+          "value": 50,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%"
+        },
+        {
+          "id": "firmware",
+          "name": "Firmware",
+          "type": "info",
+          "value": "v0.0",
+          "group": "Device"
+        }
+      ]
+    }
+  }
+}

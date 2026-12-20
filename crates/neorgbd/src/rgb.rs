@@ -5,7 +5,7 @@ use crate::effects::{Engine, Zone, num, resolve_screen_layout, screen_zones};
 use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
-use crate::{CountTest, Shared, View, lighting};
+use crate::{CountTest, Shared, View, conflicts, lighting};
 use openrgb_sys::{Color, Device, DeviceType, Error, Options, Session, ZoneType};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -27,6 +27,8 @@ struct Dev<'s> {
     key: String,
     label: String,
     disabled: bool,
+    /// Another program controls it, and we leave it alone.
+    held: bool,
     direct: bool,
     /// Our zones with the index of the device's zone.
     zones: Vec<(u32, Zone)>,
@@ -62,7 +64,8 @@ impl Dev<'_> {
             })
             .collect();
         let mut d = json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
-               "status": if self.disabled { "disabled" } else { "ok" }, "error": "", "path": i.location,
+               "status": if self.disabled { "disabled" } else if self.held { "offline" } else { "ok" },
+               "error": if self.held { conflicts::HELD } else { "" }, "path": i.location,
                "zones": self.zones.iter().map(|(_, z)| &z.id).collect::<Vec<_>>(), "fans": [], "orgb_zones": zones});
         if let Some(w) = &self.wled {
             d["kind"] = json!("wled");
@@ -153,6 +156,7 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
                 *shared.batteries.lock().unwrap() = devs.iter().filter(|d| d.direct).filter_map(charge).collect();
                 let nodes = watch::nodes();
                 let locked = watch::locked(&nodes);
+                watch.rebound(watch::births(&nodes), looked);
                 if watch.look(watch::uptime(), looked, nodes, locked) {
                     eprintln!("INFO standby or a change of devices: looking for devices again");
                     break;
@@ -226,6 +230,7 @@ fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
         key,
         label,
         disabled: false,
+        held: false,
         direct: false,
         zones: vec![],
         sent: HashMap::new(),
@@ -251,14 +256,19 @@ fn name(devs: &mut [Dev]) {
 /// Apply the device settings: exclusions, LED counts, direct mode.  Then publish.
 fn prepare(shared: &Shared, devs: &mut [Dev]) {
     let light = shared.cfg.lock().unwrap().data["lighting"].clone();
+    let nodes = watch::nodes();
+    let hid_ids = |nodes: &watch::Nodes, location: &str| {
+        location.strip_prefix("HID: /dev/").map(|n| crate::sources::hid_ids(nodes, n)).unwrap_or_default()
+    };
     for d in devs.iter_mut() {
         let cfg = shared.cfg.lock().unwrap().device(&d.key).clone();
         d.disabled = cfg["disabled"] == json!(true);
+        d.held = shared.conflicts.holds(&hid_ids(&nodes, &d.dev.info().location));
         d.split = cfg["split"].as_array().into_iter().flatten().filter_map(|v| Some(v.as_u64()? as usize)).collect();
         d.direct = false;
         d.zones.clear();
         d.sent.clear();
-        if d.disabled {
+        if d.disabled || d.held {
             continue; // never touch an excluded device
         }
         if let Err(e) = end_trial(d) {

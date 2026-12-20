@@ -23,6 +23,17 @@ pub struct Watch {
     /// Nodes we may not open, as `locked()` gives them.
     locked: HashSet<String>,
     due: Option<Instant>,
+    /// What tells a node from an earlier one with the same name, see [`births`].
+    births: BTreeMap<String, u64>,
+}
+
+/// A number per node that is new when the node was made anew.  Another kernel driver that takes
+/// over a device gives it a new node with the old name in the old place; handles to the old one
+/// are dead.
+pub fn births(nodes: &Nodes) -> BTreeMap<String, u64> {
+    use std::os::unix::fs::MetadataExt;
+    let born = |n: &String| Some((n.clone(), std::fs::symlink_metadata(format!("/sys/class/hidraw/{n}")).ok()?.ino()));
+    nodes.keys().filter_map(born).collect()
 }
 
 pub fn nodes() -> Nodes {
@@ -66,6 +77,15 @@ impl Watch {
         self.nodes = nodes;
         self.locked = locked;
         self.due = None;
+    }
+
+    /// Once a second, before `look`: whether one of our devices got another kernel driver.
+    pub fn rebound(&mut self, births: BTreeMap<String, u64>, now: Instant) {
+        let ours = |n: &String| self.nodes.get(n).is_some_and(|(_, id)| self.ours.contains(id));
+        if births.iter().any(|(n, b)| self.births.get(n).is_some_and(|old| old != b) && ours(n)) {
+            self.due = Some(now + SETTLE);
+        }
+        self.births = births;
     }
 
     /// Once a second; a reason to detect again, as soon as things have settled.
@@ -149,6 +169,23 @@ mod tests {
         w.detected(again, HashSet::new(), ["HID: /dev/hidraw7"].into_iter());
         pad.extend(set(&[("hidraw4", "pad.10", "P")]));
         assert_eq!(wait(&mut w, 60.0, at(60), &pad), Some(3));
+    }
+
+    #[test]
+    fn another_kernel_driver_under_the_same_name() {
+        let (mut w, t) = (Watch::default(), Instant::now());
+        let at = |s| t + Duration::from_secs(s);
+        let all = set(&[("hidraw1", "kb.1", "K"), ("hidraw2", "wheel.2", "W")]);
+        let born = |a, b| BTreeMap::from([("hidraw1".to_string(), a), ("hidraw2".to_string(), b)]);
+        w.detected(all.clone(), HashSet::new(), ["HID: /dev/hidraw1"].into_iter());
+        w.rebound(born(10, 11), t);
+        assert_eq!(wait(&mut w, 0.0, t, &all), None);
+        w.rebound(born(10, 12), at(10)); // not ours
+        assert_eq!(wait(&mut w, 10.0, at(10), &all), None);
+        w.rebound(born(13, 12), at(20));
+        assert_eq!(wait(&mut w, 20.0, at(20), &all), Some(3));
+        w.rebound(born(13, 12), at(30));
+        assert_eq!(wait(&mut w, 30.0, at(30), &all), None);
     }
 
     #[test]

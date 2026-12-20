@@ -1,6 +1,6 @@
 //! libratbag: what mice store themselves (DPI, polling rate, buttons, their own light).
 
-use super::{Conflict, Found, Source, text};
+use super::{Found, Source, text};
 use crate::watch;
 use ratbag_sys::{Mouse, Session};
 use serde_json::{Value, json};
@@ -85,13 +85,6 @@ impl Source for Ratbag {
 
     fn backup(&self, node: &str) -> Value {
         self.mouse(node).map_or(Value::Null, Mouse::describe)
-    }
-
-    fn conflicts(&self) -> &'static [Conflict] {
-        &[
-            Conflict { name: "ratbagd", kind: "mouse", root: true },
-            Conflict { name: "piper", kind: "mouse", root: false },
-        ]
     }
 }
 

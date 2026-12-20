@@ -74,6 +74,7 @@ fn follow(shared: &Shared, event: Event) -> zbus::Result<()> {
             // woken up, or the shutdown was called off
             shared.halting.store(false, Ordering::Relaxed);
             shared.sleeping.store(false, Ordering::Relaxed);
+            shared.settings.woke();
             held = hold();
         }
     }
