@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.3.1
+Version:        1.3.2
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,13 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.2-1
+- App: Much faster: idle it needs a tenth to a thirtieth of the CPU time it took before, on every page
+- Lighting: Screen layout: a dragged device sticks to the mouse, smooth also after dropping
+- Lighting: Screen layout: the screen picture shows at once and stays still while dragging
+- Lighting: WLED: the layout editor can be opened, and starts with one strip per segment
+- Devices: Mouse light colour shows and hides at once
+
 * Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.1-1
 - Devices: Mouse buttons: the actions are grouped in one clear list
 - Devices: Battery level of every device that reports one

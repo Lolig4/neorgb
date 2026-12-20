@@ -1,3 +1,18 @@
+neorgb (1.3.2-1) unstable; urgency=medium
+
+  [ App ]
+  * Much faster: idle it needs a tenth to a thirtieth of the CPU time it took before, on every page.
+
+  [ Lighting ]
+  * Screen layout: a dragged device sticks to the mouse, smooth also after dropping.
+  * Screen layout: the screen picture shows at once and stays still while dragging.
+  * WLED: the layout editor can be opened, and starts with one strip per segment.
+
+  [ Devices ]
+  * Mouse light colour shows and hides at once.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Sun, 20 Dec 2026 22:20:00 +0100
+
 neorgb (1.3.1-1) unstable; urgency=medium
 
   [ Devices ]
