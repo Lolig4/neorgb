@@ -20,7 +20,7 @@ Column {
         var wide = ["steps", "buttons", "equalizer", "parametric_eq"], out = [], all = device.settings || []
         for (var i = 0; i < all.length; i++) {
             var s = all[i], last = out[out.length - 1]
-            if (known.indexOf(s.type) < 0) continue
+            if (known.indexOf(s.type) < 0 || s.part_of) continue     // a part is drawn by the setting it belongs to
             var alone = wide.indexOf(s.type) >= 0, group = s.light && driven ? light : s.group
             if (group && !alone && last && !last.wide && last.group === group) last.items.push(s)
             else out.push({ group: alone ? "" : group || "", wide: alone, items: [s] })
@@ -143,7 +143,8 @@ Column {
                                                 NSlider { implicitWidth: 260; from: ld.s.min; to: ld.s.max; stepSize: ld.s.step || 0; set: (ld.s.value || [])[index] || 0
                                                     onPressedChanged: if (!pressed) { var v = (ld.s.value || []).slice(); v[index] = value; ds.set(ld.s.id, v) } } } } } }
                                 Component { id: cParametric
-                                    ParametricEq { setting: ld.s; width: ld.width; onChange: function (v) { ds.set(ld.s.id, v) } } }
+                                    ParametricEq { setting: ld.s; width: ld.width; onChange: function (v) { ds.set(ld.s.id, v) }
+                                        onToggle: function (on) { ds.set(ld.s.toggle, on) } } }
                                 Component { id: cInfo
                                     Text { color: Theme.text; font.pixelSize: 13; text: qsTr(String(ld.s.value === undefined || ld.s.value === null ? "" : ld.s.value)) + (ld.s.unit ? " " + ld.s.unit : "") } }
                             }

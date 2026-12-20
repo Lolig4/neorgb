@@ -61,14 +61,14 @@ fn battery(percent: Option<u8>, charging: bool) -> Battery {
 #[test]
 fn only_what_the_headset_can_do_is_offered() {
     let list = settings(&a50(), &State::default());
-    assert_eq!(ids(&list), ["sidetone", "volume", "parametric_eq", "noise_filter", "lights"]);
+    assert_eq!(ids(&list), ["sidetone", "volume", "eq_enabled", "parametric_eq", "noise_filter", "lights"]);
     assert!(settings(&plain(&[]), &State::default()).is_empty());
 }
 
 #[test]
 fn what_cannot_be_read_is_kept_and_what_can_is_not() {
     let list = settings(&a50(), &State::default());
-    for id in ["sidetone", "parametric_eq", "noise_filter", "lights"] {
+    for id in ["sidetone", "eq_enabled", "parametric_eq", "noise_filter", "lights"] {
         assert_eq!(get(&list, id)["keep"], true, "{id}");
     }
     assert!(get(&list, "volume")["keep"].is_null());
@@ -177,6 +177,35 @@ fn changes_become_the_matching_call() {
     let v = json!([band(100.0, 1.2), band(1.0 + 199.0, 0.0), band(400.0, 0.0), band(800.0, 0.0), band(900.0, 0.0)]);
     let Ok(Action::Parametric(b)) = p("parametric_eq", v) else { panic!() };
     assert_eq!(b[0].gain, 1.0);
+}
+
+#[test]
+fn the_equalizer_switched_off_sends_no_gain_and_keeps_the_curve() {
+    let l = a50();
+    let band = |f: f64, g: f64| json!({"freq": f, "gain": g, "q": 2.0, "filter": "peaking"});
+    let curve = json!([band(100.0, 6.0), band(200.0, -3.0), band(400.0, 1.0), band(800.0, 0.0), band(1600.0, 2.0)]);
+    let gains = |a: Result<Action, String>| match a {
+        Ok(Action::Parametric(b)) => b.iter().map(|b| (b.frequency, b.gain, b.q_factor)).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let mut s = State::default();
+    s.values.insert("parametric_eq".into(), curve.clone());
+    // off: the same bands, no gain
+    let off = gains(plan(&l, &s, "eq_enabled", &json!(false)));
+    assert_eq!(off, [(100.0, 0.0, 2.0), (200.0, 0.0, 2.0), (400.0, 0.0, 2.0), (800.0, 0.0, 2.0), (1600.0, 0.0, 2.0)]);
+    remember(&l, &mut s, "eq_enabled", &json!(false));
+    // a curve set while off is kept but not heard
+    assert!(gains(plan(&l, &s, "parametric_eq", &curve)).iter().all(|b| b.1 == 0.0));
+    let list = settings(&l, &s);
+    assert_eq!((get(&list, "eq_enabled")["value"].clone(), get(&list, "parametric_eq")["on"].clone()), (json!(false), json!(false)));
+    assert_eq!(get(&list, "parametric_eq")["value"], curve);
+    // on again: the curve comes back
+    let on = gains(plan(&l, &s, "eq_enabled", &json!(true)));
+    assert_eq!(on.iter().map(|b| b.1).collect::<Vec<_>>(), [6.0, -3.0, 1.0, 0.0, 2.0]);
+    // the switch belongs to the curve, which knows its way back to the start
+    let eq = get(&list, "parametric_eq");
+    assert_eq!((get(&list, "eq_enabled")["part_of"].clone(), eq["toggle"].clone()), (json!("parametric_eq"), json!("eq_enabled")));
+    assert_eq!(eq["default"], json!(default_bands(&parametric())));
 }
 
 #[test]

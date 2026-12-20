@@ -6,11 +6,13 @@ import "EqMath.js" as Eq
 // Parametric equalizer of a device: the summed response of its bands as a curve with one handle per
 // band (drag: frequency and gain, wheel: Q), the bands as buttons, the selected band's numbers below.
 // `setting` is the "parametric_eq" setting as the daemon sends it; `change(value)` carries the new
-// list of bands.
+// list of bands, `toggle(on)` the switch named in `setting.toggle`.  Reset goes back to `setting.default`.
 Column {
     id: eq
     property var setting: ({})
     signal change(var value)
+    signal toggle(bool on)
+    readonly property bool isOn: setting.on !== false
 
     spacing: 10
 
@@ -56,6 +58,12 @@ Column {
         if (!tick.running) { push(); tick.start() } else dirty = true
     }
     function flush() { tick.stop(); if (dirty) push() }
+    function reset() {
+        if (!setting.default) return
+        tick.stop(); dirty = false
+        work = setting.default.map(function (b) { return { freq: Number(b.freq), gain: Number(b.gain), q: Number(b.q), filter: b.filter } })
+        sel = 0; push()
+    }
     Timer { id: tick; interval: 100; onTriggered: if (eq.dirty) { eq.push(); tick.start() } }
 
     function edit(i, key, v) { work[i][key] = v; queue() }
@@ -84,6 +92,7 @@ Column {
 
     // The graph
     Rectangle {
+        enabled: eq.isOn; opacity: enabled ? 1 : 0.45
         id: frame
         width: parent.width; height: 300
         radius: 10; color: "#0e1117"; border.color: Theme.line
@@ -222,6 +231,7 @@ Column {
     // The bands
     Row {
         id: chips
+        enabled: eq.isOn; opacity: enabled ? 1 : 0.45
         width: parent.width; spacing: 4
         Repeater {
             model: eq.work.length
@@ -239,31 +249,38 @@ Column {
         }
     }
 
-    // The selected band
-    Flow {
-        id: detail
-        readonly property var b: eq.work[eq.sel] || ({ freq: eq.fr[0], gain: 0, q: 1, filter: eq.kinds[0] })
+    // The selected band, and on the right what concerns all of them
+    RowLayout {
         width: parent.width; spacing: 10
-        NCombo {
-            visible: eq.kinds.length > 1     // a device with one filter type has nothing to choose
-            width: 150
-            model: eq.kinds.map(function (k) { return eq.filterName(k) })
-            currentIndex: Math.max(eq.kinds.indexOf(detail.b.filter), 0)
-            onActivated: function (i) { if (eq.work.length) eq.edit(eq.sel, "filter", eq.kinds[i]) }
+        Flow {
+            id: detail
+            readonly property var b: eq.work[eq.sel] || ({ freq: eq.fr[0], gain: 0, q: 1, filter: eq.kinds[0] })
+            Layout.fillWidth: true; Layout.alignment: Qt.AlignTop; spacing: 10
+            enabled: eq.isOn; opacity: enabled ? 1 : 0.45
+            NCombo {
+                visible: eq.kinds.length > 1     // a device with one filter type has nothing to choose
+                width: 150
+                model: eq.kinds.map(function (k) { return eq.filterName(k) })
+                currentIndex: Math.max(eq.kinds.indexOf(detail.b.filter), 0)
+                onActivated: function (i) { if (eq.work.length) eq.edit(eq.sel, "filter", eq.kinds[i]) }
+            }
+            Row { spacing: 6
+                EqField { value: detail.b.freq; from: eq.fr[0]; to: eq.fr[1]; decimals: detail.b.freq < 100 ? 1 : 0
+                    stepOf: function (v, d) { return v + d * (v < 100 ? 1 : v < 1000 ? 5 : 50) }
+                    onEdited: function (v) { eq.edit(eq.sel, "freq", v) } }
+                Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Hz" } }
+            Row { spacing: 6
+                EqField { value: detail.b.gain; from: eq.gr[0]; to: eq.gr[1]; step: eq.gStep; decimals: eq.gStep < 0.1 ? 2 : eq.gStep < 1 ? 1 : 0
+                    enabled: Eq.hasGain(detail.b.filter)
+                    onEdited: function (v) { eq.edit(eq.sel, "gain", v) } }
+                Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "dB" } }
+            Row { spacing: 6
+                EqField { value: detail.b.q; from: eq.qr[0]; to: eq.qr[1]; step: 0.05; decimals: 2
+                    onEdited: function (v) { eq.edit(eq.sel, "q", v) } }
+                Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Q" } }
         }
-        Row { spacing: 6
-            EqField { value: detail.b.freq; from: eq.fr[0]; to: eq.fr[1]; decimals: detail.b.freq < 100 ? 1 : 0
-                stepOf: function (v, d) { return v + d * (v < 100 ? 1 : v < 1000 ? 5 : 50) }
-                onEdited: function (v) { eq.edit(eq.sel, "freq", v) } }
-            Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Hz" } }
-        Row { spacing: 6
-            EqField { value: detail.b.gain; from: eq.gr[0]; to: eq.gr[1]; step: eq.gStep; decimals: eq.gStep < 0.1 ? 2 : eq.gStep < 1 ? 1 : 0
-                enabled: Eq.hasGain(detail.b.filter)
-                onEdited: function (v) { eq.edit(eq.sel, "gain", v) } }
-            Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "dB" } }
-        Row { spacing: 6
-            EqField { value: detail.b.q; from: eq.qr[0]; to: eq.qr[1]; step: 0.05; decimals: 2
-                onEdited: function (v) { eq.edit(eq.sel, "q", v) } }
-            Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Q" } }
+        NSwitch { visible: !!eq.setting.toggle; Layout.alignment: Qt.AlignTop; text: qsTr("On"); checked: eq.isOn; onToggled: eq.toggle(checked) }
+        NButton { visible: !!eq.setting.default; Layout.alignment: Qt.AlignTop; text: qsTr("Reset"); onClicked: eq.reset() }
     }
 }
+

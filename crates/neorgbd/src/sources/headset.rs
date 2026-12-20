@@ -319,6 +319,11 @@ fn settings(l: &Layout, s: &State) -> Vec<Value> {
         out.push(kept(q, true));
     }
     if let Some(p) = l.para() {
+        // before the equalizer: set again at start, it decides what the curve after it sends
+        let on = eq_on(s);
+        let mut t = setting("eq_enabled", text("Equalizer on"), EQUALIZER, "switch", json!(on));
+        t["part_of"] = json!("parametric_eq");
+        out.push(kept(t, true));
         let step = if p.gain_step > 0.0 { p.gain_step } else { 0.5 };
         let mut q = setting(
             "parametric_eq",
@@ -332,6 +337,7 @@ fn settings(l: &Layout, s: &State) -> Vec<Value> {
         q["gain"] = json!([round3(p.gain_min), round3(p.gain_max), round3(step)]);
         q["q"] = json!([round3(p.q_min), round3(q_max(&p) as f32)]);
         q["filters"] = json!(filter_names(&p));
+        (q["toggle"], q["on"], q["default"]) = (json!("eq_enabled"), json!(on), json!(default_bands(&p)));
         out.push(kept(q, true));
     }
 
@@ -492,6 +498,19 @@ fn para_bands(p: &ParametricInfo, v: &Value) -> Result<Vec<ParametricBand>, Stri
         .collect()
 }
 
+/// Whether the parametric equalizer is on.  Off, the headset gets the bands without gain and the
+/// curve stays here, for when it is switched on again.
+fn eq_on(s: &State) -> bool {
+    s.values.get("eq_enabled").and_then(Value::as_bool).unwrap_or(true)
+}
+
+fn switched(mut bands: Vec<ParametricBand>, on: bool) -> Vec<ParametricBand> {
+    if !on {
+        bands.iter_mut().for_each(|b| b.gain = 0.0);
+    }
+    bands
+}
+
 /// The call that makes `id` take `value`.
 fn plan(l: &Layout, s: &State, id: &str, value: &Value) -> Result<Action, String> {
     let need = |c: u32| if l.has(c) { Ok(()) } else { Err(text("There is no such setting").to_string()) };
@@ -531,7 +550,12 @@ fn plan(l: &Layout, s: &State, id: &str, value: &Value) -> Result<Action, String
         }
         "parametric_eq" => {
             let p = l.para().ok_or(text("There is no such setting"))?;
-            Action::Parametric(para_bands(&p, value)?)
+            Action::Parametric(switched(para_bands(&p, value)?, eq_on(s)))
+        }
+        "eq_enabled" => {
+            let p = l.para().ok_or(text("There is no such setting"))?;
+            let curve = s.values.get("parametric_eq").cloned().unwrap_or_else(|| json!(default_bands(&p)));
+            Action::Parametric(switched(para_bands(&p, &curve)?, flag(value)?))
         }
         "mic_volume" => {
             need(cap::MICROPHONE_VOLUME)?;
