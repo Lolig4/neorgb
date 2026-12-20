@@ -137,6 +137,7 @@ extern "C" int neorgb_run(int argc, char **argv)
     Backend backend;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
+    backend.setEngine(&engine);
     QObject::connect(&backend, &Backend::languageChanged, &engine, [&engine] { engine.retranslate(); });
     engine.load(QUrl("qrc:/qml/Main.qml"));
     if (engine.rootObjects().isEmpty()) {

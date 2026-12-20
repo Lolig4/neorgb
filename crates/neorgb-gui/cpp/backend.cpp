@@ -1,6 +1,8 @@
 #include "backend.h"
 
+#include <QJSEngine>
 #include <QJSValue>
+#include <QJSValueIterator>
 #include <QApplication>
 #include <QClipboard>
 #include <QFileInfo>
@@ -35,9 +37,27 @@ static QByteArray toJson(const QVariant &v)
     return j.isObject() ? QJsonDocument(j.toObject()).toJson(QJsonDocument::Compact) : QByteArray("{}");
 }
 
-void Store::set(const QString &key, const QVariant &value)
+void Store::setEngine(QJSEngine *engine)
 {
-    d.insert(key, value);
+    m_engine = engine;
+    m_parse = engine->globalObject().property("JSON").property("parse");
+    for (auto it = waiting.cbegin(); it != waiting.cend(); ++it)
+        set(it.key(), it.value());
+    waiting.clear();
+}
+
+QJSValue Store::parse(const QString &json) const
+{
+    return m_parse.call({QJSValue(json)});
+}
+
+void Store::set(const QString &key, const QString &json)
+{
+    if (!m_engine) {
+        waiting.insert(key, json);
+        return;
+    }
+    d.insert(key, parse(json));
     static const bool trace = qEnvironmentVariableIsSet("NEORGB_TRACE_STORE");   // dev helper
     if (trace)
         fprintf(stderr, "store: %s changed\n", qPrintable(key));
@@ -154,20 +174,31 @@ void Backend::handleEvent(int kind, const QString &a, const QString &b)
 {
     switch (kind) {
     case NEO_EV_STORE:
-        m_store->set(a, fromJson(b.toUtf8().constData()));
+        m_store->set(a, b);
         break;
     case NEO_EV_STATE:
-        m_state = fromJson(a.toUtf8().constData());
+        m_state = a.toUtf8();
         emit stateChanged();
         break;
     case NEO_EV_FRAME:
-        m_frame = fromJson(a.toUtf8().constData());
+        if (m_frame.isUndefined())
+            break;   // no engine yet
+        m_frame = m_store->parse(a);
         emit frameChanged();
         break;
-    case NEO_EV_HISTORY:
-        m_history.insert(a, fromJson(b.toUtf8().constData()));
+    case NEO_EV_HISTORY: {
+        if (m_history.isUndefined())
+            break;
+        // a new object, so that bindings on backend.history see the change
+        QJSValue h = m_store->parse("{}");
+        QJSValueIterator it(m_history);
+        while (it.next())
+            h.setProperty(it.name(), it.value());
+        h.setProperty(a, m_store->parse(b));
+        m_history = h;
         emit historyChanged();
         break;
+    }
     case NEO_EV_MUTATED:
         QTimer::singleShot(60, this, &Backend::pollState);
         break;
@@ -175,6 +206,18 @@ void Backend::handleEvent(int kind, const QString &a, const QString &b)
         emit toast(a);
         break;
     }
+}
+
+void Backend::setEngine(QJSEngine *engine)
+{
+    m_store->setEngine(engine);
+    m_frame = m_store->parse("{}");
+    m_history = m_store->parse("{}");
+}
+
+QVariant Backend::state() const
+{
+    return fromJson(m_state.constData());
 }
 
 void Backend::pollState()
