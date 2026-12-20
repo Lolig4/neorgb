@@ -148,6 +148,7 @@ public:
     Q_INVOKABLE QString paramsText(const QVariant &params) const;   // what call() sends, for the smoke test
     Q_INVOKABLE void setPreview(bool on);
     Q_INVOKABLE void copyText(const QString &text);
+    Q_INVOKABLE QVariant keyNames() const;   // Linux key code -> what it types
     Q_INVOKABLE void setLanguage(const QString &lang);
     Q_INVOKABLE void startDaemon();
     Q_INVOKABLE void restartDaemon();

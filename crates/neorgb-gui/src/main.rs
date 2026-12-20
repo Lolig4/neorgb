@@ -6,6 +6,7 @@
 mod core;
 mod ffi;
 mod i18n;
+mod keys;
 mod lang;
 mod proto;
 mod store;

@@ -13,7 +13,7 @@ mod ffi {
     macro_rules! opaque {
         ($($name:ident)*) => { $(#[repr(C)] pub struct $name { _p: [u8; 0], _m: PhantomData<(*mut u8, PhantomPinned)> })* };
     }
-    opaque!(ratbag ratbag_device ratbag_profile ratbag_resolution ratbag_button ratbag_led udev udev_device udev_enumerate udev_list_entry);
+    opaque!(ratbag ratbag_device ratbag_profile ratbag_resolution ratbag_button ratbag_button_macro ratbag_led udev udev_device udev_enumerate udev_list_entry);
 
     #[repr(C)]
     pub struct ratbag_interface {
@@ -115,6 +115,29 @@ mod ffi {
         pub fn ratbag_button_get_key(b: *const ratbag_button) -> c_uint;
         pub fn ratbag_button_set_key(b: *mut ratbag_button, key: c_uint) -> c_int;
         pub fn ratbag_button_disable(b: *mut ratbag_button) -> c_int;
+        pub fn ratbag_button_get_macro(b: *mut ratbag_button) -> *mut ratbag_button_macro;
+        pub fn ratbag_button_set_macro(
+            b: *mut ratbag_button,
+            m: *const ratbag_button_macro,
+        ) -> c_int;
+        pub fn ratbag_button_macro_new(name: *const c_char) -> *mut ratbag_button_macro;
+        pub fn ratbag_button_macro_unref(m: *mut ratbag_button_macro) -> *mut ratbag_button_macro;
+        pub fn ratbag_button_macro_set_event(
+            m: *mut ratbag_button_macro,
+            i: c_uint,
+            t: c_int,
+            data: c_uint,
+        ) -> c_int;
+        pub fn ratbag_button_macro_get_event_type(
+            m: *const ratbag_button_macro,
+            i: c_uint,
+        ) -> c_int;
+        pub fn ratbag_button_macro_get_event_key(m: *const ratbag_button_macro, i: c_uint)
+        -> c_int;
+        pub fn ratbag_button_macro_get_event_timeout(
+            m: *const ratbag_button_macro,
+            i: c_uint,
+        ) -> c_int;
 
         pub fn ratbag_led_unref(l: *mut ratbag_led) -> *mut ratbag_led;
         pub fn ratbag_led_has_mode(l: *const ratbag_led, m: c_int) -> bool;
@@ -168,6 +191,12 @@ const BUTTON: c_int = 1;
 const SPECIAL: c_int = 2;
 const KEY: c_int = 3;
 const MACRO: c_int = 4;
+const PRESS: c_int = 1;
+const RELEASE: c_int = 2;
+const WAIT: c_int = 3;
+const MACRO_EVENTS: c_uint = 256;
+/// Ctrl, Shift, Alt and Super, left and right.
+const MODIFIERS: [c_uint; 8] = [29, 42, 56, 125, 97, 54, 100, 126];
 const CAP_RESOLUTION_DISABLE: c_int = 2;
 const CAP_WRITE_ONLY: c_int = 103;
 const TYPE_KEYBOARD: c_int = 3;
@@ -499,8 +528,14 @@ fn describe_profile(p: *mut ffi::ratbag_profile, buttons: u32, leds: u32) -> Val
             .map(|i| {
                 let b = Part(ffi::ratbag_profile_get_button(p, i), ffi::ratbag_button_unref);
                 let can = |t| ffi::ratbag_button_has_action_type(b.0, t);
-                json!({"action": action(b.0),
-                       "can": {"none": can(NONE), "button": can(BUTTON), "special": can(SPECIAL), "key": can(KEY)}})
+                let mut v = json!({"action": action(b.0), "can": {"none": can(NONE), "button": can(BUTTON),
+                                   "special": can(SPECIAL), "key": can(KEY), "keys": can(MACRO)}});
+                // the action leaves out the pauses; the backup has to have them
+                let events = macro_events(b.0);
+                if events.iter().any(|e| e.0 == WAIT) {
+                    v["macro"] = macro_text(&events).into();
+                }
+                v
             })
             .collect();
         let lights: Vec<Value> = (0..leds)
@@ -525,7 +560,77 @@ fn describe_profile(p: *mut ffi::ratbag_profile, buttons: u32, leds: u32) -> Val
     }
 }
 
-/// `none`, `unknown`, `macro`, `button:1`, `special:dpi_up` or `key:113` (Linux key code).
+/// What a macro does, one step after the other: kind and key code or milliseconds.
+fn macro_events(b: *mut ffi::ratbag_button) -> Vec<(c_int, c_uint)> {
+    // SAFETY: valid button, which gives a copy of its macro or null; indices below the size.
+    unsafe {
+        let m = ffi::ratbag_button_get_macro(b);
+        if m.is_null() {
+            return vec![];
+        }
+        let m = Part(m, ffi::ratbag_button_macro_unref);
+        let event = |i| match ffi::ratbag_button_macro_get_event_type(m.0, i) {
+            t @ (PRESS | RELEASE) => Some((
+                t,
+                ffi::ratbag_button_macro_get_event_key(m.0, i).max(0) as c_uint,
+            )),
+            WAIT => Some((
+                WAIT,
+                ffi::ratbag_button_macro_get_event_timeout(m.0, i).max(0) as c_uint,
+            )),
+            _ => None,
+        };
+        (0..MACRO_EVENTS).map_while(event).collect()
+    }
+}
+
+/// `macro:+29 +46 50 -46 -29`: press, release, wait in milliseconds.
+fn macro_text(events: &[(c_int, c_uint)]) -> String {
+    let step = |(t, n): &(c_int, c_uint)| match *t {
+        PRESS => format!("+{n}"),
+        RELEASE => format!("-{n}"),
+        _ => n.to_string(),
+    };
+    format!(
+        "macro:{}",
+        events.iter().map(step).collect::<Vec<_>>().join(" ")
+    )
+}
+
+/// Many drivers give every key as a macro: one key is `key:46`, modifiers with a key are
+/// `keys:29+46`, and only what is more than that stays a macro.
+fn macro_action(events: &[(c_int, c_uint)]) -> String {
+    let steps: Vec<_> = events
+        .iter()
+        .copied()
+        .filter(|(t, n)| *t != WAIT && *n != 0)
+        .collect();
+    let (down, up) = steps.split_at(steps.iter().take_while(|e| e.0 == PRESS).count());
+    let held = |l: &[(c_int, c_uint)]| {
+        let mut l: Vec<_> = l.iter().map(|e| e.1).collect();
+        l.sort();
+        l
+    };
+    let Some((_, before)) = down.split_last() else {
+        return if steps.is_empty() {
+            "unknown".into()
+        } else {
+            macro_text(events)
+        };
+    };
+    let together = before.iter().all(|e| MODIFIERS.contains(&e.1))
+        && up.iter().all(|e| e.0 == RELEASE)
+        && held(down) == held(up);
+    let keys: Vec<_> = down.iter().map(|e| e.1.to_string()).collect();
+    match keys.len() {
+        _ if !together => macro_text(events),
+        1 => format!("key:{}", keys[0]),
+        _ => format!("keys:{}", keys.join("+")),
+    }
+}
+
+/// `none`, `unknown`, `button:1`, `special:dpi_up`, `key:113` (Linux key code), or what
+/// [`macro_action`] makes of a macro.
 fn action(b: *mut ffi::ratbag_button) -> String {
     // SAFETY: valid button.
     unsafe {
@@ -538,7 +643,7 @@ fn action(b: *mut ffi::ratbag_button) -> String {
                 name.map_or("unknown".into(), |n| format!("special:{n}"))
             }
             KEY => format!("key:{}", ffi::ratbag_button_get_key(b)),
-            MACRO => "macro".into(),
+            MACRO => macro_action(&macro_events(b)),
             _ => "unknown".into(),
         }
     }
@@ -556,7 +661,30 @@ fn set_action(b: *mut ffi::ratbag_button, want: &Value) -> Result<(), String> {
         match kind {
             "none" => ffi::ratbag_button_disable(b),
             "button" => ffi::ratbag_button_set_button(b, number()?),
-            "key" => ffi::ratbag_button_set_key(b, number()?),
+            "key" if ffi::ratbag_button_has_action_type(b, KEY) => {
+                ffi::ratbag_button_set_key(b, number()?)
+            }
+            "key" | "keys" => {
+                let keys: Vec<c_uint> = arg.split('+').filter_map(|k| k.parse().ok()).collect();
+                let Some((_, before)) = keys.split_last().filter(|(k, _)| **k != 0) else {
+                    return Err(format!("unknown action {want}"));
+                };
+                if before.len() > 4 || !before.iter().all(|k| MODIFIERS.contains(k)) {
+                    return Err(format!("unknown action {want}"));
+                }
+                let m = Part(
+                    ffi::ratbag_button_macro_new(c"key".as_ptr()),
+                    ffi::ratbag_button_macro_unref,
+                );
+                let steps = keys
+                    .iter()
+                    .map(|k| (PRESS, *k))
+                    .chain(keys.iter().rev().map(|k| (RELEASE, *k)));
+                for (i, (t, k)) in steps.enumerate() {
+                    check(ffi::ratbag_button_macro_set_event(m.0, i as c_uint, t, k))?;
+                }
+                ffi::ratbag_button_set_macro(b, m.0)
+            }
             "special" => {
                 let i = SPECIALS
                     .iter()
@@ -610,6 +738,49 @@ mod tests {
         for id in ["0003:1E7D:2CB6", "0003:046D:C08B"] {
             assert!(rules.iter().any(|r| r.contains(id)), "{id}");
         }
+    }
+
+    #[test]
+    fn macros_say_what_they_do() {
+        let m = |steps: &[(c_int, c_uint)]| macro_action(steps);
+        assert_eq!(m(&[(PRESS, 30), (RELEASE, 30)]), "key:30");
+        assert_eq!(
+            m(&[(PRESS, 29), (PRESS, 46), (RELEASE, 46), (RELEASE, 29)]),
+            "keys:29+46"
+        );
+        // recorded: with pauses, and let go in another order
+        assert_eq!(
+            m(&[
+                (PRESS, 29),
+                (WAIT, 50),
+                (PRESS, 46),
+                (RELEASE, 29),
+                (WAIT, 1),
+                (RELEASE, 46)
+            ]),
+            "keys:29+46"
+        );
+        assert_eq!(
+            m(&[
+                (PRESS, 35),
+                (RELEASE, 35),
+                (WAIT, 20),
+                (PRESS, 23),
+                (RELEASE, 23)
+            ]),
+            "macro:+35 -35 20 +23 -23"
+        );
+        // two keys that are no modifiers, and a key that stays down
+        assert_eq!(
+            m(&[(PRESS, 30), (PRESS, 31), (RELEASE, 31), (RELEASE, 30)]),
+            "macro:+30 +31 -31 -30"
+        );
+        assert_eq!(m(&[(PRESS, 30)]), "macro:+30");
+        // a key the library does not know, and nothing at all
+        assert_eq!(
+            (m(&[(PRESS, 0), (RELEASE, 0)]), m(&[])),
+            ("unknown".into(), "unknown".into())
+        );
     }
 
     #[test]

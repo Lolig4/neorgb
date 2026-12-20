@@ -623,20 +623,49 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         let Some(d) = l.devices.iter().find(|d| d.uid == f.uid) else { continue };
         let (kind, name) = match f.source {
             "board" => ("hwmon_fans", format!("Mainboard fans · {}", d.name.to_uppercase())),
-            "gpu" => ("amdgpu_fan", d.name.clone()),
-            "nvidia" => ("nvidia_fan", d.name.clone()),
+            "gpu" => ("amdgpu_fan", card_name(d)),
+            "nvidia" => ("nvidia_fan", card_name(d)),
             _ => ("aio_fan", d.name.clone()),
         };
         view.devices.push(json!({"key": key, "kind": kind, "name": name, "label": "", "firmware": "", "status": "ok",
             "error": "", "path": d.info.driver_info.locations.first(), "zones": [], "fans": ids}));
     }
-    // the card `extra_sources` reads, or else the first one
+    // the card `extra_sources` reads, or else the first one with a fan: not the one in the CPU
     let card = |d: &&Device| d.device_type == DeviceType::Gpu;
+    let fan = |d: &&Device| card(d) && l.fans.iter().any(|f| f.uid == d.uid);
     let read = |d: &&Device| l.sources.get("gpu").is_some_and(|s| s.device_uid == d.uid);
-    let gpu = l.devices.iter().find(read).or_else(|| l.devices.iter().find(card));
-    view.gpu = gpu.map(|d| d.name.clone()).unwrap_or_default();
+    let gpu =
+        l.devices.iter().find(read).or_else(|| l.devices.iter().find(fan)).or_else(|| l.devices.iter().find(card));
+    view.gpu = gpu.map(card_name).unwrap_or_default();
     view.in_device = in_device_sensors(shared, l, &cfg.data);
     *shared.cooling.lock().unwrap() = view;
+}
+
+/// "AMD Radeon RX 9070 XT" from libdrm's list: device, revision and name, with commas between.
+fn amd_name(ids: &str, device: &str, revision: &str) -> Option<String> {
+    let hex = |s: &str| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok();
+    let want = (hex(device)?, hex(revision)?);
+    ids.lines().find_map(|l| {
+        let mut part = l.splitn(3, ',');
+        let id = (hex(part.next()?)?, hex(part.next()?)?);
+        (id == want).then_some(part.next()?.trim().to_string()).filter(|n| !n.is_empty())
+    })
+}
+
+/// What a graphics card is called: coolercontrold names those of AMD after their driver.
+fn card_name(d: &Device) -> String {
+    let amd = || {
+        let read = |f: &str| {
+            let at = |l: &String| std::fs::read_to_string(std::path::Path::new(l).join("device").join(f)).ok();
+            d.info.driver_info.locations.iter().find_map(at)
+        };
+        let ids = std::fs::read_to_string("/usr/share/libdrm/amdgpu.ids").ok()?;
+        amd_name(&ids, &read("device")?, &read("revision")?)
+    };
+    if d.name != "amdgpu" {
+        return d.name.clone();
+    }
+    amd().or_else(|| d.info.model.clone().filter(|m| !m.is_empty())).unwrap_or_else(|| d.name.clone())
 }
 
 /// Whether a fan ever turned on this mainboard header; remembered in the settings.
@@ -674,6 +703,14 @@ mod tests {
                      "driver_info": {"drv_type": "NVML", "name": null, "version": null, "locations": ["00000000:01:00.0"]},
                      "temp_min": 0, "temp_max": 100}}),
         )
+    }
+
+    #[test]
+    fn amd_cards_have_a_name() {
+        let ids = "# List of AMDGPU IDs\n1.0.0\n7550,\tC0,\tAMD Radeon RX 9070 XT\n7550,\tC3,\tAMD Radeon RX 9070\n";
+        assert_eq!(amd_name(ids, "0x7550\n", "0xc0\n").as_deref(), Some("AMD Radeon RX 9070 XT"));
+        assert_eq!(amd_name(ids, "0x7550\n", "0xc3\n").as_deref(), Some("AMD Radeon RX 9070"));
+        assert_eq!(amd_name(ids, "0x7551\n", "0xc0\n"), None);
     }
 
     #[test]

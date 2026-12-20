@@ -9,19 +9,21 @@ Column {
     id: ds
     property string key
     property var device: ({})
+    property bool driven: false      // NeoRGB lights it: its own light only shows without NeoRGB
     spacing: 14
     function set(id, value) { backend.call("set_setting", { key: key, id: id, value: value }) }
 
     // Runs of settings with the same group stand together; the wide types take a whole row for themselves.
     readonly property var blocks: {
+        var light = qsTr("Light while NeoRGB is not running")
         var known = ["switch", "choice", "number", "color", "steps", "buttons", "action", "equalizer", "info"]
         var wide = ["steps", "buttons", "equalizer"], out = [], all = device.settings || []
         for (var i = 0; i < all.length; i++) {
             var s = all[i], last = out[out.length - 1]
             if (known.indexOf(s.type) < 0) continue
-            var alone = wide.indexOf(s.type) >= 0
-            if (s.group && !alone && last && !last.wide && last.group === s.group) last.items.push(s)
-            else out.push({ group: alone ? "" : s.group || "", wide: alone, items: [s] })
+            var alone = wide.indexOf(s.type) >= 0, group = s.light && driven ? light : s.group
+            if (group && !alone && last && !last.wide && last.group === group) last.items.push(s)
+            else out.push({ group: alone ? "" : group || "", wide: alone, items: [s] })
         }
         return out
     }

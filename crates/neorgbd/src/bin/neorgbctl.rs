@@ -51,7 +51,11 @@ fn status() -> Result {
         } else {
             ""
         };
-        let bat = b["percent"].as_u64().map(|p| format!("  Akku {p} %{plug}")).unwrap_or_default();
+        let bat = match (b["percent"].as_u64(), b["level"].as_str()) {
+            (Some(p), _) => format!("  Battery {p} %{plug}"),
+            (None, Some(l)) => format!("  Battery {}{plug}", l.to_lowercase()),
+            _ => String::new(),
+        };
         println!("  {}  [{}]{fw}{bat}{err}\n    key {}", text(d, "name"), text(d, "status"), text(d, "key"));
     }
     println!("Temperaturen:");

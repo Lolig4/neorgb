@@ -583,10 +583,8 @@ fn state(s: &Shared) -> Value {
     let screen = s.screen.status();
     // a small picture of the screen for the layout page
     let thumb: String = s.screen.latest().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).unwrap_or_default();
-    let charge = |(k, b): (&String, &crate::Battery)| {
-        (k.clone(), json!({"percent": b.percent, "charging": b.charging && !b.old(), "old": b.old()}))
-    };
-    let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
+    let batteries: serde_json::Map<_, _> =
+        s.batteries.lock().unwrap().iter().map(|(k, b)| (k.clone(), b.describe())).collect();
     json!({
         "batteries": batteries, "settings": settings, "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": temps,
@@ -607,6 +605,7 @@ fn state(s: &Shared) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::battery::{Charge, Charged};
     use crate::config::Config;
 
     fn shared() -> std::sync::Arc<Shared> {
@@ -618,10 +617,11 @@ mod tests {
         let s = shared();
         assert_eq!(call(&s, "state", &json!({})).unwrap()["batteries"], json!({}));
         let shown = |s: &Shared| call(s, "state", &json!({})).unwrap()["batteries"].clone();
-        s.charges(vec![("mouse".into(), Some((80, true))), ("keyboard".into(), None)]);
+        let say = |key: &str, reading| Charged { key: key.into(), name: None, reading };
+        s.charges(vec![say("mouse", Some((Charge::Percent(80), true))), say("keyboard", None)]);
         assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": true, "old": false}}));
         // one answer that got lost changes nothing, silence does
-        s.charges(vec![("mouse".into(), None)]);
+        s.charges(vec![say("mouse", None)]);
         assert_eq!(shown(&s)["mouse"]["old"], false);
         s.batteries.lock().unwrap().get_mut("mouse").unwrap().read =
             Instant::now().checked_sub(Duration::from_secs(20));
@@ -629,8 +629,18 @@ mod tests {
         // gone, and back asleep after a restart of the service
         s.charges(vec![]);
         assert_eq!(shown(&s), json!({}));
-        s.charges(vec![("mouse".into(), None)]);
+        s.charges(vec![say("mouse", None)]);
         assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": false, "old": true}}));
+        // one that only knows a level, and one that is not in the list of devices
+        let full = Some((Charge::Level("Full"), false));
+        s.charges(vec![
+            say("mouse", full),
+            Charged { key: "battery:x".into(), name: Some("Pad".into()), reading: full },
+        ]);
+        assert_eq!(shown(&s)["mouse"], json!({"level": "Full", "charging": false, "old": false}));
+        assert_eq!(shown(&s)["battery:x"]["name"], "Pad");
+        assert_eq!(s.cfg.lock().unwrap().device("mouse")["battery"], "Full");
+        assert!(s.cfg.lock().unwrap().device("battery:x").is_null());
     }
 
     #[test]

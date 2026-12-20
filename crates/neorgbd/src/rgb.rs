@@ -1,5 +1,6 @@
 //! The devices: detection, zones, rendering and writing the frames.
 
+use crate::battery::{self, Charge};
 use crate::components;
 use crate::effects::{Engine, Zone, num, resolve_screen_layout, screen_zones};
 use crate::keyboard::{self, Grid};
@@ -148,12 +149,18 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         }
         watch.detected(nodes, locked, devs.iter().map(|d| d.dev.info().location.as_str()));
         let mut looked = Instant::now();
+        let mut kernel = battery::Kernel::default();
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
             if looked.elapsed() >= Duration::from_secs(1) {
                 looked = Instant::now();
-                let charge = |d: &Dev| (d.key.clone(), d.dev.battery().ok().flatten());
-                shared.charges(devs.iter().filter(|d| d.direct).map(charge).collect());
                 let nodes = watch::nodes();
+                let charge = |d: &Dev| {
+                    let node = d.dev.info().location.strip_prefix("HID: /dev/").map(String::from);
+                    let own = if d.direct { d.dev.battery().ok().flatten() } else { None };
+                    (d.key.clone(), node, own.map(|(p, charging)| (Charge::Percent(p), charging)))
+                };
+                let charges = kernel.look(shared, &nodes, devs.iter().map(charge).collect());
+                shared.charges(charges);
                 let locked = watch::locked(&nodes);
                 watch.rebound(watch::births(&nodes), looked);
                 if watch.look(watch::uptime(), looked, nodes, locked) {

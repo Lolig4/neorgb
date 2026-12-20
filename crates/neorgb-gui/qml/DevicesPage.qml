@@ -19,6 +19,13 @@ Flickable {
         "color_shift": qsTr("Colour shift"), "color_pulse": qsTr("Pulse"), "color_wave": qsTr("Colour wave"), "static": qsTr("Static"),
         "visor": "Visor", "marquee": qsTr("Marquee"), "blink": qsTr("Blink"), "sequential": qsTr("Sequential"), "off": qsTr("Off")
     })
+    function effect(z) { return ((z.cfg && z.cfg.follow === false && z.cfg.spec) || (((st.config || {}).lighting || {}).global) || ({})).effect || "" }
+    // light off and on again, whatever its effects are; a zone switched on follows the global effect if that shows anything
+    function light(zones, on) {
+        var all = effect({}) === "off" ? { follow: false, spec: { effect: "static" } } : { follow: true }
+        zones.filter(function (z) { return (effect(z) !== "off") !== on }).forEach(function (z) {
+            backend.call("set_zone", Object.assign({ zone: z.id }, on ? all : { follow: false, spec: { effect: "off" } })) })
+    }
     function devCfg(key) { return (((st.config || {}).devices || {})[key]) || ({}) }
     function chanCfg(key, ch) { return (devCfg(key).channels || {})[String(ch)] || ({}) }
     function items(key, ch) {
@@ -147,11 +154,13 @@ Flickable {
                 property var dev: modelData
                 property bool off: dev.status === "disabled"
                 readonly property var charge: win.battery(dev.key)
+                readonly property var zones: (page.st.zones || []).filter(function (z) { return z.device === dc.dev.key })
+                readonly property bool lit: zones.some(function (z) { return page.effect(z) !== "off" })
                 Layout.fillWidth: true
                 opacity: off ? 0.6 : 1
                 title: qsTr(dev.name)
                 subtitle: off ? qsTr("Excluded: NeoRGB does not touch this device")
-                              : [charge ? (charge.old ? qsTr("Battery last at %1 %, no data right now") : charge.charging ? qsTr("Battery %1 %, charging") : qsTr("Battery %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
+                              : [charge ? (charge.old ? qsTr("Battery last %1, no data right now") : charge.charging ? qsTr("Battery %1, charging") : qsTr("Battery %1")).arg(win.chargeText(charge)) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [
@@ -173,11 +182,16 @@ Flickable {
                         property var dev: dc.dev
                         sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : dc.dev.kind === "homeassistant" ? haC : (page.isFans(dc.dev.kind) ? fanC : (!!(st.settings || {})[dc.dev.key] && dc.dev.kind !== "openrgb" ? null : otherC))))
                     }
+                    NSwitch {
+                        visible: !dc.off && dc.zones.length > 0
+                        text: qsTr("Light"); checked: dc.lit
+                        onToggled: page.light(dc.zones, checked)
+                    }
                     Loader {
                         readonly property var info: (st.settings || {})[dc.dev.key]
                         visible: active; active: !dc.off && !!info
                         width: parent.width
-                        sourceComponent: DeviceSettings { key: dc.dev.key; device: (st.settings || {})[dc.dev.key] || ({}) }
+                        sourceComponent: DeviceSettings { key: dc.dev.key; driven: dc.zones.length > 0; device: (st.settings || {})[dc.dev.key] || ({}) }
                     }
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0

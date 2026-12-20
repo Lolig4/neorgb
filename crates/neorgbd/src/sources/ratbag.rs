@@ -129,14 +129,22 @@ pub fn settings(d: &Value, names: &[String]) -> Vec<Value> {
         let options: Vec<_> =
             modes.iter().filter_map(Value::as_str).map(|m| json!({"value": m, "name": mode_name(m)})).collect();
         out.push(json!({"id": format!("led{n}.mode"), "name": text("Mode"), "group": group, "type": "choice",
-                        "value": led["mode"], "options": options}));
+                        "value": led["mode"], "options": options, "light": true}));
         if matches!(led["mode"].as_str(), Some("on" | "breathing")) {
             out.push(json!({"id": format!("led{n}.color"), "name": text("Colour"), "group": group, "type": "color",
-                            "value": led["color"]}));
+                            "value": led["color"], "light": true}));
         }
     }
     if !list("buttons").is_empty() {
-        out.push(json!({"id": "buttons", "name": text("Button assignment"), "type": "buttons", "value": p["buttons"],
+        // some mice have room for more buttons than they have
+        let idle = |p: &Value, i: usize| matches!(p["buttons"][i]["action"].as_str(), None | Some("none" | "unknown"));
+        let mut buttons = p["buttons"].clone();
+        for (i, b) in buttons.as_array_mut().into_iter().flatten().enumerate() {
+            if profiles.iter().all(|p| idle(p, i)) {
+                b["unused"] = json!(true);
+            }
+        }
+        out.push(json!({"id": "buttons", "name": text("Button assignment"), "type": "buttons", "value": buttons,
                         "names": names}));
     }
     out
@@ -242,6 +250,17 @@ mod tests {
         assert_eq!(by_id(&s, "led0.mode")["options"][1], json!({"value": "on", "name": "Steady"}));
         assert_eq!(by_id(&s, "led0.color")["group"], "Light of the mouse");
         assert_eq!(by_id(&s, "buttons")["names"], json!(["Left button"]));
+    }
+
+    #[test]
+    fn a_button_is_unused_if_no_profile_uses_it() {
+        let mut m = mouse();
+        let list = |a: &str| json!([{"action": "button:1"}, {"action": a}, {"action": "unknown"}]);
+        m["profiles"][0]["buttons"] = list("key:30");
+        m["profiles"][1]["buttons"] = list("none");
+        let s = settings(&m, &[]);
+        let unused: Vec<_> = (0..3).map(|i| by_id(&s, "buttons")["value"][i]["unused"] == true).collect();
+        assert_eq!(unused, [false, false, true]);
     }
 
     #[test]

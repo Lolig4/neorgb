@@ -20,8 +20,10 @@ Popup {
     // which buttons stand on which side; those the picture does not show are added below
     readonly property var sides: {
         var l = picture.drawing.left.filter(function (b) { return b < pop.perLayer }), r = picture.drawing.right.filter(function (b) { return b < pop.perLayer })
+        // a drawing of this very mouse shows all it has: what is missing there and does nothing is no button
+        var own = picture.kind !== "fallback"
         for (var b = 0; b < perLayer; b++)
-            if (!picture.drawing.buttons[b]) (l.length <= r.length ? l : r).push(b)
+            if (!picture.drawing.buttons[b] && !(own && (buttons[b] || {}).unused)) (l.length <= r.length ? l : r).push(b)
         return [l, r]
     }
     function specialName(s) {
@@ -31,37 +33,57 @@ Popup {
             profile_up: qsTr("Next profile"), profile_down: qsTr("Previous profile"), second_mode: qsTr("Second assignment while held"), battery: qsTr("Show battery level") })[s] || s
     }
     function clickName(n) { return [qsTr("Left click"), qsTr("Right click"), qsTr("Middle click"), qsTr("Back"), qsTr("Forward")][n - 1] || qsTr("Mouse button %1").arg(n) }
-    // Linux key codes
+    // Linux key codes.  What they type depends on the keyboard layout, asked for each time this opens.
+    property var typed: ({})
+    readonly property var modifiers: [[29, qsTr("Ctrl")], [42, qsTr("Shift")], [56, "Alt"], [125, "Super"]]
     readonly property var keys: {
-        var out = []
-        function row(codes, names) { for (var i = 0; i < codes.length; i++) out.push({ id: "key:" + codes[i], name: names[i], group: qsTr("Keyboard") }) }
-        out = [[164, qsTr("Play / Pause")], [163, qsTr("Next track")], [165, qsTr("Previous track")], [113, qsTr("Mute")], [115, qsTr("Volume up")], [114, qsTr("Volume down")]]
-            .map(function (k) { return { id: "key:" + k[0], name: k[1], group: qsTr("Media") } })
-        row([29, 42, 56, 125, 1, 15, 57, 28, 14, 111, 110, 102, 107, 104, 109, 103, 108, 105, 106],
-            [qsTr("Ctrl"), qsTr("Shift"), "Alt", "Super", "Esc", "Tab", qsTr("Space"), "Enter", qsTr("Backspace"), qsTr("Del"), qsTr("Insert"), qsTr("Home"), qsTr("End"), qsTr("Page up"), qsTr("Page down"), "↑", "↓", "←", "→"])
-        row([30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44], "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))
-        row([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "1234567890".split(""))
-        // what these type depends on the keyboard layout
-        row([26, 39, 40, 12, 13, 27, 43, 41, 86, 51, 52, 53], [qsTr("["), qsTr(";"), qsTr("'"), qsTr("-"), qsTr("="), qsTr("]"), qsTr("\\"), qsTr("`"), qsTr("< (next to Shift)"), ",", ".", qsTr("/")])
-        row([59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88], ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"])
+        var out = [], us = "1234567890-=  QWERTYUIOP[]  ASDFGHJKL;'` \\ZXCVBNM,./", letters = [], signs = []
+        function row(group, list) { list.forEach(function (k) { out.push({ id: "key:" + k[0], name: k[1], group: group }) }) }
+        for (var c = 12; c <= 53; c++) {
+            var name = typed[c] || us[c - 2]
+            if (us[c - 2] !== " ") (name.toLowerCase() !== name.toUpperCase() ? letters : signs).push([c, name])
+        }
+        signs.push([86, typed[86] || "<"])
+        letters.sort(function (a, b) { return a[1].localeCompare(b[1]) })
+        row(qsTr("Letters"), letters)
+        row(qsTr("Digits"), "1234567890".split("").map(function (n, i) { return [i + 2, n] }))
+        row(qsTr("Characters"), signs)
+        row(qsTr("Control"), [[1, "Esc"], [15, "Tab"], [57, qsTr("Space")], [28, "Enter"], [14, qsTr("Backspace")], [111, qsTr("Del")], [110, qsTr("Insert")]].concat(modifiers))
+        row(qsTr("Navigation"), [[103, "↑"], [108, "↓"], [105, "←"], [106, "→"], [102, qsTr("Home")], [107, qsTr("End")], [104, qsTr("Page up")], [109, qsTr("Page down")]])
+        row(qsTr("Function keys"), [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88].map(function (k, i) { return [k, "F" + (i + 1)] }))
+        row(qsTr("Media"), [[164, qsTr("Play / Pause")], [163, qsTr("Next track")], [165, qsTr("Previous track")], [113, qsTr("Mute")], [115, qsTr("Volume up")], [114, qsTr("Volume down")]])
         return out
     }
+    function keyName(code) {
+        for (var i = 0; i < keys.length; i++) if (keys[i].id === "key:" + code) return keys[i].name
+        return ({ 97: qsTr("Right Ctrl"), 54: qsTr("Right Shift"), 100: "AltGr", 126: qsTr("Right Super") })[code] || qsTr("Key (code %1)").arg(code)
+    }
     function actionName(a) {
-        if (a === "none") return qsTr("off"); if (a === "macro") return qsTr("Macro")
+        if (a === "none") return qsTr("off")
         var kind = a.split(":")[0], arg = a.substring(kind.length + 1)
         if (kind === "button") return clickName(Number(arg)); if (kind === "special") return specialName(arg)
-        for (var i = 0; i < keys.length; i++) if (keys[i].id === a) return keys[i].name
-        return kind === "key" ? qsTr("Key (code %1)").arg(arg) : qsTr("custom assignment")
+        if (kind === "key" || kind === "keys") return arg.split("+").map(keyName).join(" + ")
+        // the keys in the order they are pressed
+        if (kind === "macro") return qsTr("Macro: %1").arg(arg.split(" ").filter(function (s) { return s[0] === "+" }).map(function (s) { return keyName(s.substring(1)) }).join(" "))
+        return qsTr("unknown assignment")
     }
-    // what can be chosen for a button; one it has that is not among it comes first
-    function actions(button) {
-        var can = button.can || {}, out = []
-        if (can.none) out.push({ id: "none", name: qsTr("off"), group: qsTr("Mouse") })
-        if (can.button) for (var i = 1; i <= 5; i++) out.push({ id: "button:" + i, name: clickName(i), group: qsTr("Mouse") })
-        if (can.special) ["doubleclick", "wheel_up", "wheel_down", "wheel_left", "wheel_right", "dpi_cycle_up", "dpi_up", "dpi_down", "profile_cycle_up", "profile_up", "profile_down", "second_mode"]
-            .forEach(function (s) { out.push({ id: "special:" + s, name: specialName(s), group: qsTr("Mouse") }) })
-        if (can.key) out = out.concat(keys)
-        if (!out.some(function (o) { return o.id === button.action })) out.unshift({ id: button.action, name: actionName(button.action), group: qsTr("Current") })
+    // what can be chosen for a button: [{ name, keys, items: [{ id, name }] }]; `keys` go together with modifiers
+    function groups(can) {
+        function special(list) { return list.map(function (a) { return { id: "special:" + a, name: specialName(a) } }) }
+        var mouse = [], out = []
+        if (can.none) mouse.push({ id: "none", name: qsTr("off") })
+        if (can.button) for (var i = 1; i <= 5; i++) mouse.push({ id: "button:" + i, name: clickName(i) })
+        if (can.special) mouse = mouse.concat(special(["doubleclick"]))
+        if (mouse.length) out.push({ name: qsTr("Mouse"), items: mouse })
+        if (can.special) {
+            out.push({ name: qsTr("Mouse wheel"), items: special(["wheel_up", "wheel_down", "wheel_left", "wheel_right"]) })
+            out.push({ name: "DPI", items: special(["dpi_cycle_up", "dpi_up", "dpi_down"]) })
+            out.push({ name: qsTr("Profiles"), items: special(["profile_cycle_up", "profile_up", "profile_down", "second_mode"]) })
+        }
+        if (can.key) keys.forEach(function (k) {
+            if (out[out.length - 1].name !== k.group) out.push({ name: k.group, keys: true, items: [] })
+            out[out.length - 1].items.push(k)
+        })
         return out
     }
     readonly property int rowH: 54
@@ -75,6 +97,7 @@ Popup {
     modal: true; focus: true
     Overlay.modal: Rectangle { color: Qt.rgba(0.03, 0.04, 0.06, 0.72) }
     background: Rectangle { radius: Theme.radius; color: Theme.card; border.color: Theme.line }
+    onAboutToShow: typed = backend.keyNames() || ({})
     onOpened: shifted = false
 
     contentItem: ColumnLayout {
@@ -143,21 +166,21 @@ Popup {
                     readonly property int button: pop.first + modelData
                     readonly property var now: pop.buttons[button] || ({})
                     readonly property string action: now.action || "unknown"
-                    // as text: a state without changes here must not close an open list
-                    readonly property string can: JSON.stringify(now.can || {})
-                    readonly property var list: pop.actions({ action: action, can: JSON.parse(can) })
-                    function choose() { combo.forceActiveFocus(); combo.popup.open() }
+                    function choose() { picker.ask(button, label.text, action, now.can || {}) }
                     width: pop.sideW; height: pop.rowH
                     HoverHandler { onHoveredChanged: if (hovered) pop.hovered = line.modelData; else if (pop.hovered === line.modelData) pop.hovered = -1 }
-                    Text { width: parent.width; elide: Text.ElideRight; font.pixelSize: 11; color: pop.hovered === line.modelData ? Theme.accent : Theme.muted
+                    Text { id: label; width: parent.width; elide: Text.ElideRight; font.pixelSize: 11; color: pop.hovered === line.modelData ? Theme.accent : Theme.muted
                         text: qsTr((pop.setting.names || [])[line.modelData] || "") || qsTr("Button %1").arg(line.modelData + 1) }
-                    NCombo {
-                        id: combo
-                        y: 16; width: parent.width
-                        model: line.list; textRole: "name"
-                        section: function (i) { return line.list[i] ? line.list[i].group : "" }
-                        currentIndex: line.list.map(function (o) { return o.id }).indexOf(line.action)
-                        onActivated: function (i) { if (line.list[i].id !== line.action) pop.chosen(line.button, line.list[i].id) }
+                    Rectangle {
+                        id: field
+                        property string text: pop.actionName(line.action)
+                        signal clicked()
+                        onClicked: line.choose()
+                        y: 16; width: parent.width; height: 34; radius: 9
+                        color: press.containsMouse ? Theme.cardHi : Theme.panel; border.color: Theme.line
+                        Text { anchors { fill: parent; leftMargin: 12; rightMargin: 12 } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                            text: field.text; color: Theme.text; font.pixelSize: 13 }
+                        MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: field.clicked() }
                     }
                 }
                 Repeater { id: leftRows; model: pop.sides[0]; Choice { required property int index; x: 0; y: map.rowY(0, index) } }
@@ -170,7 +193,104 @@ Popup {
             visible: pop.layers || picture.kind === "fallback"
             text: pop.shifted && !pop.buttons.slice(0, pop.perLayer).some(function (b) { return b.action === "special:second_mode" })
                   ? qsTr("Only takes effect once a button under “Normal” is set to “Second assignment while held”.")
-                  : (picture.kind !== "fallback" ? "" : qsTr("Generic drawing: the buttons of this mouse may be in other places."))
+                  : (picture.kind !== "fallback" ? "" : qsTr("Generic drawing: the buttons of this mouse may be in other places, or it may have fewer."))
+        }
+    }
+
+    // everything a button can do at a glance, in groups
+    Popup {
+        id: picker
+        property int button: 0
+        property string title: ""
+        property string action: ""
+        property var can: ({})
+        property var held: []            // modifiers that go with the key, by key code
+        // the key of a combination is marked like a single one
+        readonly property string marked: action.indexOf("keys:") === 0 ? "key:" + action.split("+").pop() : action
+        function ask(b, name, now, what) {
+            button = b; title = name; action = now; can = what
+            var codes = now.indexOf("keys:") === 0 ? now.substring(5).split("+").map(Number) : []
+            held = pop.modifiers.map(function (m) { return m[0] }).filter(function (m) { return codes.indexOf(m) >= 0 })
+            list.contentY = 0
+            open()
+        }
+        function choose(id) {
+            var a = held.length ? "keys:" + held.concat([id.substring(4)]).join("+") : id
+            if (a !== action) pop.chosen(button, a)
+            close()
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent ? parent.width - 40 : 960, 960)
+        height: Math.min(parent ? parent.height - 40 : 800, implicitHeight)
+        padding: 22
+        modal: true; focus: true
+        Overlay.modal: Rectangle { color: Qt.rgba(0.03, 0.04, 0.06, 0.6) }
+        background: Rectangle { radius: Theme.radius; color: Theme.card; border.color: Theme.line }
+        contentItem: ColumnLayout {
+            spacing: 16
+            RowLayout {
+                Layout.fillWidth: true
+                Column {
+                    Layout.fillWidth: true; spacing: 2
+                    Text { text: picker.title; color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold }
+                    Text { width: parent.width; elide: Text.ElideRight; text: qsTr("Now: %1").arg(pop.actionName(picker.action)); color: Theme.muted; font.pixelSize: 12 }
+                }
+                NButton { text: qsTr("Cancel"); onClicked: picker.close() }
+            }
+            Flickable {
+                id: list
+                Layout.fillWidth: true; Layout.fillHeight: true
+                implicitHeight: sections.height
+                contentHeight: sections.height; clip: true; boundsBehavior: Flickable.StopAtBounds
+                WheelScroll { flick: list }
+                ScrollBar.vertical: ScrollBar {}
+                Column {
+                    id: sections
+                    width: list.width; spacing: 12
+                    component Section: Row {
+                        id: section
+                        property string name
+                        default property alias chips: flow.data
+                        width: sections.width; spacing: 12
+                        SectionLabel { width: 130; height: 30; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; text: section.name }
+                        Flow { id: flow; width: parent.width - 142; spacing: 6 }
+                    }
+                    Repeater {
+                        model: pop.groups(picker.can)
+                        Column {
+                            id: group
+                            required property var modelData
+                            required property int index
+                            readonly property bool first: !!modelData.keys && !(pop.groups(picker.can)[index - 1] || {}).keys
+                            width: sections.width; spacing: 12
+                            // the modifiers stand above the keys they go with
+                            Rectangle { visible: group.first; width: parent.width; height: 1; color: Theme.line }
+                            Section {
+                                visible: group.first && !!picker.can.keys
+                                name: qsTr("Together with")
+                                Repeater { model: pop.modifiers
+                                    Chip {
+                                        text: modelData[1]; selected: picker.held.indexOf(modelData[0]) >= 0
+                                        onClicked: { var m = modelData[0], on = selected
+                                            picker.held = pop.modifiers.map(function (x) { return x[0] }).filter(function (x) { return x === m ? !on : picker.held.indexOf(x) >= 0 }) }
+                                    } }
+                            }
+                            Section {
+                                name: group.modelData.name
+                                Repeater { model: group.modelData.items
+                                    Chip {
+                                        // only keys go with modifiers, and a modifier not with itself
+                                        enabled: !picker.held.length || !!group.modelData.keys && !pop.modifiers.some(function (m) { return modelData.id === "key:" + m[0] })
+                                        opacity: enabled ? 1 : 0.35
+                                        text: modelData.name; selected: picker.marked === modelData.id
+                                        onClicked: picker.choose(modelData.id)
+                                    } }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -33,7 +33,14 @@ ApplicationWindow {
     // the sensors to choose from: no second name for the same reading, unless that one is in use
     function sensorChoices(used) { var u = [].concat(used); return (st.sensor_list || []).filter(function (s) { return !s.alias || u.indexOf(s.id) >= 0 }) }
     function battery(key) { return (st.batteries || {})[key] || null }
+    // also those of devices NeoRGB does not control; they bring their name
     readonly property var batteryDevices: (st.devices || []).filter(function (d) { return !!win.battery(d.key) })
+        .concat(Object.keys(st.batteries || {}).filter(function (k) { return !!win.battery(k).name }).map(function (k) { return { key: k, name: win.battery(k).name } }))
+    function chargeText(c) {
+        return c.percent !== undefined ? c.percent + " %"
+            : ({ Full: qsTr("full"), High: qsTr("high"), Normal: qsTr("normal"), Low: qsTr("low"), Critical: qsTr("very low") })[c.level] || ""
+    }
+    function chargeLow(c) { return c.percent !== undefined ? c.percent <= 20 : c.level === "Low" || c.level === "Critical" }
     readonly property bool hasLiquid: (st.sensor_list || []).some(function (s) { return s.id === "liquid" })
     function sensorGroup(g) { return g === "combined" ? qsTr("Combined") : qsTr("Single sensors") }
     function sensorLabel(id) {
@@ -86,8 +93,8 @@ ApplicationWindow {
                         readonly property bool old: !!charge.old
                         Text { text: modelData.name; color: parent.old ? Theme.faint : Theme.muted; font.pixelSize: 12; width: parent.width - value.width - 6; elide: Text.ElideRight }
                         Item { width: 6; height: 1 }
-                        Text { id: value; text: parent.old ? qsTr("last %1 %").arg(parent.charge.percent) : (parent.charge.charging ? "⚡ " : "") + parent.charge.percent + " %"
-                            color: parent.old ? Theme.faint : parent.charge.charging || parent.charge.percent > 20 ? Theme.good : Theme.bad; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        Text { id: value; text: parent.old ? qsTr("last %1").arg(win.chargeText(parent.charge)) : (parent.charge.charging ? "⚡ " : "") + win.chargeText(parent.charge)
+                            color: parent.old ? Theme.faint : parent.charge.charging || !win.chargeLow(parent.charge) ? Theme.good : Theme.bad; font.pixelSize: 12; font.weight: Font.DemiBold }
                     }
                 }
                 Repeater {

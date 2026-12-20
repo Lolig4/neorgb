@@ -1,0 +1,386 @@
+{
+ "devices": [
+  {
+   "key": "orgb:G604 Wireless Gaming Mouse:1",
+   "kind": "openrgb",
+   "name": "G604 Wireless Gaming Mouse",
+   "label": "",
+   "firmware": "MPM 33.1.00020",
+   "status": "ok",
+   "error": "",
+   "path": "HID: /dev/hidraw3",
+   "zones": [
+    "orgb:G604 Wireless Gaming Mouse:1/z0"
+   ],
+   "fans": [],
+   "orgb_zones": [
+    {
+     "name": "Primary",
+     "count": 1,
+     "min": 1,
+     "max": 1,
+     "index": 0
+    }
+   ]
+  }
+ ],
+ "config": {
+  "homeassistant": {
+   "url": "http://homeassistant.local:8123",
+   "has_token": true,
+   "entities": [
+    "switch.licht_1",
+    "light.decke"
+   ],
+   "enabled": true,
+   "threshold": 54,
+   "max_rate": 10
+  },
+  "devices": {},
+  "lighting": {
+   "global": {
+    "effect": "twinkle"
+   },
+   "brightness": 100,
+   "zones": {}
+  }
+ },
+ "ha": {
+  "active": true,
+  "on": false,
+  "level": 0.31,
+  "flashes": 12,
+  "test": null
+ },
+ "zones": [
+  {
+   "id": "orgb:G604 Wireless Gaming Mouse:1/z0",
+   "device": "orgb:G604 Wireless Gaming Mouse:1",
+   "name": "G604 Wireless Gaming Mouse",
+   "leds": 1,
+   "segments": [
+    1
+   ],
+   "kind": "single",
+   "cfg": {
+    "follow": true
+   }
+  }
+ ],
+ "fans": [],
+ "uptime": 100,
+ "settings": {
+  "orgb:G604 Wireless Gaming Mouse:1": {
+   "name": "Logitech G604 ",
+   "ids": "046d:4085",
+   "node": "hidraw4",
+   "kind": "mouse",
+   "error": null,
+   "note": "Stored in the mouse, also works without NeoRGB. NeoRGB makes a backup before the first change.",
+   "settings": [
+    {
+     "id": "profile",
+     "name": "Profile in the mouse",
+     "type": "choice",
+     "value": 1,
+     "options": [
+      {
+       "value": 0,
+       "name": "1"
+      },
+      {
+       "value": 1,
+       "name": "2"
+      },
+      {
+       "value": 2,
+       "name": "3"
+      },
+      {
+       "value": 3,
+       "name": "4"
+      },
+      {
+       "value": 4,
+       "name": "5"
+      }
+     ]
+    },
+    {
+     "id": "dpi",
+     "name": "DPI steps",
+     "type": "steps",
+     "value": [
+      {
+       "dpi": 100,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 150,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 400,
+       "active": true,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 800,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 100,
+       "active": false,
+       "enabled": false,
+       "switchable": true
+      }
+     ],
+     "min": 100,
+     "max": 25500
+    },
+    {
+     "id": "rate",
+     "name": "Polling rate",
+     "type": "choice",
+     "unit": "Hz",
+     "value": 1000,
+     "options": [
+      {
+       "value": 125,
+       "name": "125"
+      },
+      {
+       "value": 250,
+       "name": "250"
+      },
+      {
+       "value": 500,
+       "name": "500"
+      },
+      {
+       "value": 1000,
+       "name": "1000"
+      }
+     ]
+    },
+    {
+     "id": "led0.mode",
+     "name": "Mode",
+     "group": "Light of the mouse",
+     "type": "choice",
+     "value": "off",
+     "options": [
+      {
+       "value": "off",
+       "name": "off"
+      },
+      {
+       "value": "on",
+       "name": "Steady"
+      },
+      {
+       "value": "cycle",
+       "name": "Colour shift"
+      },
+      {
+       "value": "breathing",
+       "name": "Breathing"
+      }
+     ],
+     "light": true
+    },
+    {
+     "id": "buttons",
+     "name": "Button assignment",
+     "type": "buttons",
+     "value": [
+      {
+       "action": "button:1",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "button:2",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "button:3",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:102",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:107",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:164",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:26",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:39",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "key:40",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "keys:29+46",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "macro:+35 -35 20 +30 -30 +38 -38 +38 -38 +24 -24",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "special:wheel_left",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "special:wheel_right",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       }
+      },
+      {
+       "action": "unknown",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       },
+       "unused": true
+      },
+      {
+       "action": "unknown",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       },
+       "unused": true
+      },
+      {
+       "action": "unknown",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true,
+        "keys": true
+       },
+       "unused": true
+      }
+     ],
+     "names": []
+    }
+   ]
+  }
+ },
+ "batteries": {
+  "orgb:G604 Wireless Gaming Mouse:1": {
+   "level": "Full",
+   "charging": false,
+   "old": false
+  },
+  "battery:pad": {
+   "percent": 15,
+   "charging": false,
+   "old": false,
+   "name": "DualSense"
+  }
+ }
+}

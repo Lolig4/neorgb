@@ -127,6 +127,11 @@ pub extern "C" fn neorgb_languages_json() -> *mut c_char {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn neorgb_key_names_json() -> *mut c_char {
+    out(crate::keys::names().to_string())
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn neorgb_version() -> *mut c_char {
     out(env!("CARGO_PKG_VERSION"))
 }

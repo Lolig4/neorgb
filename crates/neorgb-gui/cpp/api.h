@@ -25,6 +25,7 @@ char *neorgb_language(NeoCore *);
 int neorgb_language_chosen(NeoCore *);
 int neorgb_set_language(NeoCore *, const char *id);  // bit 0 valid, 1 save, 2 changed
 char *neorgb_languages_json(void);
+char *neorgb_key_names_json(void);  // Linux key code -> what it types
 char *neorgb_version(void);
 char *neorgb_socket_path(void);
 char *neorgb_gui_socket_path(void);

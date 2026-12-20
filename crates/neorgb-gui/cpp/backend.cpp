@@ -252,6 +252,11 @@ QVariant Backend::languages() const
     return fromJson(take(neorgb_languages_json()).toUtf8().constData());
 }
 
+QVariant Backend::keyNames() const
+{
+    return fromJson(take(neorgb_key_names_json()).toUtf8().constData());
+}
+
 QString Backend::version() const
 {
     return take(neorgb_version());
