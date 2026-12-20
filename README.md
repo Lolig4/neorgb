@@ -54,10 +54,11 @@ enabled: set the kernel parameter `amdgpu.ppfeaturemask=0xfff7ffff` and reboot.
 
 ## Corsair Commander CORE
 
-Fan control handles the pump and the fans (needs `liquidctl`). **Lighting** on this hub
-is off for now: nobody has checked on a real device yet that the pump keeps its setting
-while NeoRGB controls the lights. To test it, while watching the water temperature, set
-`"commander_core": true` under `"openrgb"` in `~/.config/neorgb/config.json`.
+Fan control handles the pump and the fans (needs `liquidctl`). While NeoRGB controls the
+lights, the hub no longer follows the speeds stored in it, so the lighting driver reads them
+and sends them to the hub itself. If that fails, it gives the lights up and the hub takes
+over again. To leave the lights of this hub alone, set `"commander_core": false` under
+`"openrgb"` in `~/.config/neorgb/config.json`.
 Lighting Node PRO / CORE, LS100 and LT100 are not affected.
 
 The earlier Python version is in the `python` branch.
