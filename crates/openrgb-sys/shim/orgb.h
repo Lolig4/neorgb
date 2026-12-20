@@ -71,6 +71,7 @@ char*       orgb_detectors(void);   /* usable before orgb_init(); enabled == def
 /* Sets "Detectors"."detectors"[name] (in memory). Unknown names are rejected (ORGB_ERR_RANGE). */
 /* Writes the udev rules for all compiled-in USB and I2C devices to stdout. */
 int orgb_print_udev_rules(void);
+char* orgb_udev_rules(void);
 
 int         orgb_set_detector_enabled(const char* name, int enabled);
 /* Sets every compiled-in detector to disabled (in memory). */

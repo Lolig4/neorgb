@@ -5,6 +5,7 @@
 //! another (talking to a wireless mouse takes a second or two).  Their devices are merged
 //! by USB device into one entry each; a change goes to the source that owns the setting.
 
+pub mod openrazer;
 pub mod ratbag;
 pub mod usb;
 
@@ -43,6 +44,10 @@ pub struct Conflict {
     pub root: bool,
 }
 
+/// Runs a function while holding the lock of the USB device at `place`: for a source that talks
+/// to a device while it scans.  One command with its answer at a time.
+pub type Usb<'a> = &'a dyn Fn(&str, &mut dyn FnMut());
+
 /// A project that can read and change what devices store.  Made inside its own thread:
 /// drivers are not `Send`.
 pub trait Source {
@@ -50,6 +55,19 @@ pub trait Source {
     /// Look for devices and forget those that are gone (not in `nodes` any more, or with
     /// another place) or that `skip(node, kind)` names: an excluded device is not even asked.
     fn scan(&mut self, nodes: &watch::Nodes, skip: &dyn Fn(&str, &str) -> bool);
+    /// `scan` for a source that reads from devices while it scans: it takes `usb` for each command.
+    fn scan_with(&mut self, nodes: &watch::Nodes, skip: &dyn Fn(&str, &str) -> bool, _usb: Usb) {
+        self.scan(nodes, skip);
+    }
+    /// Why the device cannot be used now, if so; shown with its settings.
+    fn error(&self, _node: &str) -> Option<String> {
+        None
+    }
+    /// Whether what `describe` and `error` say differs from what was last asked, say after a
+    /// slow read in `scan`; the app is told then.
+    fn updated(&mut self, _node: &str) -> bool {
+        false
+    }
     /// Read the device again the next time `scan` runs.
     fn forget(&mut self, node: &str);
     fn devices(&self) -> Vec<Found>;
@@ -75,7 +93,7 @@ pub trait Source {
 pub type Make = fn() -> Option<Box<dyn Source>>;
 
 /// The sources in the order of their ranking: for a setting two of them offer, the first wins.
-pub const SOURCES: [Make; 1] = [ratbag::start];
+pub const SOURCES: [Make; 2] = [ratbag::start, openrazer::start];
 
 /// Start one thread per source.  Wait for them at exit: they may be writing to a device.
 pub fn spawn(shared: &Arc<Shared>, sources: &[Make]) -> Vec<std::thread::JoinHandle<()>> {
@@ -371,6 +389,7 @@ struct Known {
 }
 
 fn entry(src: &dyn Source, f: &Found, error: Option<&str>) -> Value {
+    let error = error.map(String::from).or_else(|| src.error(&f.node));
     let mut e = json!({"name": f.name, "ids": f.ids, "node": f.node, "kind": f.kind, "error": error});
     if let Some(n) = src.note() {
         e["note"] = json!(n);
@@ -424,7 +443,12 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
     let lights = shared.view.lock().unwrap().devices.clone();
     let excluded = |key: &str| shared.cfg.lock().unwrap().device(key)["disabled"] == json!(true);
     let skip = |node: &str, kind: &str| excluded(&key(node, kind, &hid_ids(&nodes, node), &nodes, &lights));
-    src.scan(&nodes, &skip);
+    let usb = |place: &str, f: &mut dyn FnMut()| {
+        let lock = shared.usb_lock(place);
+        let _usb = lock.lock();
+        f();
+    };
+    src.scan_with(&nodes, &skip, &usb);
     *known = src
         .devices()
         .into_iter()
@@ -438,6 +462,12 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
     for d in known.iter().filter(|d| !shared.settings.has(rank, &d.key)) {
         eprintln!("INFO settings of {} read", d.found.name);
         shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+    }
+    // a slow read in the scan may have brought news; what the user just changed stays as shown
+    for d in known.iter().filter(|d| shared.settings.has(rank, &d.key)) {
+        if src.updated(&d.found.node) && !shared.settings.queued(rank, &d.key) {
+            shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+        }
     }
 }
 

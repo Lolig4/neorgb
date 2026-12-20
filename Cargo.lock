@@ -639,6 +639,7 @@ dependencies = [
  "cooling-client",
  "fastrand",
  "libc",
+ "openrazer-sys",
  "openrgb-sys",
  "pipewire",
  "ratbag-sys",

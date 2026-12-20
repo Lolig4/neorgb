@@ -30,7 +30,12 @@ fn main() -> ExitCode {
                         return ExitCode::FAILURE;
                     }
                 };
-                println!("{}", mice.join("\n"));
+                // the same device may be in both lists
+                let mut rules = mice;
+                rules.extend(openrazer_sys::udev_rules());
+                rules.sort();
+                rules.dedup();
+                println!("{}", rules.join("\n"));
                 return match openrgb_sys::print_udev_rules() {
                     Ok(()) => ExitCode::SUCCESS,
                     Err(_) => ExitCode::FAILURE,

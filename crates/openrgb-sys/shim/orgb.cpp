@@ -503,6 +503,27 @@ char* orgb_detectors(void)
     ORGB_GUARD_END_PTR
 }
 
+char* orgb_udev_rules(void)
+{
+    ORGB_GUARD_BEGIN
+    /* The text orgb_print_udev_rules() prints, as a string: so the vendor and product ids of
+     * every compiled-in device can be read without a session. */
+    char*  buffer = nullptr;
+    size_t size   = 0;
+    FILE*  f      = open_memstream(&buffer, &size);
+    if(!f)
+    {
+        g_last_error = "open_memstream failed";
+        return nullptr;
+    }
+    DetectionManager::get()->WriteUdevRules(f);
+    fclose(f);
+    std::string out(buffer ? buffer : "", size);
+    free(buffer);
+    return dup_string(out);
+    ORGB_GUARD_END_PTR
+}
+
 int orgb_print_udev_rules(void)
 {
     ORGB_GUARD_BEGIN

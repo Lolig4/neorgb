@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 cooling-client = { path = "../cooling-client" }
+openrazer-sys = { path = "../openrazer-sys" }
 openrgb-sys = { path = "../openrgb-sys" }
 ratbag-sys = { path = "../ratbag-sys" }
 fastrand = "2"

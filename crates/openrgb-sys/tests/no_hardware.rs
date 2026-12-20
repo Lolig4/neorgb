@@ -37,6 +37,15 @@ fn detector_names_are_present() {
 }
 
 #[test]
+fn usb_ids_come_from_the_udev_rules() {
+    let ids = openrgb_sys::usb_ids().unwrap();
+    assert!(ids.len() > 500, "only {} ids", ids.len());
+    // the Roccat Kone XP Air of our own branch, and a Razer mouse OpenRGB has for a long time
+    assert!(ids.contains(&(0x1e7d, Some(0x2cb6))));
+    assert!(ids.iter().any(|(v, _)| *v == 0x1532));
+}
+
+#[test]
 fn licence_split_matches_feature() {
     let det = compiled_detectors().unwrap();
     let has = |n: &str| det.iter().any(|d| d.name == n);

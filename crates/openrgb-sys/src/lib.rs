@@ -103,6 +103,7 @@ pub mod ffi {
         pub fn orgb_save_settings() -> c_int;
         pub fn orgb_detectors() -> *mut c_char;
         pub fn orgb_print_udev_rules() -> c_int;
+        pub fn orgb_udev_rules() -> *mut c_char;
         pub fn orgb_set_device_lock(
             acquire: Option<unsafe extern "C" fn(*const c_char)>,
             release: Option<unsafe extern "C" fn(*const c_char)>,
@@ -739,6 +740,37 @@ pub fn set_device_lock(lock: &'static dyn DeviceLock) -> Result<()> {
         .map_err(|_| Error::InvalidArgument("the device lock is already set".into()))?;
     // SAFETY: both are functions of this crate that live as long as the process.
     check(unsafe { ffi::orgb_set_device_lock(Some(lock_acquire), Some(lock_release)) })
+}
+
+/// The USB devices this build drives, as `(vendor, product)`; a product of `None` stands for
+/// any of that vendor.  Read from the udev rules, which list every compiled-in HID and
+/// libusb device, so a new OpenRGB version is covered without a list of ours.  Needs no
+/// session.
+pub fn usb_ids() -> Result<Vec<(u16, Option<u16>)>> {
+    // SAFETY: only reads tables filled by static initialisers.
+    let rules = take_string(unsafe { ffi::orgb_udev_rules() })?;
+    Ok(parse_usb_ids(&rules))
+}
+
+fn parse_usb_ids(rules: &str) -> Vec<(u16, Option<u16>)> {
+    let value = |line: &str, key: &str| {
+        let rest = line
+            .split_once(key)?
+            .1
+            .trim_start()
+            .strip_prefix("==")?
+            .trim_start()
+            .strip_prefix('"')?;
+        u16::from_str_radix(rest.split('"').next()?, 16).ok()
+    };
+    let mut ids: Vec<_> = rules
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| Some((value(l, "ATTRS{idVendor}")?, value(l, "ATTRS{idProduct}"))))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
 // ---------------------------------------------------------------------------------------------
