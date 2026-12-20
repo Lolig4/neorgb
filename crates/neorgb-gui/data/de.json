@@ -68,6 +68,8 @@
  "Battery": "Akku",
  "Battery %1 %": "Akku %1 %",
  "Battery %1 %, charging": "Akku %1 %, lädt",
+ "Battery last at %1 %, no data right now": "Akku zuletzt %1 %, gerade keine Daten",
+ "last %1 %": "zuletzt %1 %",
  "Battery level": "Akkustand",
  "Battery warning": "Akku-Warnung",
  "Behaviour": "Verhalten",

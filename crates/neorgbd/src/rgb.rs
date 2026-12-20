@@ -152,8 +152,8 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
             if looked.elapsed() >= Duration::from_secs(1) {
                 looked = Instant::now();
-                let charge = |d: &Dev| Some((d.key.clone(), d.dev.battery().ok()??));
-                *shared.batteries.lock().unwrap() = devs.iter().filter(|d| d.direct).filter_map(charge).collect();
+                let charge = |d: &Dev| (d.key.clone(), d.dev.battery().ok().flatten());
+                shared.charges(devs.iter().filter(|d| d.direct).map(charge).collect());
                 let nodes = watch::nodes();
                 let locked = watch::locked(&nodes);
                 watch.rebound(watch::births(&nodes), looked);

@@ -59,14 +59,31 @@ pub struct CountTest {
     pub until: Instant,
 }
 
+/// The charge of a device.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+    /// When the device last said so; `None`: in an earlier run.
+    pub read: Option<Instant>,
+}
+
+impl Battery {
+    /// Whether the device is silent: asleep, switched off or out of reach.  A single answer may
+    /// get lost, and the driver of the Kone XP Air asks again after five seconds.
+    pub fn old(&self) -> bool {
+        self.read.is_none_or(|t| t.elapsed().as_secs() >= 12)
+    }
+}
+
 pub struct Shared {
     pub cfg: Mutex<config::Config>,
     pub view: Mutex<View>,
     pub cooling: Mutex<cooling::View>,
     /// Last frame of each zone, for the preview in the app.
     pub preview: Mutex<HashMap<String, Vec<u8>>>,
-    /// Charge in percent and whether it is charging, by device key.
-    pub batteries: Mutex<HashMap<String, (u8, bool)>>,
+    /// By device key; a device that does not answer keeps its last one.
+    pub batteries: Mutex<HashMap<String, Battery>>,
     /// What devices store themselves, from all sources, and changes on their way to them.
     pub settings: sources::Hub,
     /// Other programs that control the same devices.
@@ -131,6 +148,31 @@ impl Shared {
             started: Instant::now(),
             last_change: Mutex::new(Instant::now()),
         })
+    }
+
+    /// What the devices say about their batteries now, all of them that are there.  The last
+    /// charge is kept in the settings too: a mouse may be asleep when the service starts.
+    pub fn charges(&self, now: Vec<(String, Option<(u8, bool)>)>) {
+        let mut all = self.batteries.lock().unwrap();
+        all.retain(|k, _| now.iter().any(|(n, _)| n == k));
+        for (key, reading) in now {
+            let known = all.get(&key).map(|b| b.percent);
+            let battery = match reading {
+                Some((percent, charging)) => {
+                    if known != Some(percent) {
+                        self.change(|c| c["devices"][&key]["battery"] = percent.into());
+                    }
+                    Battery { percent, charging, read: Some(Instant::now()) }
+                }
+                None if known.is_some() => continue,
+                None => {
+                    let last = self.cfg.lock().unwrap().device(&key)["battery"].as_u64();
+                    let Some(percent) = last.filter(|p| *p <= 100) else { continue };
+                    Battery { percent: percent as u8, charging: false, read: None }
+                }
+            };
+            all.insert(key, battery);
+        }
     }
 
     pub fn stopping(&self) -> bool {

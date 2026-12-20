@@ -82,9 +82,12 @@ ApplicationWindow {
                     Row {
                         readonly property var charge: win.battery(modelData.key) || ({ percent: 0 })
                         width: parent.width
-                        Text { text: modelData.name; color: Theme.muted; font.pixelSize: 12; width: parent.width - 60; elide: Text.ElideRight }
-                        Text { text: (parent.charge.charging ? "⚡ " : "") + parent.charge.percent + " %"; width: 60; horizontalAlignment: Text.AlignRight
-                            color: parent.charge.charging || parent.charge.percent > 20 ? Theme.good : Theme.bad; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        // a device that is silent, say asleep: its last value, greyed out
+                        readonly property bool old: !!charge.old
+                        Text { text: modelData.name; color: parent.old ? Theme.faint : Theme.muted; font.pixelSize: 12; width: parent.width - value.width - 6; elide: Text.ElideRight }
+                        Item { width: 6; height: 1 }
+                        Text { id: value; text: parent.old ? qsTr("last %1 %").arg(parent.charge.percent) : (parent.charge.charging ? "⚡ " : "") + parent.charge.percent + " %"
+                            color: parent.old ? Theme.faint : parent.charge.charging || parent.charge.percent > 20 ? Theme.good : Theme.bad; font.pixelSize: 12; font.weight: Font.DemiBold }
                     }
                 }
                 Repeater {

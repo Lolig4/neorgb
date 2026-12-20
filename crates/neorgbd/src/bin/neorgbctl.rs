@@ -44,7 +44,13 @@ fn status() -> Result {
         let fw = Some(text(d, "firmware")).filter(|f| !f.is_empty()).map(|f| format!("  fw {f}")).unwrap_or_default();
         let err = Some(text(d, "error")).filter(|e| !e.is_empty()).map(|e| format!("  ! {e}")).unwrap_or_default();
         let b = &s["batteries"][text(d, "key")];
-        let plug = if b["charging"] == true { ", loading" } else { "" };
+        let plug = if b["old"] == true {
+            ", last known"
+        } else if b["charging"] == true {
+            ", loading"
+        } else {
+            ""
+        };
         let bat = b["percent"].as_u64().map(|p| format!("  Akku {p} %{plug}")).unwrap_or_default();
         println!("  {}  [{}]{fw}{bat}{err}\n    key {}", text(d, "name"), text(d, "status"), text(d, "key"));
     }

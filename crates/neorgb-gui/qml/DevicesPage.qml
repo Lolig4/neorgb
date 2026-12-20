@@ -151,7 +151,7 @@ Flickable {
                 opacity: off ? 0.6 : 1
                 title: qsTr(dev.name)
                 subtitle: off ? qsTr("Excluded: NeoRGB does not touch this device")
-                              : [charge ? (charge.charging ? qsTr("Battery %1 %, charging") : qsTr("Battery %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
+                              : [charge ? (charge.old ? qsTr("Battery last at %1 %, no data right now") : charge.charging ? qsTr("Battery %1 %, charging") : qsTr("Battery %1 %")).arg(charge.percent) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [

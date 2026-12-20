@@ -583,8 +583,8 @@ fn state(s: &Shared) -> Value {
     let screen = s.screen.status();
     // a small picture of the screen for the layout page
     let thumb: String = s.screen.latest().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).unwrap_or_default();
-    let charge = |(k, (percent, charging)): (&String, &(u8, bool))| {
-        (k.clone(), json!({"percent": percent, "charging": charging}))
+    let charge = |(k, b): (&String, &crate::Battery)| {
+        (k.clone(), json!({"percent": b.percent, "charging": b.charging && !b.old(), "old": b.old()}))
     };
     let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
     json!({
@@ -617,9 +617,20 @@ mod tests {
     fn batteries_are_listed_by_device() {
         let s = shared();
         assert_eq!(call(&s, "state", &json!({})).unwrap()["batteries"], json!({}));
-        s.batteries.lock().unwrap().insert("mouse".into(), (80, true));
-        let state = call(&s, "state", &json!({})).unwrap();
-        assert_eq!(state["batteries"], json!({"mouse": {"percent": 80, "charging": true}}));
+        let shown = |s: &Shared| call(s, "state", &json!({})).unwrap()["batteries"].clone();
+        s.charges(vec![("mouse".into(), Some((80, true))), ("keyboard".into(), None)]);
+        assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": true, "old": false}}));
+        // one answer that got lost changes nothing, silence does
+        s.charges(vec![("mouse".into(), None)]);
+        assert_eq!(shown(&s)["mouse"]["old"], false);
+        s.batteries.lock().unwrap().get_mut("mouse").unwrap().read =
+            Instant::now().checked_sub(Duration::from_secs(20));
+        assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": false, "old": true}}));
+        // gone, and back asleep after a restart of the service
+        s.charges(vec![]);
+        assert_eq!(shown(&s), json!({}));
+        s.charges(vec![("mouse".into(), None)]);
+        assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": false, "old": true}}));
     }
 
     #[test]
