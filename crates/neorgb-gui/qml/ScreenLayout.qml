@@ -86,7 +86,7 @@ Item {
     function copyIn() { if (!drag && Date.now() > holdUntil) { work = JSON.parse(JSON.stringify(layout || {})); fg.requestPaint() } }
     onLayoutChanged: copyIn()
     onZonesChanged: fg.requestPaint()
-    onFrameChanged: if (visible) fg.requestPaint()
+    onFrameChanged: if (visible && !drag) fg.requestPaint()   // while dragging the picture stays still
     onSelectedChanged: { hot = ""; fg.requestPaint() }
     onReversedChanged: fg.requestPaint()
     onHotChanged: fg.requestPaint()
@@ -95,7 +95,14 @@ Item {
     readonly property string thumb: frame.screen || (screen || {}).thumb || ""
     readonly property int tw: (screen || {}).w || 64
     readonly property int th: (screen || {}).h || 36
-    onThumbChanged: if (visible) bg.requestPaint()
+    // the picture as numbers, decoded once and not for every LED
+    property var pix: []
+    onThumbChanged: {
+        var a = new Array(thumb.length / 2)
+        for (var i = 0; i < a.length; i++) a[i] = parseInt(thumb.substr(i * 2, 2), 16)
+        pix = a
+        if (visible) bg.requestPaint()
+    }
     // the colour an LED at x, y (pixels) takes from the screen: the picture around that spot,
     // so each LED shows what it gets where it sits; without a picture its live colour
     function shot(px, py, hex, i) {
@@ -104,12 +111,12 @@ Item {
     }
     // the picture around x, y as [r, g, b]; null without a picture
     function spot(px, py) {
-        if (thumb.length < tw * th * 6) return null
+        if (pix.length < tw * th * 3) return null
         var cx = Math.floor(px / width * tw), cy = Math.floor(py / height * th), r = 0, g = 0, b = 0, n = 0
         for (var y = Math.max(0, cy - 1); y <= Math.min(th - 1, cy + 1); y++)
             for (var x = Math.max(0, cx - 1); x <= Math.min(tw - 1, cx + 1); x++) {
-                var o = (y * tw + x) * 6
-                r += parseInt(thumb.substr(o, 2), 16); g += parseInt(thumb.substr(o + 2, 2), 16); b += parseInt(thumb.substr(o + 4, 2), 16); n++
+                var o = (y * tw + x) * 3
+                r += pix[o]; g += pix[o + 1]; b += pix[o + 2]; n++
             }
         return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : null
     }
@@ -263,19 +270,18 @@ Item {
         }
     }
 
-    Canvas {     // fans and strips
-        id: fg
-        anchors.fill: parent
-        renderStrategy: Canvas.Cooperative
-        onPaint: {
-            ed.updateTools()
-            var c = getContext("2d"); c.reset()
+    // Fans and strips.  While one is dragged it sits alone on its own layer, which a move
+    // only shifts: nothing is drawn again, so it sticks to the mouse.
+    function paintItems(c, mine) {
+            var d = drag
+            function want(z, s) { var it = !!d && d.zone === z.id && (z.kind === "matrix" || d.seg === s); return mine ? it : !it }
             c.font = "11px sans-serif"
             for (var zi = 0; zi < ed.order.length; zi++) {
                 var z = ed.order[zi], items = ed.work[z.id] || [], hex = ed.frame[z.id] || "", idx = 0
                 var segs = ed.segsOf(z), sel = z.id === (ed.hot || ed.selected)
                 var line = sel ? Theme.accent : "rgba(255,255,255,0.35)"
                 if (z.kind === "matrix" && items.length && z.keys) {
+                    if (!want(z, 0)) continue
                     var kr = ed.rectOf(z, 0, items[0]), u = kr[4], v = kr[5]
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
                     c.fillStyle = "rgba(10,12,18,0.35)"
@@ -296,7 +302,7 @@ Item {
                     continue
                 }
                 for (var s = 0; s < items.length && s < segs.length; s++) {
-                    if (!ed.shown(z, s)) { idx += segs[s]; continue }
+                    if (!ed.shown(z, s) || !want(z, s)) { idx += segs[s]; continue }
                     var it = items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
                     var lx, ly, room, kind = ed.segKind(z, s)
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
@@ -338,8 +344,29 @@ Item {
                     idx += segs[s]
                 }
             }
+    }
+    property bool settling: false   // dropped: the layer goes once the rest shows the item again
+    Canvas {
+        id: fg
+        anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        onPaint: {
+            ed.updateTools()
+            var c = getContext("2d"); c.reset()
+            ed.paintItems(c, false)
+        }
+        onPainted: if (ed.settling) { ed.settling = false; dl.x = 0; dl.y = 0; dl.requestPaint() }
+    }
+    Canvas {     // the one being dragged
+        id: dl
+        width: parent.width; height: parent.height
+        renderStrategy: Canvas.Cooperative
+        onPaint: {
+            var c = getContext("2d"); c.reset()
+            if (ed.drag) ed.paintItems(c, true)
         }
     }
+    function drop() { if (drag) { drag = null; settling = true; fg.requestPaint() } }
 
     MouseArea {
         anchors.fill: parent
@@ -363,16 +390,21 @@ Item {
                 it.x = (l + rr) / 2; it.y = (t + b) / 2
                 if (ring) { it.r = (rr - l) * ed.width / ed.height / 2; it.ry = (b - t) / 2 }
                 else { it.w = rr - l; it.h = b - t }
-            } else if (d.part === "move" && "x" in o) { it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1) }
-            else if (d.part === "move") {
+            } else if (d.part === "move" && "x" in o) {
+                it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1)
+                dl.x = (it.x - o.x) * ed.width; dl.y = (it.y - o.y) * ed.height
+                return
+            } else if (d.part === "move") {
                 dx = ed.clamp(dx, -Math.min(o.x0, o.x1), 1 - Math.max(o.x0, o.x1))
                 dy = ed.clamp(dy, -Math.min(o.y0, o.y1), 1 - Math.max(o.y0, o.y1))
                 it.x0 = o.x0 + dx; it.x1 = o.x1 + dx; it.y0 = o.y0 + dy; it.y1 = o.y1 + dy
+                dl.x = dx * ed.width; dl.y = dy * ed.height
+                return
             } else {
                 var k = d.part === "p0" ? "0" : "1"
                 it["x" + k] = ed.clamp(o["x" + k] + dx, 0, 1); it["y" + k] = ed.clamp(o["y" + k] + dy, 0, 1)
             }
-            fg.requestPaint()
+            dl.requestPaint()       // stretched: only this one is drawn again
         }
         onPressed: function (m) {
             var h = ed.hit(m.x, m.y)
@@ -393,9 +425,11 @@ Item {
             }
             h.sx = m.x; h.sy = m.y; h.orig = JSON.parse(JSON.stringify(ed.work[h.zone][h.seg]))
             ed.drag = h
+            dl.x = 0; dl.y = 0
+            dl.requestPaint(); fg.requestPaint()
         }
-        onReleased: if (ed.drag) { ed.drag = null; ed.send() }
-        onCanceled: ed.drag = null
+        onReleased: if (ed.drag) { ed.drop(); ed.send() }
+        onCanceled: ed.drop()
         onWheel: function (w) {
             var h = ed.hit(w.x, w.y)
             var it = h ? ed.work[h.zone][h.seg] : null

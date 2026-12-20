@@ -87,8 +87,7 @@ Column {
                                 anchors.verticalCenter: blk.b.wide ? undefined : parent.verticalCenter
                                 width: blk.b.wide ? ds.width : (item ? item.implicitWidth : 0)
                                 enabled: !s.needs && !s.idle
-                                opacity: s.idle ? 0 : enabled ? 1 : 0.5    // idle: hidden, but it keeps its place
-                                Behavior on opacity { NumberAnimation { duration: 150 } }
+                                opacity: s.idle ? 0 : enabled ? 1 : 0.5    // idle: hidden at once, but it keeps its place
                                 sourceComponent: ({ "switch": cSwitch, "choice": cChoice, "number": cNumber, "color": cColor, "steps": cSteps,
                                     "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "info": cInfo })[s.type]
 
