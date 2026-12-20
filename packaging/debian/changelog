@@ -1,3 +1,23 @@
+neorgb (1.3.0-1) unstable; urgency=medium
+
+  [ Razer ]
+  * Settings of Razer devices through the drivers of OpenRazer, without its kernel driver: DPI, polling rate, battery, scroll wheel, indicator lights. Not tried on real devices yet.
+  * Light for 30 more Razer devices; those that only know simple effects get them as settings.
+  * With the OpenRazer driver installed: macro keys, tilting the wheel, blocking the Windows key, Alt+Tab and Alt+F4.
+  * The settings page says whether that driver is there and shows the commands to install it on this system, with notes on Secure Boot and Easy Anti-Cheat.
+
+  [ Devices ]
+  * Programs that control the same devices (OpenRGB, OpenRazer's service) are closed, with a notification. Can be switched off.
+  * A mouse that is asleep keeps its last battery level, greyed out.
+  * Kone XP Air: its lights follow again after it was switched off or slept.
+  * ZOTAC RTX 4070 Ti AMP Extreme AIRO is recognised, with the zones FireStorm uses.
+
+  [ Cooling ]
+  * The sensor selection shows which device can run the curve itself, and inputs without a valid reading.
+  * Fan control and fancontrol no longer run at the same time.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Sun, 20 Dec 2026 17:10:00 +0100
+
 neorgb (1.2.2-1) unstable; urgency=medium
 
   [ Cooling ]

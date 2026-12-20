@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.2.2
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,18 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.0-1
+- Razer: Settings of Razer devices through the drivers of OpenRazer, without its kernel driver: DPI, polling rate, battery, scroll wheel, indicator lights. Not tried on real devices yet
+- Razer: Light for 30 more Razer devices; those that only know simple effects get them as settings
+- Razer: With the OpenRazer driver installed: macro keys, tilting the wheel, blocking the Windows key, Alt+Tab and Alt+F4
+- Razer: The settings page says whether that driver is there and shows the commands to install it on this system, with notes on Secure Boot and Easy Anti-Cheat
+- Devices: Programs that control the same devices (OpenRGB, OpenRazer's service) are closed, with a notification. Can be switched off
+- Devices: A mouse that is asleep keeps its last battery level, greyed out
+- Devices: Kone XP Air: its lights follow again after it was switched off or slept
+- Devices: ZOTAC RTX 4070 Ti AMP Extreme AIRO is recognised, with the zones FireStorm uses
+- Cooling: The sensor selection shows which device can run the curve itself, and inputs without a valid reading
+- Cooling: Fan control and fancontrol no longer run at the same time
+
 * Thu Dec 17 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.2.2-1
 - Cooling: A curve in the mainboard chip follows the curve's own sensor, not the one the BIOS had chosen
 - Cooling: The switch is greyed out while the curve follows another device's sensor or several; the device can only use one of its own
