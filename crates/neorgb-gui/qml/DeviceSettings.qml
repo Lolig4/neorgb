@@ -40,7 +40,8 @@ Column {
                 width: b.wide ? ds.width : implicitWidth
                 rightPadding: b.wide ? 0 : 14     // 28 between blocks next to each other
                 spacing: 6
-                SectionLabel { visible: blk.heading.length > 0; text: qsTr(blk.heading) }
+                // NeoRGB has no software equalizer, and the name says so whatever the source calls it
+                SectionLabel { visible: blk.heading.length > 0; text: blk.b.items.length === 1 && blk.b.items[0].type === "equalizer" ? qsTr("Hardware equalizer") : qsTr(blk.heading) }
                 Row {
                     spacing: 6
                     Repeater {

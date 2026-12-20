@@ -208,6 +208,7 @@
  "Grid": "Raster",
  "HD RGB fan (12 LEDs)": "HD RGB Lüfter (12 LEDs)",
  "Headers show up once a fan has spun on them. When NeoRGB stops, the BIOS takes over again.": "Anschlüsse erscheinen, sobald dort einmal ein Lüfter gedreht hat. Stoppt NeoRGB, regelt wieder das BIOS.",
+ "Hardware equalizer": "Hardware-Equalizer",
  "Heat map": "Wärmebild",
  "Height": "Höhe",
  "Home": "Pos1",
