@@ -186,6 +186,7 @@ Flickable {
                     MouseArea {
                         anchors.fill: parent
                         enabled: page.step === 1
+                        preventStealing: true      // dragging up or down moves the key, not the page
                         cursorShape: view.drag ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                         onPressed: function (m) {
                             run.running = false
@@ -211,6 +212,7 @@ Flickable {
                             view.ghost = [Math.max(0, d.orig[0] + dx), Math.max(0, d.orig[1] + dy), d.orig[2], d.orig[3]]
                             view.requestPaint()
                         }
+                        onCanceled: { view.drag = null; view.ghost = null; view.requestPaint() }
                         onReleased: {
                             var d = view.drag, g = view.ghost
                             view.drag = null; view.ghost = null
