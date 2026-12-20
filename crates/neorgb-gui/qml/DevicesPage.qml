@@ -171,13 +171,13 @@ Flickable {
                         visible: !dc.off; active: !dc.off
                         width: parent.width
                         property var dev: dc.dev
-                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : dc.dev.kind === "homeassistant" ? haC : (page.isFans(dc.dev.kind) ? fanC : (dc.dev.kind === "mouse" ? null : otherC))))
+                        sourceComponent: dc.dev.kind === "lighting_node" ? lnC : (dc.dev.kind === "commander_core" ? ccC : (dc.dev.kind === "wled" ? wledC : dc.dev.kind === "homeassistant" ? haC : (page.isFans(dc.dev.kind) ? fanC : (!!(st.settings || {})[dc.dev.key] && dc.dev.kind !== "openrgb" ? null : otherC))))
                     }
                     Loader {
-                        readonly property var mouse: (st.mice || {})[dc.dev.key]
-                        visible: active; active: !dc.off && !!mouse
+                        readonly property var info: (st.settings || {})[dc.dev.key]
+                        visible: active; active: !dc.off && !!info
                         width: parent.width
-                        sourceComponent: MouseSettings { key: dc.dev.key; mouse: (st.mice || {})[dc.dev.key] || ({}) }
+                        sourceComponent: DeviceSettings { key: dc.dev.key; device: (st.settings || {})[dc.dev.key] || ({}) }
                     }
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0

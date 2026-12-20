@@ -30,7 +30,7 @@ static EN: LazyLock<HashMap<String, String>> =
 
 /// (English, German); each side can be matched, and fills the other one.
 /// Captured parts are translated too, so "Liquid (AIO) missing" becomes "Wasser (AIO) fehlt".
-const PAIRS: [(&str, &str); 25] = [
+const PAIRS: [(&str, &str); 26] = [
     (r"Fan (\d+)", r"Lüfter (\d+)"),
     (r"GPU fan (\d+)", r"GPU-Lüfter (\d+)"),
     (r"Case fan (\d+)", r"Gehäuselüfter (\d+)"),
@@ -40,6 +40,7 @@ const PAIRS: [(&str, &str); 25] = [
     (r"Temperature probe (\d+)", r"Temperaturfühler (\d+)"),
     (r"Mainboard fans · (.+)", r"Mainboard-Lüfter · (.+)"),
     (r"Profile (\d+)", r"Profil (\d+)"),
+    (r"Light of the mouse (\d+)", r"Licht der Maus (\d+)"),
     (r"(\d+) LEDs", r"(\d+) LEDs"),
     (r"Liquid above (\d+) °C", r"Wasser über (\d+) °C"),
     (r"GStreamer/PyGObject missing: (.*)", r"GStreamer/PyGObject fehlt: (.*)"),
@@ -211,6 +212,33 @@ mod tests {
             }
         }
         assert_eq!(found, Vec::<String>::new());
+    }
+
+    /// Texts the sources of device settings send: `text("...")` in their code.
+    #[test]
+    fn source_texts_have_german() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neorgbd/src/sources");
+        let (mut missing, mut seen) = (vec![], 0);
+        for file in
+            std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "rs"))
+        {
+            let src = std::fs::read_to_string(file.path()).unwrap();
+            // the tests of a source use made-up texts
+            let src = src.split("#[cfg(test)]").next().unwrap_or("");
+            for line in src.lines() {
+                for (start, lit) in literals(line) {
+                    if line[..start - 1].ends_with("text(") {
+                        seen += 1;
+                        if !DE.contains_key(&unescape(lit)) {
+                            missing.push(format!("{}: {lit}", file.file_name().to_string_lossy()));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 10);
+        assert_eq!(missing, Vec::<String>::new());
+        assert_eq!(translate("Light of the mouse 2", "de"), "Licht der Maus 2");
     }
 
     /// Names the daemon sends: effects, profile presets and curves.

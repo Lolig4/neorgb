@@ -5,7 +5,7 @@ use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
 use crate::effects::{self, resolve_screen_layout};
 use crate::homeassistant::{Client, parse_entities, test_connection};
-use crate::{CountTest, Shared, components, keyboard, lighting, mouse, screen, sensors, wled};
+use crate::{CountTest, Shared, components, keyboard, lighting, screen, sensors, wled};
 use serde_json::{Map, Value, json};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -244,14 +244,13 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| cooling(c, method, p, pump))?;
             s.cooling_changed.store(true, Ordering::Relaxed);
         }
-        "set_mouse" => {
+        "set_setting" => {
             let key = text(p, "key")?;
-            let mut mice = s.mice.lock().unwrap();
-            let d = mice.get_mut(key).ok_or("The settings of the mouse have not been read yet")?;
-            if p["reload"] != true {
-                mouse::expect(d, p);
+            if p["reload"] == true {
+                s.settings.reload(key)?;
+            } else {
+                s.settings.set(key, text(p, "id")?, &p["value"])?;
             }
-            s.mice_orders.lock().unwrap().push((key.into(), p.clone()));
         }
         "add_wled" | "remove_wled" | "rename_wled" => return wled::call(s, method, p),
         "set_homeassistant" => {
@@ -507,8 +506,8 @@ fn state(s: &Shared) -> Value {
     let view = s.view.lock().unwrap();
     let cooling = s.cooling.lock().unwrap();
     let mut devices = [view.devices.clone(), cooling.devices.clone()].concat();
-    let mice = s.mice.lock().unwrap().clone();
-    devices.extend(mouse::devices(&mice, &devices));
+    let settings = s.settings.view();
+    devices.extend(s.settings.devices(&devices));
     // the fans were read up to a second ago, their settings must not be that old
     let mut fans = cooling.fans.clone();
     for f in &mut fans {
@@ -581,7 +580,7 @@ fn state(s: &Shared) -> Value {
     };
     let batteries: serde_json::Map<_, _> = s.batteries.lock().unwrap().iter().map(charge).collect();
     json!({
-        "batteries": batteries, "mice": mice, "devices": devices, "fans": fans,
+        "batteries": batteries, "settings": settings, "devices": devices, "fans": fans,
         "models": {"cpu": sensors::cpu_model(), "gpu": cooling.gpu}, "zones": zones, "sensors": temps,
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error,

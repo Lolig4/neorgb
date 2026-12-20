@@ -269,8 +269,8 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
         }
     }
     publish(shared, devs);
-    // only now it is known which mice have a light here, and which are excluded
-    shared.mice_scan.store(true, Ordering::Relaxed);
+    // only now it is known which devices have a light here, and which are excluded
+    shared.settings.rescan();
 }
 
 /// Let the app see the devices and zones.

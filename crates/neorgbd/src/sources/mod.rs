@@ -1,0 +1,477 @@
+//! Settings that devices store themselves (DPI, polling rate, buttons, their own light),
+//! from many projects.  Each project is a [`Source`]; nothing above a source knows which.
+//!
+//! Every source runs in a thread of its own, so a slow or failing one never holds up
+//! another (talking to a wireless mouse takes a second or two).  Their devices are merged
+//! by USB device into one entry each; a change goes to the source that owns the setting.
+
+pub mod ratbag;
+
+use crate::{Shared, watch};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// For a device that was asleep or is plugged in later.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
+
+/// Marks an English text the app shows, so a test can check that it has a German one.
+pub const fn text(s: &'static str) -> &'static str {
+    s
+}
+
+/// A device a source can talk to.
+pub struct Found {
+    /// Its device node, `hidraw5`.
+    pub node: String,
+    /// Vendor and product, `1e7d:2cb6`.
+    pub ids: String,
+    pub name: String,
+    /// `mouse`, `keyboard`, `headset`, ...
+    pub kind: &'static str,
+}
+
+/// A program that fights with ours over a device.  Only data for now.
+pub struct Conflict {
+    pub name: &'static str,
+    /// `light`, `mouse` or `keyboard`.
+    pub kind: &'static str,
+    pub root: bool,
+}
+
+/// A project that can read and change what devices store.  Made inside its own thread:
+/// drivers are not `Send`.
+pub trait Source {
+    fn name(&self) -> &'static str;
+    /// Look for devices and forget those that are gone (not in `nodes` any more, or with
+    /// another place) or that `skip(node, kind)` names: an excluded device is not even asked.
+    fn scan(&mut self, nodes: &watch::Nodes, skip: &dyn Fn(&str, &str) -> bool);
+    /// Read the device again the next time `scan` runs.
+    fn forget(&mut self, node: &str);
+    fn devices(&self) -> Vec<Found>;
+    /// The settings of a device as in the contract, in the order shown.
+    fn describe(&self, node: &str) -> Vec<Value>;
+    /// A text for the end of the device's settings.
+    fn note(&self) -> Option<&'static str> {
+        None
+    }
+    /// All settings as they will be after a change that replaces them (another profile):
+    /// `{id: {value: [settings]}}`.  Shown at once, so nobody edits the values of the old one.
+    fn after(&self, _node: &str) -> Value {
+        Value::Null
+    }
+    fn change(&mut self, node: &str, id: &str, value: &Value) -> Result<(), String>;
+    /// Everything the device stores, raw.  Written once before the first change.
+    fn backup(&self, node: &str) -> Value;
+    fn conflicts(&self) -> &'static [Conflict] {
+        &[]
+    }
+}
+
+pub type Make = fn() -> Option<Box<dyn Source>>;
+
+/// The sources in the order of their ranking: for a setting two of them offer, the first wins.
+pub const SOURCES: [Make; 1] = [ratbag::start];
+
+/// Start one thread per source.  Wait for them at exit: they may be writing to a device.
+pub fn spawn(shared: &Arc<Shared>, sources: &[Make]) -> Vec<std::thread::JoinHandle<()>> {
+    let spawn = |(rank, make): (usize, &Make)| {
+        let (shared, make) = (shared.clone(), *make);
+        std::thread::spawn(move || run(&shared, rank, make))
+    };
+    sources.iter().enumerate().map(spawn).collect()
+}
+
+/// The USB device a node belongs to: `/sys/.../1-10.1.2/1-10.1.2:1.2/0003:...` ->
+/// `/sys/.../1-10.1.2`.  Mouse, keyboard and settings interface of a receiver share it.
+pub fn usb_device(place: &str) -> &str {
+    let mut at = 0;
+    for part in place.split('/') {
+        if part.split_once(':').is_some_and(|(port, _)| place[..at].ends_with(&format!("/{port}/"))) {
+            return &place[..at - 1];
+        }
+        at += part.len() + 1;
+    }
+    place
+}
+
+/// The key under which the app shows a device: that of OpenRGB's device if it drives the
+/// light of the same one, else a key of our own.
+fn key(node: &str, kind: &str, ids: &str, nodes: &watch::Nodes, lights: &[Value]) -> String {
+    let place = |n: &str| nodes.get(n).map(|(p, _)| usb_device(p));
+    let mine = place(node);
+    let same = lights.iter().find(|d| {
+        let path = d["path"].as_str().and_then(|p| p.strip_prefix("HID: /dev/"));
+        mine.is_some() && path.and_then(place) == mine
+    });
+    match same.and_then(|d| d["key"].as_str()) {
+        Some(k) => k.into(),
+        None => {
+            let port = mine.and_then(|p| p.rsplit('/').next()).unwrap_or(node);
+            format!("{kind}:{ids}:{port}")
+        }
+    }
+}
+
+/// `1e7d:2cb6` from the kernel's `0003:00001E7D:00002CB6`.
+fn hid_ids(nodes: &watch::Nodes, node: &str) -> String {
+    let id = nodes.get(node).map_or("", |(_, id)| id);
+    let part = |i: usize| id.split(':').nth(i).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0);
+    format!("{:04x}:{:04x}", part(1), part(2))
+}
+
+struct Order {
+    rank: usize,
+    key: String,
+    /// Setting and new value; None reads the device again.
+    change: Option<(String, Value)>,
+}
+
+/// What the sources publish, their orders and their wake-up call.
+#[derive(Default)]
+pub struct Hub {
+    /// Source rank -> device key -> entry of `state.settings`, as that source sees it.
+    parts: Mutex<BTreeMap<usize, BTreeMap<String, Value>>>,
+    orders: Mutex<Vec<Order>>,
+    /// Counts up to make all sources look for devices now; each remembers the last number.
+    scan: AtomicU64,
+}
+
+fn setting<'a>(entry: &'a Value, id: &str) -> Option<&'a Value> {
+    entry["settings"].as_array()?.iter().find(|s| s["id"] == id)
+}
+
+/// Fold a lower ranked source's entry into the one of the same device.
+fn merge(into: &mut Value, from: &Value) {
+    let mut add = vec![];
+    for s in from["settings"].as_array().into_iter().flatten() {
+        if setting(into, s["id"].as_str().unwrap_or("")).is_none() {
+            add.push(s.clone());
+        }
+    }
+    if let Some(list) = into["settings"].as_array_mut() {
+        list.extend(add);
+    }
+    if into["error"].is_null() {
+        into["error"] = from["error"].clone();
+    }
+    match (into["note"].as_str(), from["note"].as_str()) {
+        (None, Some(n)) => into["note"] = json!(n),
+        (Some(a), Some(b)) if !a.contains(b) => into["note"] = json!(format!("{a} {b}")),
+        _ => {}
+    }
+}
+
+impl Hub {
+    pub fn rescan(&self) {
+        self.scan.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn publish(&self, rank: usize, key: &str, entry: Value) {
+        self.parts.lock().unwrap().entry(rank).or_default().insert(key.into(), entry);
+    }
+
+    fn has(&self, rank: usize, key: &str) -> bool {
+        self.parts.lock().unwrap().get(&rank).is_some_and(|p| p.contains_key(key))
+    }
+
+    /// Drop what a source published, except for `keep`.
+    fn retain(&self, rank: usize, keep: impl Fn(&str) -> bool) {
+        if let Some(p) = self.parts.lock().unwrap().get_mut(&rank) {
+            p.retain(|k, _| keep(k));
+        }
+    }
+
+    fn take(&self, rank: usize) -> Vec<Order> {
+        let mut all = self.orders.lock().unwrap();
+        let (mine, rest) = std::mem::take(&mut *all).into_iter().partition(|o| o.rank == rank);
+        *all = rest;
+        mine
+    }
+
+    fn queued(&self, rank: usize, key: &str) -> bool {
+        self.orders.lock().unwrap().iter().any(|o| o.rank == rank && o.key == key)
+    }
+
+    /// `state.settings`: one entry per device, the sources merged.
+    pub fn view(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        for (key, entry) in self.parts.lock().unwrap().values().flatten() {
+            match out.get_mut(key) {
+                Some(have) => merge(have, entry),
+                None => {
+                    out.insert(key.clone(), entry.clone());
+                }
+            }
+        }
+        for e in out.values_mut().filter_map(Value::as_object_mut) {
+            e.shift_remove("after");
+        }
+        out
+    }
+
+    /// Change a setting: check it, show it at once and queue it for the source that owns it.
+    pub fn set(&self, key: &str, id: &str, value: &Value) -> Result<(), String> {
+        let mut parts = self.parts.lock().unwrap();
+        let mut known = false;
+        for (rank, part) in parts.iter_mut() {
+            let Some(entry) = part.get_mut(key) else { continue };
+            known = true;
+            let Some(s) = setting(entry, id) else { continue };
+            if let Some(why) = s["needs"].as_str() {
+                return Err(why.into());
+            }
+            validate(s, value)?;
+            let after = value.as_str().map_or_else(|| value.to_string(), String::from);
+            if let Some(all) = entry["after"][id].get(&after).cloned() {
+                entry["settings"] = all;
+            } else if let Some(s) = entry["settings"].as_array_mut().and_then(|l| l.iter_mut().find(|s| s["id"] == id))
+            {
+                expect(s, value);
+            }
+            entry["error"] = Value::Null;
+            self.orders.lock().unwrap().push(Order {
+                rank: *rank,
+                key: key.into(),
+                change: Some((id.into(), value.clone())),
+            });
+            return Ok(());
+        }
+        Err(if known {
+            text("There is no such setting")
+        } else {
+            text("The settings of this device have not been read yet")
+        }
+        .into())
+    }
+
+    /// Read a device again: every source that has it forgets it and looks anew.
+    pub fn reload(&self, key: &str) -> Result<(), String> {
+        let ranks: Vec<_> =
+            self.parts.lock().unwrap().iter().filter(|(_, p)| p.contains_key(key)).map(|(r, _)| *r).collect();
+        if ranks.is_empty() {
+            return Err(text("The settings of this device have not been read yet").into());
+        }
+        let mut orders = self.orders.lock().unwrap();
+        orders.extend(ranks.into_iter().map(|rank| Order { rank, key: key.into(), change: None }));
+        Ok(())
+    }
+
+    /// Devices without a light OpenRGB knows, as devices for the app.
+    pub fn devices(&self, lights: &[Value]) -> Vec<Value> {
+        let view = self.view();
+        let new = view.iter().filter(|(k, _)| !lights.iter().any(|d| d["key"] == k.as_str()));
+        new.map(|(k, e)| {
+            json!({"key": k, "kind": e["kind"], "name": e["name"], "label": "", "firmware": "", "status": "ok", "error": "",
+                   "path": format!("/dev/{}", e["node"].as_str().unwrap_or("")), "zones": [], "fans": []})
+        })
+        .collect()
+    }
+}
+
+/// Whether `value` fits the setting `s`; refused before any source sees it.
+fn validate(s: &Value, value: &Value) -> Result<(), String> {
+    let bad = || Err::<(), String>(text("The value does not fit this setting").into());
+    let n = |v: &Value| v.as_f64();
+    let index = |len: usize| value["index"].as_u64().is_some_and(|i| (i as usize) < len);
+    let len = s["value"].as_array().map_or(0, Vec::len);
+    let fits = match s["type"].as_str().unwrap_or("") {
+        "switch" => value.is_boolean(),
+        "choice" => s["options"].as_array().is_some_and(|o| o.iter().any(|o| o["value"] == *value)),
+        "number" => {
+            n(value).is_some_and(|v| n(&s["min"]).is_none_or(|m| v >= m) && n(&s["max"]).is_none_or(|m| v <= m))
+        }
+        "color" => value
+            .as_str()
+            .is_some_and(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())),
+        "steps" => {
+            let dpi_ok = |k: &str| {
+                value[k].is_null()
+                    || n(&value[k]).is_some_and(|v| {
+                        v > 0.0 && n(&s["min"]).is_none_or(|m| v >= m) && n(&s["max"]).is_none_or(|m| v <= m)
+                    })
+            };
+            let flag_ok = |k: &str| value[k].is_null() || value[k].is_boolean();
+            let any = ["dpi", "dpi_y", "active", "enabled"].iter().any(|k| !value[*k].is_null());
+            index(len) && any && dpi_ok("dpi") && dpi_ok("dpi_y") && flag_ok("active") && flag_ok("enabled")
+        }
+        "buttons" => index(len) && value["action"].as_str().is_some_and(|a| !a.is_empty()),
+        "action" => value.is_null(),
+        "equalizer" => {
+            let bands = s["bands"].as_array().map_or(0, Vec::len);
+            let band = |v: &Value| {
+                n(v).is_some_and(|v| n(&s["min"]).is_none_or(|m| v >= m) && n(&s["max"]).is_none_or(|m| v <= m))
+            };
+            value.as_array().is_some_and(|l| l.len() == bands && l.iter().all(band))
+        }
+        // info is read-only, and what a newer source sends may be unknown here
+        _ => return Err(text("This setting cannot be changed").into()),
+    };
+    if fits { Ok(()) } else { bad() }
+}
+
+/// Show a change at once; the device confirms it a moment later.
+fn expect(s: &mut Value, value: &Value) {
+    match s["type"].as_str().unwrap_or("") {
+        "steps" => {
+            let i = value["index"].as_u64().unwrap_or(0) as usize;
+            let Some(list) = s["value"].as_array_mut() else { return };
+            if let Some(step) = list.get_mut(i) {
+                for k in ["dpi", "dpi_y", "enabled"].iter().filter(|k| !value[**k].is_null()) {
+                    step[*k] = value[*k].clone();
+                }
+            }
+            if value["active"] == true {
+                for (j, step) in list.iter_mut().enumerate() {
+                    step["active"] = json!(j == i);
+                }
+            }
+        }
+        "buttons" => {
+            let i = value["index"].as_u64().unwrap_or(0) as usize;
+            if let Some(b) = s["value"].get_mut(i) {
+                b["action"] = value["action"].clone();
+            }
+        }
+        "action" => {}
+        _ => s["value"] = value.clone(),
+    }
+}
+
+impl Shared {
+    /// One mutex per USB device, held for a whole command with its answer: the interfaces
+    /// of a receiver must not talk at once.
+    pub fn usb_lock(&self, place: &str) -> Arc<Mutex<()>> {
+        self.usb.lock().unwrap().entry(usb_device(place).into()).or_default().clone()
+    }
+}
+
+fn locked(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
+    lock.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Takes back what a source published when its thread ends, however it ends.
+struct Retract<'a>(&'a Shared, usize);
+
+impl Drop for Retract<'_> {
+    fn drop(&mut self) {
+        self.0.settings.retain(self.1, |_| false);
+    }
+}
+
+struct Known {
+    key: String,
+    place: String,
+    found: Found,
+}
+
+fn entry(src: &dyn Source, f: &Found, error: Option<&str>) -> Value {
+    let mut e = json!({"name": f.name, "ids": f.ids, "node": f.node, "kind": f.kind, "error": error});
+    if let Some(n) = src.note() {
+        e["note"] = json!(n);
+    }
+    e["settings"] = json!(src.describe(&f.node));
+    e["after"] = src.after(&f.node); // not for the app: `view` takes it out
+    e
+}
+
+/// The worker of one source.
+pub fn run(shared: &Shared, rank: usize, make: Make) {
+    let Some(mut src) = make() else { return };
+    let _retract = Retract(shared, rank);
+    let hub = &shared.settings;
+    let mut known: Vec<Known> = vec![];
+    let (mut seen, mut looked) = (0, Instant::now());
+    while !shared.stopping() {
+        let asked = hub.scan.load(Ordering::Relaxed);
+        if asked != seen || looked.elapsed() >= LOOK_AGAIN {
+            seen = asked;
+            look(shared, rank, src.as_mut(), &mut known);
+            looked = Instant::now();
+        }
+        // what followed a change that failed was meant for a state the device never got to
+        let mut failed: Vec<String> = vec![];
+        for order in hub.take(rank) {
+            if order.change.is_some() && failed.contains(&order.key) {
+                continue;
+            }
+            let Some(i) = known.iter().position(|k| k.key == order.key) else { continue };
+            match order.change {
+                None => {
+                    src.forget(&known[i].found.node);
+                    hub.retain(rank, |k| k != order.key);
+                    known.remove(i);
+                    hub.rescan();
+                }
+                Some((id, value)) => {
+                    if !change(shared, rank, src.as_mut(), &known[i], &id, &value) {
+                        failed.push(order.key);
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Known>) {
+    let nodes = watch::nodes();
+    let lights = shared.view.lock().unwrap().devices.clone();
+    let excluded = |key: &str| shared.cfg.lock().unwrap().device(key)["disabled"] == json!(true);
+    let skip = |node: &str, kind: &str| excluded(&key(node, kind, &hid_ids(&nodes, node), &nodes, &lights));
+    src.scan(&nodes, &skip);
+    *known = src
+        .devices()
+        .into_iter()
+        .map(|found| {
+            let key = key(&found.node, found.kind, &found.ids, &nodes, &lights);
+            let place = nodes.get(&found.node).map(|(p, _)| p.clone()).unwrap_or_default();
+            Known { key, place, found }
+        })
+        .collect();
+    shared.settings.retain(rank, |k| known.iter().any(|d| d.key == k));
+    for d in known.iter().filter(|d| !shared.settings.has(rank, &d.key)) {
+        eprintln!("INFO settings of {} read", d.found.name);
+        shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+    }
+}
+
+fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &str, value: &Value) -> bool {
+    let dir = shared.cfg.lock().unwrap().dir().to_path_buf();
+    let lock = shared.usb_lock(&d.place);
+    let _usb = locked(&lock);
+    // no backup, no change
+    let done = match backup(&dir, &d.key, rank, src.name(), &src.backup(&d.found.node)) {
+        Ok(()) => src.change(&d.found.node, id, value),
+        Err(e) => Err(e.to_string()),
+    };
+    let error = done.err();
+    if let Some(e) = &error {
+        eprintln!("WARNING {}: {e}", d.found.name);
+    }
+    let e = entry(src, &d.found, error.as_deref());
+    // otherwise the app already shows what comes next
+    if error.is_some() || !shared.settings.queued(rank, &d.key) {
+        shared.settings.publish(rank, &d.key, e);
+    }
+    error.is_none()
+}
+
+/// Settings as they were before we ever changed them.  libratbag, the first source, keeps the
+/// name that older versions gave the file; the others get their own.
+fn backup(dir: &Path, key: &str, rank: usize, source: &str, now: &Value) -> std::io::Result<()> {
+    let name: String = key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let file = if rank == 0 { format!("{name}.json") } else { format!("{name}.{source}.json") };
+    let file = dir.join("backup").join(file);
+    if file.exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir.join("backup"))?;
+    std::fs::write(file, serde_json::to_string_pretty(now)?)
+}
+
+#[cfg(test)]
+mod tests;

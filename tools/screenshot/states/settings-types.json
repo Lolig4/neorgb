@@ -1,0 +1,216 @@
+{
+ "devices": [
+  {
+   "key": "headset:abcd:0001:1-2",
+   "kind": "headset",
+   "name": "Demo headset",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "/dev/hidraw5",
+   "zones": [],
+   "fans": []
+  },
+  {
+   "key": "wled:aa",
+   "kind": "wled",
+   "name": "Monitor-Strip",
+   "label": "",
+   "firmware": "0.15",
+   "status": "ok",
+   "error": "",
+   "path": "http://wled-monitor.local",
+   "zones": [],
+   "fans": [],
+   "leds": 90
+  },
+  {
+   "key": "homeassistant",
+   "kind": "homeassistant",
+   "name": "Home Assistant",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "http://homeassistant.local:8123",
+   "zones": [],
+   "fans": []
+  }
+ ],
+ "config": {
+  "homeassistant": {
+   "url": "http://homeassistant.local:8123",
+   "has_token": true,
+   "entities": [
+    "switch.licht_1",
+    "light.decke"
+   ],
+   "enabled": true,
+   "threshold": 54,
+   "max_rate": 10
+  },
+  "devices": {},
+  "lighting": {}
+ },
+ "ha": {
+  "active": true,
+  "on": false,
+  "level": 0.31,
+  "flashes": 12,
+  "test": null
+ },
+ "zones": [],
+ "fans": [],
+ "uptime": 100,
+ "settings": {
+  "headset:abcd:0001:1-2": {
+   "name": "Demo headset",
+   "ids": "abcd:0001",
+   "node": "hidraw5",
+   "kind": "headset",
+   "error": "The headset did not take the setting (-5)",
+   "note": "Everything here is made up, to show every type.",
+   "settings": [
+    {
+     "id": "power",
+     "name": "Sidetone",
+     "type": "switch",
+     "value": true
+    },
+    {
+     "id": "mode",
+     "name": "Mode",
+     "type": "choice",
+     "value": "game",
+     "options": [
+      {
+       "value": "game",
+       "name": "Game"
+      },
+      {
+       "value": "chat",
+       "name": "Chat"
+      },
+      {
+       "value": "music",
+       "name": "Music"
+      }
+     ]
+    },
+    {
+     "id": "vol",
+     "name": "Volume",
+     "type": "number",
+     "value": 60,
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "unit": "%",
+     "group": "Sound"
+    },
+    {
+     "id": "tint",
+     "name": "Colour",
+     "type": "color",
+     "value": "#33aaff",
+     "group": "Sound"
+    },
+    {
+     "id": "steps",
+     "name": "Sensitivity steps",
+     "type": "steps",
+     "value": [
+      {
+       "dpi": 400,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 800,
+       "active": true,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 1600,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      }
+     ],
+     "min": 100,
+     "max": 6400
+    },
+    {
+     "id": "buttons",
+     "name": "Button assignment",
+     "type": "buttons",
+     "value": [
+      {
+       "action": "button:1",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": false,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": false,
+        "key": true
+       }
+      }
+     ],
+     "names": [
+      "Left button",
+      "Side button"
+     ]
+    },
+    {
+     "id": "reset",
+     "name": "Reset to factory defaults",
+     "type": "action",
+     "value": null,
+     "needs": "Switch the device off and on first"
+    },
+    {
+     "id": "eq",
+     "name": "Equalizer",
+     "type": "equalizer",
+     "value": [
+      2,
+      0,
+      -3
+     ],
+     "bands": [
+      "Bass",
+      "Mid",
+      "Treble"
+     ],
+     "min": -10,
+     "max": 10,
+     "step": 1
+    },
+    {
+     "id": "bat",
+     "name": "Battery",
+     "type": "info",
+     "value": 87,
+     "unit": "%"
+    },
+    {
+     "id": "x",
+     "name": "From the future",
+     "type": "hologram",
+     "value": 1
+    }
+   ]
+  }
+ }
+}

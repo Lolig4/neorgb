@@ -12,7 +12,7 @@ use std::collections::HashMap;
 pub const KEYS: [&str; 21] = [
     "devices",
     "batteries",
-    "mice",
+    "settings",
     "fans",
     "fan_live",
     "zones",

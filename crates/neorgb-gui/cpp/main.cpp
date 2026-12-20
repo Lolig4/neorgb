@@ -261,8 +261,8 @@ extern "C" int neorgb_run(int argc, char **argv)
     for (const char *ids : {"046d:c24a", "0000:0000"}) {
         QQmlComponent mouse(&engine);
         mouse.setData(QByteArray(R"(import "qrc:/qml"
-            MouseSettings { mouse: ({ name: "Test", ids: ")") + ids + R"(", profile: 0, profiles: [{ buttons: [
-                { action: "button:1", can: { button: true } }, { action: "key:30", can: { key: true } }] }] }) })", QUrl());
+            DeviceSettings { device: ({ name: "Test", ids: ")") + ids + R"(", settings: [{ id: "buttons", name: "Buttons", type: "buttons",
+                names: [], value: [{ action: "button:1", can: { button: true } }, { action: "key:30", can: { key: true } }] }] }) })", QUrl());
         std::unique_ptr<QObject> made(mouse.create(engine.rootContext()));
         if (!made)
             qml << mouse.errorString();

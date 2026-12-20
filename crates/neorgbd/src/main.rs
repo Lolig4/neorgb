@@ -1,6 +1,6 @@
 //! neorgbd: lighting effects for everything the OpenRGB drivers know.
 
-use neorgbd::{Shared, config, cooling, homeassistant, ipc, mouse, rgb, sensors, sleep, wled};
+use neorgbd::{Shared, config, cooling, homeassistant, ipc, rgb, sensors, sleep, sources, wled};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -80,8 +80,7 @@ fn main() -> ExitCode {
     std::thread::spawn(move || sleep::run(&s, sleep::Event::Sleep));
     let s = shared.clone();
     std::thread::spawn(move || sleep::run(&s, sleep::Event::Shutdown));
-    let s = shared.clone();
-    let mice = std::thread::spawn(move || mouse::run(&s)); // waited for: it may be writing to a mouse
+    let sources = sources::spawn(&shared, &sources::SOURCES); // waited for: they may be writing to a device
     let s = shared.clone();
     let ha = std::thread::spawn(move || homeassistant::run(&s)); // waited for: it gives the lights back
     while !worker.is_finished() {
@@ -89,7 +88,9 @@ fn main() -> ExitCode {
         std::thread::sleep(Duration::from_millis(200));
     }
     let _ = cool.join();
-    let _ = mice.join();
+    for h in sources {
+        let _ = h.join();
+    }
     let _ = ha.join();
     shared.save(true);
     let _ = std::fs::remove_file(&socket);

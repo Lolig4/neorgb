@@ -15,11 +15,11 @@ pub mod homeassistant;
 pub mod ipc;
 pub mod keyboard;
 pub mod lighting;
-pub mod mouse;
 pub mod rgb;
 pub mod screen;
 pub mod sensors;
 pub mod sleep;
+pub mod sources;
 pub mod watch;
 pub mod wled;
 
@@ -65,11 +65,10 @@ pub struct Shared {
     pub preview: Mutex<HashMap<String, Vec<u8>>>,
     /// Charge in percent and whether it is charging, by device key.
     pub batteries: Mutex<HashMap<String, (u8, bool)>>,
-    /// What mice store, by device key, and changes on their way to them.
-    pub mice: Mutex<serde_json::Map<String, serde_json::Value>>,
-    pub mice_orders: Mutex<Vec<(String, serde_json::Value)>>,
-    /// Look for mice now.
-    pub mice_scan: AtomicBool,
+    /// What devices store themselves, from all sources, and changes on their way to them.
+    pub settings: sources::Hub,
+    /// One mutex per USB device, see `usb_lock`.
+    usb: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Zones that light up so the user can find them, by zone id.
     pub identify: Mutex<HashMap<String, Identify>>,
     /// While the LEDs of a zone are being counted or its parts checked.
@@ -108,9 +107,8 @@ impl Shared {
             cooling: Default::default(),
             preview: Default::default(),
             batteries: Default::default(),
-            mice: Default::default(),
-            mice_orders: Default::default(),
-            mice_scan: false.into(),
+            settings: Default::default(),
+            usb: Default::default(),
             identify: Default::default(),
             count_test: Default::default(),
             sensors,

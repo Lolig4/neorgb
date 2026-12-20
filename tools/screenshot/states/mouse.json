@@ -1,0 +1,501 @@
+{
+ "devices": [
+  {
+   "key": "mouse:1e7d:2cb6:1-10.1.2",
+   "kind": "mouse",
+   "name": "ROCCAT Kone XP Air",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "/dev/hidraw13",
+   "zones": [],
+   "fans": []
+  },
+  {
+   "key": "wled:aa",
+   "kind": "wled",
+   "name": "Monitor-Strip",
+   "label": "",
+   "firmware": "0.15",
+   "status": "ok",
+   "error": "",
+   "path": "http://wled-monitor.local",
+   "zones": [],
+   "fans": [],
+   "leds": 90
+  },
+  {
+   "key": "homeassistant",
+   "kind": "homeassistant",
+   "name": "Home Assistant",
+   "label": "",
+   "firmware": "",
+   "status": "ok",
+   "error": "",
+   "path": "http://homeassistant.local:8123",
+   "zones": [],
+   "fans": []
+  }
+ ],
+ "config": {
+  "homeassistant": {
+   "url": "http://homeassistant.local:8123",
+   "has_token": true,
+   "entities": [
+    "switch.licht_1",
+    "light.decke"
+   ],
+   "enabled": true,
+   "threshold": 54,
+   "max_rate": 10
+  },
+  "devices": {},
+  "lighting": {}
+ },
+ "ha": {
+  "active": true,
+  "on": false,
+  "level": 0.31,
+  "flashes": 12,
+  "test": null
+ },
+ "zones": [],
+ "fans": [],
+ "uptime": 100,
+ "settings": {
+  "mouse:1e7d:2cb6:1-10.1.2": {
+   "name": "ROCCAT Kone XP Air",
+   "ids": "1e7d:2cb6",
+   "node": "hidraw13",
+   "kind": "mouse",
+   "error": null,
+   "note": "Stored in the mouse, also works without NeoRGB. NeoRGB makes a backup before the first change.",
+   "settings": [
+    {
+     "id": "profile",
+     "name": "Profile in the mouse",
+     "type": "choice",
+     "value": 0,
+     "options": [
+      {
+       "value": 0,
+       "name": "1"
+      },
+      {
+       "value": 1,
+       "name": "2"
+      }
+     ]
+    },
+    {
+     "id": "dpi",
+     "name": "DPI steps",
+     "type": "steps",
+     "value": [
+      {
+       "dpi": 400,
+       "active": false,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 800,
+       "active": true,
+       "enabled": true,
+       "switchable": true
+      },
+      {
+       "dpi": 1600,
+       "active": false,
+       "enabled": false,
+       "switchable": true
+      },
+      {
+       "dpi": 3200,
+       "active": false,
+       "enabled": true,
+       "switchable": false
+      }
+     ],
+     "min": 50,
+     "max": 19000
+    },
+    {
+     "id": "rate",
+     "name": "Polling rate",
+     "type": "choice",
+     "unit": "Hz",
+     "value": 1000,
+     "options": [
+      {
+       "value": 125,
+       "name": "125"
+      },
+      {
+       "value": 250,
+       "name": "250"
+      },
+      {
+       "value": 500,
+       "name": "500"
+      },
+      {
+       "value": 1000,
+       "name": "1000"
+      },
+      {
+       "value": 2000,
+       "name": "2000"
+      },
+      {
+       "value": 4000,
+       "name": "4000"
+      }
+     ]
+    },
+    {
+     "id": "led0.mode",
+     "name": "Mode",
+     "group": "Light of the mouse",
+     "type": "choice",
+     "value": "on",
+     "options": [
+      {
+       "value": "off",
+       "name": "off"
+      },
+      {
+       "value": "on",
+       "name": "Steady"
+      },
+      {
+       "value": "cycle",
+       "name": "Colour shift"
+      },
+      {
+       "value": "breathing",
+       "name": "Breathing"
+      }
+     ]
+    },
+    {
+     "id": "led0.color",
+     "name": "Colour",
+     "group": "Light of the mouse",
+     "type": "color",
+     "value": "#ff6a00"
+    },
+    {
+     "id": "buttons",
+     "name": "Button assignment",
+     "type": "buttons",
+     "value": [
+      {
+       "action": "button:1",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "button:2",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "button:3",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:wheel_up",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:wheel_down",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "key:30",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "key:48",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:dpi_cycle_up",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:dpi_down",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:profile_cycle_up",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "key:113",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:wheel_left",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:wheel_right",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:second_mode",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "special:profile_up",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      },
+      {
+       "action": "none",
+       "can": {
+        "none": true,
+        "button": true,
+        "special": true,
+        "key": true
+       }
+      }
+     ],
+     "names": [
+      "Left button",
+      "Right button",
+      "Wheel click",
+      "Wheel up",
+      "Wheel down",
+      "Daumentaste 1",
+      "Daumentaste 2",
+      "Plus button",
+      "Minus button",
+      "Daumentaste 3",
+      "Daumentaste 4",
+      "Wheel left",
+      "Wheel right",
+      "Easy-Shift button",
+      "Profiltaste",
+      "Easy-Shift + Left button",
+      "Easy-Shift + Right button",
+      "Easy-Shift + Wheel click",
+      "Easy-Shift + Wheel up",
+      "Easy-Shift + Wheel down",
+      "Easy-Shift + Daumentaste 1",
+      "Easy-Shift + Daumentaste 2",
+      "Easy-Shift + Plus button",
+      "Easy-Shift + Minus button",
+      "Easy-Shift + Daumentaste 3",
+      "Easy-Shift + Daumentaste 4",
+      "Easy-Shift + Wheel left",
+      "Easy-Shift + Wheel right",
+      "Easy-Shift + Easy-Shift button",
+      "Easy-Shift + Profiltaste"
+     ]
+    }
+   ]
+  }
+ }
+}

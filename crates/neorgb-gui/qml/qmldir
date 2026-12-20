@@ -14,7 +14,8 @@ GpuChip 1.0 GpuChip.qml
 HeatStats 1.0 HeatStats.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
-MouseSettings 1.0 MouseSettings.qml
+DeviceSettings 1.0 DeviceSettings.qml
+SettingSteps 1.0 SettingSteps.qml
 MouseButtons 1.0 MouseButtons.qml
 MousePicture 1.0 MousePicture.qml
 SensorPicker 1.0 SensorPicker.qml
