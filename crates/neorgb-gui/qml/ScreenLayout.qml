@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import "."
+import "ScreenPicture.js" as Pic
 
 // Screen effect, "own layout": a 16:9 picture of the screen on which every fan
 // (ring) and strip of the zones is placed where its LEDs should take their
@@ -96,36 +97,26 @@ Item {
     readonly property int tw: (screen || {}).w || 64
     readonly property int th: (screen || {}).h || 36
     // the picture as numbers, decoded once and not for every LED
-    property var pix: []
+    property bool hasPicture: false
     onThumbChanged: if (!drag) takePicture()     // while dragging the picture stays still
     Component.onCompleted: takePicture()
     function takePicture() {
-        var a = new Array(thumb.length / 2)
-        for (var i = 0; i < a.length; i++) a[i] = parseInt(thumb.substr(i * 2, 2), 16)
-        pix = a
+        var a = new Uint8Array(thumb.length / 2)
+        for (var i = 0; i < a.length; i++) a[i] = Pic.hexByte(thumb, i * 2)
+        Pic.set(a)
+        hasPicture = a.length >= tw * th * 3
         if (visible) bg.requestPaint()
     }
     // the colour an LED at x, y (pixels) takes from the screen: the picture around that spot,
     // so each LED shows what it gets where it sits; without a picture its live colour
     function shot(px, py, hex, i) {
-        var m = spot(px, py)
-        return m ? "rgb(" + Math.max(m[0], 30) + "," + Math.max(m[1], 34) + "," + Math.max(m[2], 44) + ")" : col(hex, i)
-    }
-    // the picture around x, y as [r, g, b]; null without a picture
-    function spot(px, py) {
-        if (pix.length < tw * th * 3) return null
-        var cx = Math.floor(px / width * tw), cy = Math.floor(py / height * th), r = 0, g = 0, b = 0, n = 0
-        for (var y = Math.max(0, cy - 1); y <= Math.min(th - 1, cy + 1); y++)
-            for (var x = Math.max(0, cx - 1); x <= Math.min(tw - 1, cx + 1); x++) {
-                var o = (y * tw + x) * 3
-                r += pix[o]; g += pix[o + 1]; b += pix[o + 2]; n++
-            }
-        return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : null
+        var m = Pic.spot(px, py, width, height, tw, th)
+        return m < 0 ? col(hex, i) : Pic.css(Math.max(m >> 16, 30) << 16 | Math.max(m >> 8 & 255, 34) << 8 | Math.max(m & 255, 44))
     }
     // a ring around an LED that stands out from any picture: its inverted colour
     function rim(px, py) {
-        var m = spot(px, py)
-        return m ? "rgb(" + (255 - m[0]) + "," + (255 - m[1]) + "," + (255 - m[2]) + ")" : "rgba(0,0,0,0.6)"
+        var m = Pic.spot(px, py, width, height, tw, th)
+        return m < 0 ? "rgba(0,0,0,0.6)" : Pic.css(m ^ 0xffffff)
     }
     onWidthChanged: { grid.requestPaint(); fg.requestPaint() }
     onVisibleChanged: if (visible) { takePicture(); grid.requestPaint(); fg.requestPaint() }
@@ -190,7 +181,13 @@ Item {
 
     // LED positions in pixels, the same maths as layout_points() in neorgbd/src/effects.rs
     function points(z, s, it) {
-        var size = segsOf(z)[s], pts = [], W = width, H = height, rev = !!reversed[z.id], kind = segKind(z, s)
+        var size = segsOf(z)[s], W = width, H = height, rev = !!reversed[z.id], kind = segKind(z, s)
+        var shape = kind === "custom" ? z.parts[s].points : null
+        return Pic.points(z.id + "|" + s + "|" + size + "|" + W + "|" + H + "|" + rev + "|" + kind + "|" + JSON.stringify(it)
+                          + (shape ? "|" + JSON.stringify(shape) : ""), function () { return placePoints(z, s, it, size, W, H, rev, kind) })
+    }
+    function placePoints(z, s, it, size, W, H, rev, kind) {
+        var pts = []
         if (kind === "custom") {
             var b = rectOf(z, s, it), p = z.parts[s].points
             for (var q = 0; q < p.length; q++) pts.push([b[0] + p[q][0] * b[2], b[1] + p[q][1] * b[3]])
@@ -211,8 +208,7 @@ Item {
     function col(hex, i) {
         var o = i * 6
         if (!hex || o + 6 > hex.length) return "rgb(40,44,56)"
-        return "rgb(" + Math.max(parseInt(hex.substr(o, 2), 16), 30) + "," + Math.max(parseInt(hex.substr(o + 2, 2), 16), 34)
-               + "," + Math.max(parseInt(hex.substr(o + 4, 2), 16), 44) + ")"
+        return Pic.css(Math.max(Pic.hexByte(hex, o), 30) << 16 | Math.max(Pic.hexByte(hex, o + 2), 34) << 8 | Math.max(Pic.hexByte(hex, o + 4), 44))
     }
 
     // what is under the mouse: {zone, seg, part: move | p0 | p1}
@@ -251,7 +247,6 @@ Item {
 
     // The screen picture: one pixel per spot, written at once and scaled up.  Drawing every
     // spot as a rectangle took longer than a frame and held up the mouse.
-    readonly property bool hasPicture: pix.length >= tw * th * 3
     Canvas {
         id: bg
         width: ed.tw; height: ed.th
@@ -264,7 +259,10 @@ Item {
         onPaint: {
             var c = getContext("2d")
             if (!ed.hasPicture) return
-            var img = c.createImageData(width, height), d = img.data, p = ed.pix
+            // one image for good: a new one for every picture slowed down all of the app's
+            // JavaScript after a few seconds
+            if (!Pic.image || Pic.image.width !== width || Pic.image.height !== height) Pic.image = c.createImageData(width, height)
+            var img = Pic.image, d = img.data, p = Pic.pix
             for (var i = 0, j = 0; i < width * height; i++, j += 3) {
                 d[i * 4] = p[j]; d[i * 4 + 1] = p[j + 1]; d[i * 4 + 2] = p[j + 2]; d[i * 4 + 3] = 255
             }

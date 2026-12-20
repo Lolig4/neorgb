@@ -377,6 +377,9 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
                 zone.preset = components::of_grid(&z.name, grid, leds);
             }
         }
+        if d.wled.is_some() && zone.preset.is_null() {
+            zone.preset = components::of_segments(&zone.segments); // a strip per segment to start from
+        }
         let own = &cfg["chains"][z.index.to_string()];
         let chain = if own.is_null() { &zone.preset } else { own };
         if let Some(parts) = components::chain(chain, light).filter(|_| !zone.keyboard) {

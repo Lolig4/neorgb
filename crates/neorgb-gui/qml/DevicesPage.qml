@@ -512,7 +512,8 @@ Flickable {
                     onEditingFinished: if (text.trim() !== dev.name) backend.call("rename_wled", { key: dev.key, name: text.trim() })
                 }
                 NButton {
-                    readonly property var chain: (page.devCfg(dev.key).chains || {})["0"] || []
+                    readonly property var zone: (page.st.zones || []).find(function (z) { return z.id === (dev.zones || [])[0] }) || null
+                    readonly property var chain: (page.devCfg(dev.key).chains || {})["0"] || (zone && zone.preset) || []
                     visible: (dev.zones || []).length > 0
                     text: chain.length > 1 ? qsTr("%1 parts · edit layout").arg(chain.length) : qsTr("Edit layout")
                     onClicked: page.win.openHeaderLayout(dev.zones[0])

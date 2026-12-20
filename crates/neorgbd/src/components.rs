@@ -243,6 +243,17 @@ pub fn of_grid(name: &str, grid: &Grid, leds: usize) -> Value {
     json!([{"name": name, "shape": s}])
 }
 
+/// The segments of a strip (WLED's own, or a split by address) as a chain of one strip each,
+/// so that the editor starts from them.  Null for a strip in one piece.
+pub fn of_segments(segments: &[usize]) -> Value {
+    if segments.len() < 2 {
+        return Value::Null;
+    }
+    let one =
+        |(i, n): (usize, &usize)| json!({"name": format!("Segment {}", i + 1), "shape": {"type": "line", "leds": n}});
+    Value::Array(segments.iter().enumerate().map(one).collect())
+}
+
 /// Check a chain from the app and bring it into the stored form.
 pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize), String> {
     let lib = library(lighting);
@@ -332,6 +343,16 @@ mod tests {
         // the app may send it back as it is
         assert_eq!(clean_chain(&c, &json!({})).unwrap(), (c.as_array().unwrap().clone(), 3));
         assert!(of_grid("Pump", &grid, 4).is_null(), "an LED without a place");
+    }
+
+    #[test]
+    fn segments_as_parts() {
+        let c = of_segments(&[55, 41, 85]);
+        let parts = chain(&c, &json!({})).unwrap();
+        let got: Vec<_> = parts.iter().map(|p| (p.name.as_str(), p.leds())).collect();
+        assert_eq!(got, [("Segment 1", 55), ("Segment 2", 41), ("Segment 3", 85)]);
+        assert_eq!(clean_chain(&c, &json!({})).unwrap().1, 181);
+        assert!(of_segments(&[252]).is_null(), "one piece needs no parts");
     }
 
     #[test]
