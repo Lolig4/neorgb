@@ -61,14 +61,14 @@ fn battery(percent: Option<u8>, charging: bool) -> Battery {
 #[test]
 fn only_what_the_headset_can_do_is_offered() {
     let list = settings(&a50(), &State::default());
-    assert_eq!(ids(&list), ["sidetone", "volume", "parametric", "noise_filter", "lights"]);
+    assert_eq!(ids(&list), ["sidetone", "volume", "parametric_eq", "noise_filter", "lights"]);
     assert!(settings(&plain(&[]), &State::default()).is_empty());
 }
 
 #[test]
 fn what_cannot_be_read_is_kept_and_what_can_is_not() {
     let list = settings(&a50(), &State::default());
-    for id in ["sidetone", "parametric", "noise_filter", "lights"] {
+    for id in ["sidetone", "parametric_eq", "noise_filter", "lights"] {
         assert_eq!(get(&list, id)["keep"], true, "{id}");
     }
     assert!(get(&list, "volume")["keep"].is_null());
@@ -113,35 +113,49 @@ fn reads_follow_the_readable_capabilities() {
 }
 
 #[test]
-fn the_parametric_equalizer_is_one_gain_per_band() {
+fn the_parametric_equalizer_has_its_own_type() {
     let p = parametric();
-    let bands = para_bands(&p);
-    assert_eq!(bands.len(), 5);
-    assert!(bands.windows(2).all(|w| w[0].frequency < w[1].frequency));
-    assert!(bands.iter().all(|b| (20.0..=20000.0).contains(&b.frequency) && b.kind == hsc::filter::PEAKING));
-    assert!(bands.iter().all(|b| (0.5..=10.0).contains(&b.q_factor)));
     let list = settings(&a50(), &State::default());
-    let eq = get(&list, "parametric");
-    assert_eq!(eq["type"], "equalizer");
-    assert_eq!(eq["value"], json!([0.0, 0.0, 0.0, 0.0, 0.0]));
-    assert_eq!((eq["min"].clone(), eq["max"].clone(), eq["step"].clone()), (json!(-12.0), json!(12.0), json!(0.5)));
-    assert_eq!(eq["bands"].as_array().unwrap().len(), 5);
-    // the app's own check accepts what it sends
-    let v = json!([1.0, -2.5, 0.0, 12.0, -12.0]);
-    assert!(crate::sources::validate(eq, &v).is_ok());
-    assert!(crate::sources::validate(eq, &json!([1.0, 2.0])).is_err());
-    assert!(crate::sources::validate(eq, &json!([13.0, 0.0, 0.0, 0.0, 0.0])).is_err());
-    // a headset without a peaking filter gets the first type it has
-    let mut q = parametric();
+    let eq = get(&list, "parametric_eq");
+    assert_eq!(
+        (eq["type"].clone(), eq["keep"].clone(), eq["bands"].clone()),
+        (json!("parametric_eq"), json!(true), json!(5))
+    );
+    assert_eq!(eq["freq"], json!([20, 20000]));
+    assert_eq!(eq["gain"], json!([-12.0, 12.0, 0.5]));
+    assert_eq!(eq["q"], json!([0.5, 10.0]));
+    assert_eq!(eq["filters"], json!(["low_shelf", "lowpass", "peaking"]));
+    let value = eq["value"].as_array().unwrap();
+    assert_eq!(value.len(), 5);
+    let freqs: Vec<f64> = value.iter().map(|b| b["freq"].as_f64().unwrap()).collect();
+    assert!(freqs.windows(2).all(|w| w[0] < w[1]) && freqs.iter().all(|f| (20.0..=20000.0).contains(f)));
+    assert!(value.iter().all(|b| b["gain"] == 0.0 && b["q"] == 0.707 && b["filter"] == "peaking"));
+    // the app's own check accepts what it sends, and nothing else
+    assert!(crate::sources::validate(eq, &eq["value"]).is_ok());
+    let with = |f: &dyn Fn(&mut Value)| {
+        let mut v = eq["value"].clone();
+        f(&mut v[1]);
+        crate::sources::validate(eq, &v).is_ok()
+    };
+    assert!(with(&|b| b["gain"] = json!(12.0)));
+    assert!(!with(&|b| b["gain"] = json!(13.0)));
+    assert!(!with(&|b| b["freq"] = json!(10)));
+    assert!(!with(&|b| b["q"] = json!(0.1)));
+    assert!(!with(&|b| b["filter"] = json!("notch")));
+    assert!(!with(&|b| b["filter"] = json!(1)));
+    assert!(!with(&|b| *b = Value::Null));
+    assert!(crate::sources::validate(eq, &json!([])).is_err());
+    assert!(crate::sources::validate(eq, &json!([0.0, 0.0, 0.0, 0.0, 0.0])).is_err());
+    // a headset without a peaking filter gets the first type it has; one that says nothing, peaking
+    let mut q = p;
     q.filter_types = 1 << hsc::filter::HIGH_SHELF | 1 << hsc::filter::NOTCH;
-    assert_eq!(para_bands(&q)[0].kind, hsc::filter::HIGH_SHELF);
-}
-
-#[test]
-fn band_labels() {
-    assert_eq!(band_label(250.0), "250 Hz");
-    assert_eq!(band_label(1000.0), "1 kHz");
-    assert_eq!(band_label(1250.0), "1.2 kHz");
+    assert_eq!(default_bands(&q)[0]["filter"], "high_shelf");
+    q.filter_types = 0;
+    assert_eq!(filter_names(&q), ["peaking"]);
+    // Q and gain are pulled into the range
+    q.q_min = 1.0;
+    q.gain_min = 1.0;
+    assert_eq!((default_bands(&q)[0]["q"].clone(), default_bands(&q)[0]["gain"].clone()), (json!(1.0), json!(1.0)));
 }
 
 #[test]
@@ -153,14 +167,15 @@ fn changes_become_the_matching_call() {
     assert_eq!(p("volume", json!(97)), Ok(Action::HeadsetVolume(97)));
     assert_eq!(p("noise_filter", json!(2)), Ok(Action::NoiseFilter(2)));
     assert_eq!(p("lights", json!(true)), Ok(Action::Lights(true)));
-    let Ok(Action::Parametric(b)) = p("parametric", json!([1.0, 2.0, 3.0, 4.0, 5.0])) else { panic!() };
-    assert_eq!(b.iter().map(|b| b.gain).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0, 5.0]);
-    assert_eq!(
-        b.iter().map(|b| b.frequency).collect::<Vec<_>>(),
-        para_bands(&parametric()).iter().map(|b| b.frequency).collect::<Vec<_>>()
-    );
+    let band = |f: f64, g: f64| json!({"freq": f, "gain": g, "q": 1.0, "filter": "low_shelf"});
+    let v = json!([band(100.0, 1.0), band(200.0, 2.0), band(400.0, 3.0), band(800.0, 4.0), band(16000.0, -5.0)]);
+    let Ok(Action::Parametric(b)) = p("parametric_eq", v) else { panic!() };
+    assert_eq!(b.iter().map(|b| b.gain).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0, -5.0]);
+    assert_eq!(b.iter().map(|b| b.frequency).collect::<Vec<_>>(), [100.0, 200.0, 400.0, 800.0, 16000.0]);
+    assert!(b.iter().all(|b| b.kind == hsc::filter::LOW_SHELF && b.q_factor == 1.0));
     // gains snap to the step
-    let Ok(Action::Parametric(b)) = p("parametric", json!([1.2, 0.0, 0.0, 0.0, 0.0])) else { panic!() };
+    let v = json!([band(100.0, 1.2), band(1.0 + 199.0, 0.0), band(400.0, 0.0), band(800.0, 0.0), band(900.0, 0.0)]);
+    let Ok(Action::Parametric(b)) = p("parametric_eq", v) else { panic!() };
     assert_eq!(b[0].gain, 1.0);
 }
 
@@ -175,8 +190,23 @@ fn what_the_headset_does_not_have_or_does_not_take_is_refused() {
     assert_eq!(no("sidetone", json!(-1)), "The value does not fit this setting");
     assert_eq!(no("noise_filter", json!(3)), "The value does not fit this setting");
     assert_eq!(no("lights", json!(1)), "The value does not fit this setting");
-    assert_eq!(no("parametric", json!([0.0])), "The value does not fit this setting");
-    assert_eq!(no("parametric", json!([20.0, 0.0, 0.0, 0.0, 0.0])), "The value does not fit this setting");
+    let band = |f: f64, g: f64, filter: &str| json!({"freq": f, "gain": g, "q": 1.0, "filter": filter});
+    let five = |b: Value| {
+        json!([
+            b,
+            band(100.0, 0.0, "peaking"),
+            band(100.0, 0.0, "peaking"),
+            band(100.0, 0.0, "peaking"),
+            band(100.0, 0.0, "peaking")
+        ])
+    };
+    let fits = "The value does not fit this setting";
+    assert_eq!(no("parametric_eq", json!([band(100.0, 0.0, "peaking")])), fits);
+    assert_eq!(no("parametric_eq", json!([0.0, 0.0, 0.0, 0.0, 0.0])), fits);
+    assert_eq!(no("parametric_eq", five(band(100.0, 13.0, "peaking"))), fits);
+    assert_eq!(no("parametric_eq", five(band(10.0, 0.0, "peaking"))), fits);
+    assert_eq!(no("parametric_eq", five(band(100.0, 0.0, "highpass"))), fits);
+    assert_eq!(no("parametric_eq", five(band(100.0, 0.0, "bogus"))), fits);
 }
 
 #[test]
@@ -272,13 +302,13 @@ fn every_setting_passes_the_apps_own_check() {
     let list = settings(&l, &State::default());
     for s in &list {
         let ty = s["type"].as_str().unwrap();
-        assert!(["switch", "choice", "number", "color", "equalizer", "info", "action"].contains(&ty));
+        assert!(["switch", "choice", "number", "color", "equalizer", "parametric_eq", "info", "action"].contains(&ty));
         let sample = match ty {
             "switch" => json!(true),
             "choice" => s["options"][0]["value"].clone(),
             "number" => s["min"].clone(),
             "color" => json!("#000000"),
-            "equalizer" => s["value"].clone(),
+            "equalizer" | "parametric_eq" => s["value"].clone(),
             "action" => Value::Null,
             _ => continue,
         };

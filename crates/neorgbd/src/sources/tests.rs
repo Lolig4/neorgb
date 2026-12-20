@@ -335,6 +335,11 @@ fn values_are_checked_before_a_source_sees_them() {
         t("action", Value::Null, json!({})),
         t("equalizer", json!([0, 0]), json!({"bands": ["a", "b"], "min": 0, "max": 5})),
         t("info", json!(1), json!({})),
+        t(
+            "parametric_eq",
+            json!([{"freq": 100, "gain": 0, "q": 1, "filter": "peaking"}, {"freq": 1000, "gain": 0, "q": 1, "filter": "notch"}]),
+            json!({"bands": 2, "freq": [20, 20000], "gain": [-12, 12, 0.5], "q": [0.5, 10], "filters": ["peaking", "notch"]}),
+        ),
         json!({"id": "future", "name": "f", "type": "hologram", "value": 1}),
         {
             let mut s = t("switch", json!(false), json!({"needs": "Switch the mouse on first"}));
@@ -343,7 +348,8 @@ fn values_are_checked_before_a_source_sees_them() {
         },
     ];
     hub.publish(0, "k", json!({"name": "D", "node": "n", "kind": "mouse", "error": null, "settings": list}));
-    let bad: [(&str, Value); 17] = [
+    let band = |f: i32, g: i32, filter: &str| json!({"freq": f, "gain": g, "q": 1, "filter": filter});
+    let bad: [(&str, Value); 24] = [
         ("switch", json!("on")),
         ("choice", json!(2)),
         ("number", json!(11)),
@@ -358,6 +364,13 @@ fn values_are_checked_before_a_source_sees_them() {
         ("action", json!(1)),
         ("equalizer", json!([1])),
         ("equalizer", json!([1, 9])),
+        ("parametric_eq", json!([band(100, 0, "peaking")])),
+        ("parametric_eq", json!([band(100, 0, "peaking"), band(10, 0, "peaking")])),
+        ("parametric_eq", json!([band(100, 0, "peaking"), band(100, 13, "peaking")])),
+        ("parametric_eq", json!([band(100, 0, "peaking"), band(100, 0, "lowpass")])),
+        ("parametric_eq", json!([band(100, 0, "peaking"), json!(3)])),
+        ("parametric_eq", json!([1, 2])),
+        ("parametric_eq", json!({})),
         ("info", json!(2)),
         ("future", json!(1)),
         ("blocked", json!(true)),
@@ -365,6 +378,9 @@ fn values_are_checked_before_a_source_sees_them() {
     for (id, value) in bad {
         assert!(hub.set("k", id, &value).is_err(), "{id} {value}");
     }
+    let eq = &hub.view()["k"]["settings"][9];
+    assert_eq!(eq["id"], "parametric_eq");
+    assert!(validate(eq, &json!([band(20, -12, "peaking"), band(20000, 12, "notch")])).is_ok());
     assert_eq!(hub.set("k", "blocked", &json!(true)), Err("Switch the mouse on first".into()));
     assert_eq!(hub.set("k", "nope", &json!(1)), Err("There is no such setting".into()));
     assert_eq!(hub.set("zz", "switch", &json!(true)), Err("The settings of this device have not been read yet".into()));

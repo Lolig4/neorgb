@@ -52,6 +52,9 @@ sudo usermod -aG neorgb $USER                        # access to the fans, after
 
 Command line: `neorgbctl --help`.
 
+Other programs can read and change device settings, such as equalizers, over a versioned
+D-Bus API on the session bus: [docs/API.md](docs/API.md).
+
 **AMD graphics cards from the RX 7000 series on** only allow fan control with Overdrive
 enabled: set the kernel parameter `amdgpu.ppfeaturemask=0xfff7ffff` and reboot.
 

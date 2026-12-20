@@ -154,6 +154,8 @@ pub struct Hub {
     scan: AtomicU64,
     /// Counts the times the computer woke up.
     woken: AtomicU64,
+    /// Counts what changed in `parts`, for those who wait for news (the D-Bus service).
+    version: AtomicU64,
 }
 
 fn setting<'a>(entry: &'a Value, id: &str) -> Option<&'a Value> {
@@ -196,8 +198,14 @@ impl Hub {
         self.parts.lock().unwrap().get(&rank).is_some_and(|p| !p.is_empty())
     }
 
-    fn publish(&self, rank: usize, key: &str, entry: Value) {
+    /// Goes up whenever what `view` shows may have changed.
+    pub fn version(&self) -> u64 {
+        self.version.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn publish(&self, rank: usize, key: &str, entry: Value) {
         self.parts.lock().unwrap().entry(rank).or_default().insert(key.into(), entry);
+        self.version.fetch_add(1, Ordering::Release);
     }
 
     fn has(&self, rank: usize, key: &str) -> bool {
@@ -209,6 +217,7 @@ impl Hub {
         if let Some(p) = self.parts.lock().unwrap().get_mut(&rank) {
             p.retain(|k, _| keep(k));
         }
+        self.version.fetch_add(1, Ordering::Release);
     }
 
     fn take(&self, rank: usize) -> Vec<Order> {
@@ -259,6 +268,7 @@ impl Hub {
                 expect(s, value);
             }
             entry["error"] = Value::Null;
+            self.version.fetch_add(1, Ordering::Release);
             self.orders.lock().unwrap().push(Order {
                 rank: *rank,
                 key: key.into(),
@@ -332,6 +342,21 @@ fn validate(s: &Value, value: &Value) -> Result<(), String> {
                 n(v).is_some_and(|v| n(&s["min"]).is_none_or(|m| v >= m) && n(&s["max"]).is_none_or(|m| v <= m))
             };
             value.as_array().is_some_and(|l| l.len() == bands && l.iter().all(band))
+        }
+        "parametric_eq" => {
+            let range = |k: &str, i: usize| n(&s[k][i]);
+            let within = |v: &Value, k: &str, lo: Option<f64>, hi: Option<f64>| {
+                n(&v[k]).is_some_and(|v| lo.is_none_or(|m| v >= m) && hi.is_none_or(|m| v <= m))
+            };
+            let band = |b: &Value| {
+                within(b, "freq", range("freq", 0), range("freq", 1))
+                    && within(b, "gain", range("gain", 0), range("gain", 1))
+                    && within(b, "q", range("q", 0), range("q", 1))
+                    && b["filter"]
+                        .as_str()
+                        .is_some_and(|f| s["filters"].as_array().is_some_and(|l| l.iter().any(|x| x == f)))
+            };
+            value.as_array().is_some_and(|l| l.len() as u64 == s["bands"].as_u64().unwrap_or(0) && l.iter().all(band))
         }
         // info is read-only, and what a newer source sends may be unknown here
         _ => return Err(text("This setting cannot be changed").into()),

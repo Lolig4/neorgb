@@ -32,8 +32,6 @@ const RETRY_FIRST: Duration = Duration::from_secs(60);
 const RETRY_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// How long the library waits for an answer; its default is five seconds.
 const TIMEOUT_MS: i32 = 2000;
-/// The most bands of a parametric equalizer that are offered.
-const MAX_BANDS: usize = 10;
 
 const STATUS: &str = text("Status");
 const SOUND: &str = text("Sound");
@@ -167,45 +165,45 @@ fn round3(v: f32) -> f64 {
     (f64::from(v) * 1000.0).round() / 1000.0
 }
 
-/// The label of a band: `250 Hz`, `1.2 kHz`.
-fn band_label(freq: f32) -> String {
-    if freq >= 1000.0 {
-        let k = format!("{:.1}", freq / 1000.0);
-        format!("{} kHz", k.strip_suffix(".0").unwrap_or(&k))
-    } else {
-        format!("{} Hz", freq.round())
-    }
+/// The filter types of the library, in its order, with the names of the contract.
+const FILTERS: [(i32, &str); 6] = [
+    (hsc::filter::LOW_SHELF, "low_shelf"),
+    (hsc::filter::LOW_PASS, "lowpass"),
+    (hsc::filter::PEAKING, "peaking"),
+    (hsc::filter::HIGH_PASS, "highpass"),
+    (hsc::filter::HIGH_SHELF, "high_shelf"),
+    (hsc::filter::NOTCH, "notch"),
+];
+
+/// The names of the filter types the headset has; a headset that says nothing has peaking ones.
+fn filter_names(i: &ParametricInfo) -> Vec<&'static str> {
+    let has = |t: i32| i.filter_types == 0 && t == hsc::filter::PEAKING || i.filter_types & (1 << t) != 0;
+    FILTERS.iter().filter(|(t, _)| has(*t)).map(|(_, n)| *n).collect()
 }
 
-/// Where the bands of the parametric equalizer sit: one value of the app is a gain per band, so
-/// frequency, Q and filter type are ours to fix.  Peaking filters (or the first type the
-/// headset has), spread evenly over the octaves of its range, each as wide as its share.
-fn para_bands(i: &ParametricInfo) -> Vec<ParametricBand> {
-    let n = i.bands.min(MAX_BANDS);
-    if n == 0 {
-        return vec![];
-    }
+/// The highest Q: a headset that gives none may take any.
+fn q_max(i: &ParametricInfo) -> f64 {
+    if i.q_max > 0.0 { f64::from(i.q_max) } else { f64::from(i.q_min).max(10.0) }
+}
+
+/// The bands of the parametric equalizer as long as nobody set them: spread evenly over the
+/// octaves of the range, no gain, Q 0.707, a peaking filter (or the first type the headset has).
+fn default_bands(i: &ParametricInfo) -> Vec<Value> {
+    let n = i.bands;
     let low = f64::from(i.freq_min.max(1));
     let high = f64::from(i.freq_max).max(low + 1.0);
     let ratio = high / low;
-    let width = ratio.log2() / n as f64;
-    let mut q = (width / 2.0).exp2() / (width.exp2() - 1.0);
-    q = q.max(f64::from(i.q_min));
-    if i.q_max > 0.0 {
-        q = q.min(f64::from(i.q_max));
-    }
-    let kind = if i.filter_types == 0 || i.filter_types & (1 << hsc::filter::PEAKING) != 0 {
-        hsc::filter::PEAKING
-    } else {
-        i.filter_types.trailing_zeros() as i32
-    };
+    let q = 0.707f64.clamp(f64::from(i.q_min), q_max(i).max(f64::from(i.q_min)));
+    let gain = 0.0f64.clamp(f64::from(i.gain_min), f64::from(i.gain_max).max(f64::from(i.gain_min)));
+    let names = filter_names(i);
+    let kind = if names.contains(&"peaking") { "peaking" } else { names.first().copied().unwrap_or("peaking") };
     (0..n)
         .map(|k| {
             let f = low * ratio.powf((k as f64 + 0.5) / n as f64);
             // two significant digits
             let unit = 10f64.powf(f.log10().floor() - 1.0);
             let f = ((f / unit).round() * unit).clamp(low, high);
-            ParametricBand { frequency: f as f32, gain: i.gain_base, q_factor: q as f32, kind }
+            json!({"freq": f, "gain": gain, "q": round3(q as f32), "filter": kind})
         })
         .collect()
 }
@@ -321,19 +319,19 @@ fn settings(l: &Layout, s: &State) -> Vec<Value> {
         out.push(kept(q, true));
     }
     if let Some(p) = l.para() {
-        let bands = para_bands(&p);
-        let flat = json!(vec![round3(p.gain_base); bands.len()]);
-        let labels: Vec<_> = bands.iter().map(|b| band_label(b.frequency)).collect();
-        let mut q = setting(
-            "parametric",
-            text("Parametric equalizer"),
-            EQUALIZER,
-            "equalizer",
-            s.values.get("parametric").cloned().unwrap_or(flat),
-        );
         let step = if p.gain_step > 0.0 { p.gain_step } else { 0.5 };
-        (q["bands"], q["min"], q["max"], q["step"], q["unit"]) =
-            (json!(labels), json!(round3(p.gain_min)), json!(round3(p.gain_max)), json!(round3(step)), json!("dB"));
+        let mut q = setting(
+            "parametric_eq",
+            text("Equalizer"),
+            EQUALIZER,
+            "parametric_eq",
+            s.values.get("parametric_eq").cloned().unwrap_or_else(|| json!(default_bands(&p))),
+        );
+        q["bands"] = json!(p.bands);
+        q["freq"] = json!([p.freq_min, p.freq_max]);
+        q["gain"] = json!([round3(p.gain_min), round3(p.gain_max), round3(step)]);
+        q["q"] = json!([round3(p.q_min), round3(q_max(&p) as f32)]);
+        q["filters"] = json!(filter_names(&p));
         out.push(kept(q, true));
     }
 
@@ -471,6 +469,29 @@ fn colour(v: &Value) -> Result<(u8, u8, u8), String> {
     Ok((part(1)?, part(3)?, part(5)?))
 }
 
+/// The bands of the library from the objects of the contract: every field in its range, the
+/// gain on the headset's step, the filter one the headset has.
+fn para_bands(p: &ParametricInfo, v: &Value) -> Result<Vec<ParametricBand>, String> {
+    let list = v.as_array().filter(|l| l.len() == p.bands).map_or_else(refuse, Ok)?;
+    let names = filter_names(p);
+    let num =
+        |b: &Value, k: &str, lo: f64, hi: f64| b[k].as_f64().filter(|n| (lo..=hi).contains(n)).map_or_else(refuse, Ok);
+    list.iter()
+        .map(|b| {
+            let freq = num(b, "freq", f64::from(p.freq_min), f64::from(p.freq_max))?;
+            let mut gain = num(b, "gain", f64::from(p.gain_min), f64::from(p.gain_max))?;
+            let q = num(b, "q", f64::from(p.q_min), q_max(p))?;
+            let name = b["filter"].as_str().filter(|n| names.contains(n)).map_or_else(refuse, Ok)?;
+            if p.gain_step > 0.0 {
+                let step = f64::from(p.gain_step);
+                gain = ((gain / step).round() * step).clamp(f64::from(p.gain_min), f64::from(p.gain_max));
+            }
+            let kind = FILTERS.iter().find(|(_, n)| *n == name).map_or(hsc::filter::PEAKING, |(t, _)| *t);
+            Ok(ParametricBand { frequency: freq as f32, gain: gain as f32, q_factor: q as f32, kind })
+        })
+        .collect()
+}
+
 /// The call that makes `id` take `value`.
 fn plan(l: &Layout, s: &State, id: &str, value: &Value) -> Result<Action, String> {
     let need = |c: u32| if l.has(c) { Ok(()) } else { Err(text("There is no such setting").to_string()) };
@@ -508,14 +529,9 @@ fn plan(l: &Layout, s: &State, id: &str, value: &Value) -> Result<Action, String
             let e = l.eq().ok_or(text("There is no such setting"))?;
             Action::Equalizer(numbers(value, e.bands, f64::from(e.min), f64::from(e.max))?)
         }
-        "parametric" => {
+        "parametric_eq" => {
             let p = l.para().ok_or(text("There is no such setting"))?;
-            let mut bands = para_bands(&p);
-            let gains = numbers(value, bands.len(), f64::from(p.gain_min), f64::from(p.gain_max))?;
-            for (b, g) in bands.iter_mut().zip(gains) {
-                b.gain = if p.gain_step > 0.0 { (g / p.gain_step).round() * p.gain_step } else { g };
-            }
-            Action::Parametric(bands)
+            Action::Parametric(para_bands(&p, value)?)
         }
         "mic_volume" => {
             need(cap::MICROPHONE_VOLUME)?;

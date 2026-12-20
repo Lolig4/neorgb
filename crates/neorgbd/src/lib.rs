@@ -12,6 +12,7 @@ pub mod components;
 pub mod config;
 pub mod conflicts;
 pub mod cooling;
+pub mod dbus;
 pub mod effects;
 pub mod homeassistant;
 pub mod ipc;

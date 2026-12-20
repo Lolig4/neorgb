@@ -16,8 +16,8 @@ Column {
     // Runs of settings with the same group stand together; the wide types take a whole row for themselves.
     readonly property var blocks: {
         var light = qsTr("Light while NeoRGB is not running")
-        var known = ["switch", "choice", "number", "color", "steps", "buttons", "action", "equalizer", "info"]
-        var wide = ["steps", "buttons", "equalizer"], out = [], all = device.settings || []
+        var known = ["switch", "choice", "number", "color", "steps", "buttons", "action", "equalizer", "parametric_eq", "info"]
+        var wide = ["steps", "buttons", "equalizer", "parametric_eq"], out = [], all = device.settings || []
         for (var i = 0; i < all.length; i++) {
             var s = all[i], last = out[out.length - 1]
             if (known.indexOf(s.type) < 0) continue
@@ -89,7 +89,7 @@ Column {
                                 enabled: !s.needs && !s.idle
                                 opacity: s.idle ? 0 : enabled ? 1 : 0.5    // idle: hidden at once, but it keeps its place
                                 sourceComponent: ({ "switch": cSwitch, "choice": cChoice, "number": cNumber, "color": cColor, "steps": cSteps,
-                                    "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "info": cInfo })[s.type]
+                                    "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "parametric_eq": cParametric, "info": cInfo })[s.type]
 
                                 Component { id: cSwitch
                                     NSwitch { text: qsTr(ld.s.name); checked: !!ld.s.value; onToggled: ds.set(ld.s.id, checked) } }
@@ -142,6 +142,8 @@ Column {
                                                 Text { width: 60; anchors.verticalCenter: parent.verticalCenter; color: Theme.muted; font.pixelSize: 12; text: qsTr(ld.s.bands[index]) }
                                                 NSlider { implicitWidth: 260; from: ld.s.min; to: ld.s.max; stepSize: ld.s.step || 0; set: (ld.s.value || [])[index] || 0
                                                     onPressedChanged: if (!pressed) { var v = (ld.s.value || []).slice(); v[index] = value; ds.set(ld.s.id, v) } } } } } }
+                                Component { id: cParametric
+                                    ParametricEq { setting: ld.s; width: ld.width; onChange: function (v) { ds.set(ld.s.id, v) } } }
                                 Component { id: cInfo
                                     Text { color: Theme.text; font.pixelSize: 13; text: qsTr(String(ld.s.value === undefined || ld.s.value === null ? "" : ld.s.value)) + (ld.s.unit ? " " + ld.s.unit : "") } }
                             }
