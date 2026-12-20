@@ -37,6 +37,9 @@ pub struct Zone {
     pub kblayout: String,
     /// Addressable headers: what hangs on them, one part per segment; empty if not set up.
     pub parts: Vec<Part>,
+    /// Grids that are no keyboard: the chain that holds until the user sets up another one,
+    /// the grid itself as a part of its own.
+    pub preset: Value,
 }
 
 impl Zone {
@@ -58,6 +61,10 @@ impl Zone {
             let w = if self.kbsize[0] > 0.0 { self.kbsize[0] } else { 1.0 };
             let at = |i| self.keys.get(i).copied().flatten().map_or(0.0, |k: Key| (k[0] + k[2] / 2.0) / w);
             return (0..self.leds).map(at).collect();
+        }
+        // a pump head and the like: from left to right too
+        if self.grid.is_some() && !self.parts.is_empty() && self.parts.iter().all(|p| p.kind == "custom") {
+            return self.parts.iter().flat_map(|p| p.points.iter().map(|at| at[0])).collect();
         }
         if self.kind == "ring" { self.segs().into_iter().flat_map(part).collect() } else { part(self.leds).collect() }
     }

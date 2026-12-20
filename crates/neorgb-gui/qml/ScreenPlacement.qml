@@ -45,7 +45,8 @@ Popup {
     function pieceName(p) {
         if (p.seg < 0) return qsTr(p.zone.name)
         var n = qsTr(p.zone.name), i = n.lastIndexOf(" · ")
-        return (p.seg + 1) + ". " + qsTr(p.zone.parts[p.seg].name || "") + " · " + (i >= 0 ? n.substr(i + 3) : n)
+        var part = qsTr(p.zone.parts[p.seg].name || ""), end = i >= 0 ? n.substr(i + 3) : n
+        return p.zone.parts.length === 1 && part === end ? n : (p.seg + 1) + ". " + part + " · " + end
     }
     function take(p) {
         if (p.seg < 0 || placed.indexOf(p.zone.id) < 0) {

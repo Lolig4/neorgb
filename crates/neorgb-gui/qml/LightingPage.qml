@@ -57,6 +57,7 @@ Flickable {
     // what the pencil on a zone sets up: the parts on an ARGB header, or a keyboard's keys
     function layoutKind(z) {
         if (z.keyboard) return "keys"
+        if (z.preset) return "header"       // a pump head and the like: its grid is there as a part
         var d = (st.devices || []).find(function (x) { return x.key === z.device }), m = z.id.match(/\/z(\d+)$/)
         var oz = d && m ? (d.orgb_zones || []).find(function (o) { return o.index === parseInt(m[1]) }) : null
         return oz && oz.max > oz.min ? "header" : ""

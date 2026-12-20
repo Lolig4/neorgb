@@ -23,7 +23,10 @@ Popup {
     // while open the popup keeps the chain itself: each change builds on the one before,
     // even before the service's state shows it
     property var work: null
-    readonly property var chain: work !== null ? work : ((devCfg.chains || {})[String(index)] || [])
+    readonly property var stored: (devCfg.chains || {})[String(index)] || null
+    // what the device itself says about its LEDs; holds until it is changed, and again once cleared
+    readonly property var preset: zone && zone.preset ? zone.preset : []
+    readonly property var chain: work !== null ? work : (stored || preset)
     // the LED count set up under Devices: the parts may use no more than that
     readonly property int budget: oz ? oz.count : 0
     readonly property int free: budget - total
@@ -70,8 +73,9 @@ Popup {
         return /\d+ LED/.test(n) && (!it.shape || shapeLeds(it.shape) === shapeLeds(c ? c.shape : null)) ? n : n + " · " + itemLeds(it) + " LEDs"
     }
     function save(c) {
-        work = c
         backend.call("set_chain", { key: devKey, zone: index, chain: c })
+        if (!c.length) c = preset
+        work = c
         light(c)   // a new chain ends the test in the service
     }
     // light the header, the rest dark; c: the chain if it is about to change
@@ -151,6 +155,7 @@ Popup {
     }
     function store(asNew) {
         flush()
+        if (!stored && work === null) save(chain)       // the service saves a part of a chain it has
         var p = { name: partName.text.trim() || itemName(picked), shape: itemShape(picked), on: { key: devKey, zone: index, index: sel } }
         if (!asNew) p.id = origin.id
         backend.call("save_component", p)
@@ -216,7 +221,7 @@ Popup {
                                       : full.running ? qsTr("All %1 LEDs used: make a part smaller first").arg(pop.budget)
                                       : qsTr("%1 of %2 set LEDs used").arg(pop.total).arg(pop.budget) }
             }
-            NButton { visible: pop.chain.length > 0; text: qsTr("Clear"); danger: true; onClicked: { pop.pick(-1); pop.save([]) } }
+            NButton { visible: pop.chain.length > 0 && (!!pop.stored || !pop.preset.length); text: qsTr("Clear"); danger: true; onClicked: { pop.pick(-1); pop.save([]) } }
             NButton { text: qsTr("Done"); primary: true; onClicked: pop.close() }
         }
 

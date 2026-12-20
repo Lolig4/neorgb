@@ -373,7 +373,13 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
             zone.keyboard = keyboard::is_keyboard(info.device_type, &names);
             (zone.names, zone.grid) = (names, grid);
             keys(&mut zone, light);
-        } else if let Some(parts) = components::chain(&cfg["chains"][z.index.to_string()], light) {
+            if let Some(grid) = zone.grid.as_ref().filter(|_| !zone.keyboard) {
+                zone.preset = components::of_grid(&z.name, grid, leds);
+            }
+        }
+        let own = &cfg["chains"][z.index.to_string()];
+        let chain = if own.is_null() { &zone.preset } else { own };
+        if let Some(parts) = components::chain(chain, light).filter(|_| !zone.keyboard) {
             // what hangs on the header, if it fits in the LED count; LEDs left over run as a strip
             let used = parts.iter().map(components::Part::leds).sum::<usize>();
             if used <= leds {

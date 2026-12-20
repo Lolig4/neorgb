@@ -594,10 +594,11 @@ Flickable {
                     id: zrow
                     spacing: 12
                     // the parts set up under Lighting may use at most this count
-                    readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || []
+                    readonly property var zone: (page.st.zones || []).find(function (z) { return z.id === dev.key + "/z" + modelData.index }) || null
+                    readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || (zone && zone.preset) || []
                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: 220; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                     Text { text: modelData.count + " LEDs"; color: modelData.count ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 80; anchors.verticalCenter: parent.verticalCenter }
-                    NButton { visible: zrow.chain.length > 0; text: qsTr("%1 parts · edit layout").arg(zrow.chain.length); onClicked: page.win.openHeaderLayout(dev.key + "/z" + modelData.index) }
+                    NButton { visible: zrow.chain.length > 0; text: zrow.chain.length === 1 ? qsTr("Edit layout") : qsTr("%1 parts · edit layout").arg(zrow.chain.length); onClicked: page.win.openHeaderLayout(dev.key + "/z" + modelData.index) }
                     SpinBox {
                         id: zs
                         visible: modelData.max > modelData.min

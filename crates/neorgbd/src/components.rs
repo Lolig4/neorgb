@@ -18,6 +18,7 @@
 //! carries its own `"shape"` instead; `component` then only says where it came from.
 
 use crate::config::BUILTIN;
+use crate::keyboard::Grid;
 use serde_json::{Map, Value, json};
 use std::f64::consts::PI;
 
@@ -225,6 +226,23 @@ pub fn chain(items: &Value, lighting: &Value) -> Option<Vec<Part>> {
     (!parts.is_empty()).then_some(parts)
 }
 
+/// The grid a device reports as a chain of one part set LED by LED, so that the editor shows it
+/// ready made.  Null if the grid does not say where each of the `leds` LEDs sits.
+pub fn of_grid(name: &str, grid: &Grid, leds: usize) -> Value {
+    let at = |led: usize| {
+        let cell = grid.cells.iter().position(|c| *c == Some(led as u32))?;
+        Some(json!([cell % grid.width, cell / grid.width]))
+    };
+    let points: Option<Vec<Value>> = if grid.width > 0 { (0..leds).map(at).collect() } else { None };
+    let Some(points) = points else { return Value::Null };
+    let (w, h) = (grid.width, grid.cells.len().div_ceil(grid.width));
+    let s = json!({"type": "free", "w": w, "h": h, "points": points});
+    if shape(&s, None).is_err() {
+        return Value::Null;
+    }
+    json!([{"name": name, "shape": s}])
+}
+
 /// Check a chain from the app and bring it into the stored form.
 pub fn clean_chain(items: &Value, lighting: &Value) -> Result<(Vec<Value>, usize), String> {
     let lib = library(lighting);
@@ -302,6 +320,19 @@ pub fn delete_component(cfg: &mut Value, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_grid_as_a_part() {
+        // LED 2 | - | LED 0 above - | LED 1 | -
+        let grid = Grid { width: 3, cells: vec![Some(2), None, Some(0), None, Some(1), None] };
+        let c = of_grid("Pump", &grid, 3);
+        assert_eq!(c[0]["shape"], json!({"type": "free", "w": 3, "h": 2, "points": [[2, 0], [1, 1], [0, 0]]}));
+        let parts = chain(&c, &json!({})).unwrap();
+        assert_eq!((parts[0].name.as_str(), parts[0].kind, parts[0].size), ("Pump", "custom", [3.0, 2.0]));
+        // the app may send it back as it is
+        assert_eq!(clean_chain(&c, &json!({})).unwrap(), (c.as_array().unwrap().clone(), 3));
+        assert!(of_grid("Pump", &grid, 4).is_null(), "an LED without a place");
+    }
 
     #[test]
     fn arcs() {

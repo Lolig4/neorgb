@@ -574,6 +574,9 @@ fn state(s: &Shared) -> Value {
                 (v["keys"], v["kbsize"], v["names"], v["layout"]) =
                     (json!(z.keys), json!(z.kbsize), json!(z.names), json!(z.kblayout));
             }
+            if !z.preset.is_null() {
+                v["preset"] = z.preset.clone();
+            }
             if !z.parts.is_empty() {
                 v["parts"] = z.parts.iter().map(components::Part::describe).collect();
             }
