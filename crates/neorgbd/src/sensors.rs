@@ -252,8 +252,9 @@ impl Sensors {
         for (i, t) in cores.iter().enumerate() {
             self.push(&format!("{AMD_CORE}{i}"), &format!("CPU Core {i}"), false, Some(*t));
         }
+        // all cores of these CPUs are performance cores: P1 to P8
         for s in &mut self.0.lock().unwrap().sensors {
-            s.core = if s.id.starts_with(AMD_CORE) { "C" } else { "" };
+            s.core = if s.id.starts_with(AMD_CORE) { "P" } else { "" };
         }
     }
 
