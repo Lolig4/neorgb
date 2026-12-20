@@ -175,6 +175,18 @@ Column {
             }
         }
 
+        // the wheel on a band sets its Q; anywhere else it scrolls the page (a MouseArea with a
+        // wheel handler would keep the wheel for itself)
+        WheelHandler {
+            enabled: area.over >= 0 && area.over < eq.work.length
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function (ev) {
+                var i = area.over, b = eq.work[i], q = Eq.clamp(b.q * Math.pow(1.1, ev.angleDelta.y / 120), eq.qr[0], eq.qr[1])
+                eq.sel = i; b.q = eq.round(q, 2)
+                eq.queue()
+                ev.accepted = true
+            }
+        }
         MouseArea {
             id: area
             anchors.fill: parent
@@ -182,6 +194,7 @@ Column {
             acceptedButtons: Qt.LeftButton
             preventStealing: true      // dragging a band up or down moves it, not the page
             property int over: -1
+            onExited: over = -1
             cursorShape: over >= 0 ? Qt.SizeAllCursor : Qt.ArrowCursor
             onPressed: function (m) {
                 var i = eq.bandAt(m.x, m.y)
@@ -202,14 +215,6 @@ Column {
                 var i = eq.bandAt(m.x, m.y)
                 if (i < 0 || !Eq.hasGain(eq.work[i].filter)) return
                 eq.work[i].gain = eq.rGain(0); eq.sel = i; eq.queue(); eq.flush()
-            }
-            onWheel: function (m) {
-                var i = eq.bandAt(m.x, m.y)
-                if (i < 0) { m.accepted = false; return }    // the wheel scrolls the page, on a band it sets Q
-                if (i >= eq.work.length) return
-                var b = eq.work[i], q = Eq.clamp(b.q * Math.pow(1.1, m.angleDelta.y / 120), eq.qr[0], eq.qr[1])
-                eq.sel = i; b.q = eq.round(q, 2)
-                eq.queue()
             }
         }
     }
