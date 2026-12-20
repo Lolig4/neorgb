@@ -570,6 +570,7 @@ fn state(s: &Shared) -> Value {
             let mut v = json!({"id": z.id, "device": z.device, "name": z.name, "leds": z.leds, "segments": z.segs(),
                    "kind": z.kind, "cfg": cfg});
             if z.kind == "matrix" {
+                v["keyboard"] = json!(z.keyboard);
                 (v["keys"], v["kbsize"], v["names"], v["layout"]) =
                     (json!(z.keys), json!(z.kbsize), json!(z.names), json!(z.kblayout));
             }

@@ -579,7 +579,7 @@ Flickable {
             spacing: 10
             Text { text: qsTr("Connected through OpenRGB · %1").arg(dev.path || ""); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
             Repeater {
-                model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && z.kind === "matrix" })
+                model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && !!z.keyboard })
                 Row {
                     spacing: 12
                     NButton { text: qsTr("Set up keyboard …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }

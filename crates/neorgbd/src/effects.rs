@@ -23,12 +23,14 @@ pub struct Zone {
     pub leds: usize,
     /// LEDs per sub device; ignored unless they add up to `leds`.
     pub segments: Vec<usize>,
-    /// "linear", "ring", "single" or "matrix" (a keyboard).
+    /// "linear", "ring", "single" or "matrix" (LEDs in a grid: a keyboard, but also a pump head).
     pub kind: &'static str,
-    /// Keyboards: the LED names ("Key: Q") and OpenRGB's matrix map, where the keys come from.
+    /// A grid that is a keyboard, which the user can set up key by key.
+    pub keyboard: bool,
+    /// Grids: the LED names ("Key: Q") and OpenRGB's matrix map, where the keys come from.
     pub names: Vec<String>,
     pub grid: Option<Grid>,
-    /// Keyboards: where each LED sits, `[x, y, w, h]` in key units, the extent of all keys,
+    /// Grids: where each LED sits, `[x, y, w, h]` in key units, the extent of all keys,
     /// and the layout they come from.
     pub keys: Vec<Option<Key>>,
     pub kbsize: [f64; 2],

@@ -14,7 +14,7 @@ Flickable {
     WheelScroll { flick: page }
     ScrollBar.vertical: ScrollBar {}
 
-    readonly property var kbs: (st.zones || []).filter(function (z) { return z.kind === "matrix" })
+    readonly property var kbs: (st.zones || []).filter(function (z) { return !!z.keyboard })
     readonly property var kb: {
         for (var i = 0; i < kbs.length; i++) if (kbs[i].id === win.kbZone) return kbs[i]
         return kbs.length ? kbs[0] : null

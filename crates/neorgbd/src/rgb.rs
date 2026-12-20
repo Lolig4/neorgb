@@ -351,8 +351,8 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
         let first = z.start_index as usize;
         let names: Vec<String> = info.leds.iter().skip(first).take(leds).map(|l| l.name.clone()).collect();
         let grid = (!z.matrix.is_empty()).then(|| Grid { width: z.matrix_width as usize, cells: z.matrix.clone() });
-        // a keyboard: its keys come from the LED names or the matrix map
-        let keyboard =
+        // a keyboard or another grid: the places come from the LED names or the matrix map
+        let grid_like =
             z.zone_type == ZoneType::Matrix && leds > 1 && (grid.is_some() || names.iter().any(|n| !n.is_empty()));
         let mut zone = Zone {
             id: format!("{}/z{}", d.key, z.index),
@@ -360,7 +360,7 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
             name,
             leds,
             segments: d.wled.as_ref().map_or_else(|| vec![leds], |w| w.split_or_own(&d.split)),
-            kind: if keyboard {
+            kind: if grid_like {
                 "matrix"
             } else if leds == 1 {
                 "single"
@@ -369,7 +369,8 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
             },
             ..Default::default()
         };
-        if keyboard {
+        if grid_like {
+            zone.keyboard = keyboard::is_keyboard(info.device_type, &names);
             (zone.names, zone.grid) = (names, grid);
             keys(&mut zone, light);
         } else if let Some(parts) = components::chain(&cfg["chains"][z.index.to_string()], light) {

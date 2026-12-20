@@ -7,6 +7,7 @@
 //!
 //! Positions are `[x, y, w, h]` in key units (1 = one normal key), from the top left.
 
+use openrgb_sys::DeviceType;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -138,6 +139,12 @@ pub fn key_name(led: &str) -> &str {
     led.strip_prefix("Key: ").unwrap_or(led)
 }
 
+/// Whether a grid of LEDs is a keyboard.  Pump heads, mouse mats and others are grids too;
+/// the names count as well because laptops and the like have keys without being a keyboard.
+pub fn is_keyboard(device: DeviceType, names: &[String]) -> bool {
+    matches!(device, DeviceType::Keyboard | DeviceType::Keypad) || names.iter().any(|n| n.starts_with("Key: "))
+}
+
 /// Position of each LED from its name, or from the matrix map.
 fn template(names: &[String], grid: Option<&Grid>, layout: &str) -> Vec<Option<Key>> {
     let n = names.len();
@@ -212,6 +219,14 @@ mod tests {
     fn every_layout_has_a_name() {
         let names = &crate::config::BUILTIN["kb_layouts"];
         assert_eq!(names.as_object().unwrap().keys().collect::<Vec<_>>(), LAYOUTS);
+    }
+
+    #[test]
+    fn only_keyboards_are_keyboards() {
+        let pump = ["Pump, LED 1".to_string(), "Pump, LED 2".into()];
+        assert!(!is_keyboard(DeviceType::Cooler, &pump));
+        assert!(is_keyboard(DeviceType::Laptop, &names(&["Escape"])));
+        assert!(is_keyboard(DeviceType::Keyboard, &[]), "a keyboard whose LEDs have no names");
     }
 
     #[test]

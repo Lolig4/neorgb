@@ -431,6 +431,7 @@
    "device": "orgb:Roccat Vulcan TKL Pro:2",
    "name": "Roccat Vulcan TKL Pro",
    "kind": "matrix",
+   "keyboard": true,
    "leds": 87,
    "segments": [
     87
