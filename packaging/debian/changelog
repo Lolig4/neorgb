@@ -1,3 +1,22 @@
+neorgb (1.3.1-1) unstable; urgency=medium
+
+  [ Devices ]
+  * Mouse buttons: the actions are grouped in one clear list.
+  * Battery level of every device that reports one.
+  * A light switch for each device.
+  * The graphics card shows its real name.
+  * Corsair Commander Core: its light is on by default.
+  * Colour of a mouse's own light: always in place, can be picked from black, hidden in the modes without one.
+  * Only keyboards get the keyboard setup; the LED grid of an AIO pump is a ready-made part in the layout editor.
+  * Keyboard setup: dragging a key up or down no longer scrolls the page.
+  * Corsair Lighting Node: about half again as many frames per second.
+
+  [ Cooling ]
+  * Temperature of every core on AMD Ryzen 7000 with the ryzen_smu kernel module, shown in the heat map (checked on a 7800X3D).
+  * Empty fan connectors of an AIO's hub are hidden, as on mainboards.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Sun, 20 Dec 2026 21:10:00 +0100
+
 neorgb (1.3.0-1) unstable; urgency=medium
 
   [ Razer ]

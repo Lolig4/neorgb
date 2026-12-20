@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.3.0
+Version:        1.3.1
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,19 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.1-1
+- Devices: Mouse buttons: the actions are grouped in one clear list
+- Devices: Battery level of every device that reports one
+- Devices: A light switch for each device
+- Devices: The graphics card shows its real name
+- Devices: Corsair Commander Core: its light is on by default
+- Devices: Colour of a mouse's own light: always in place, can be picked from black, hidden in the modes without one
+- Devices: Only keyboards get the keyboard setup; the LED grid of an AIO pump is a ready-made part in the layout editor
+- Devices: Keyboard setup: dragging a key up or down no longer scrolls the page
+- Devices: Corsair Lighting Node: about half again as many frames per second
+- Cooling: Temperature of every core on AMD Ryzen 7000 with the ryzen_smu kernel module, shown in the heat map (checked on a 7800X3D)
+- Cooling: Empty fan connectors of an AIO's hub are hidden, as on mainboards
+
 * Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.0-1
 - Razer: Settings of Razer devices through the drivers of OpenRazer, without its kernel driver: DPI, polling rate, battery, scroll wheel, indicator lights. Not tried on real devices yet
 - Razer: Light for 30 more Razer devices; those that only know simple effects get them as settings
