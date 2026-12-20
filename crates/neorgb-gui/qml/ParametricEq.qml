@@ -257,7 +257,7 @@ Column {
                 onEdited: function (v) { eq.edit(eq.sel, "freq", v) } }
             Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Hz" } }
         Row { spacing: 6
-            EqField { value: detail.b.gain; from: eq.gr[0]; to: eq.gr[1]; step: eq.gStep; decimals: eq.gStep < 1 ? 1 : 0
+            EqField { value: detail.b.gain; from: eq.gr[0]; to: eq.gr[1]; step: eq.gStep; decimals: eq.gStep < 0.1 ? 2 : eq.gStep < 1 ? 1 : 0
                 enabled: Eq.hasGain(detail.b.filter)
                 onEdited: function (v) { eq.edit(eq.sel, "gain", v) } }
             Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "dB" } }

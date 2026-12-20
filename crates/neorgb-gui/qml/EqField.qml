@@ -16,9 +16,10 @@ Rectangle {
     opacity: enabled ? 1 : 0.4
 
     function show(v) { return Number(v).toFixed(decimals) }
+    // rounded to what is shown, so a step is never rounded away
     function commit(v) {
         v = Math.min(Math.max(v, from), to)
-        var r = Math.pow(10, decimals); v = Math.round(v * r) / r
+        var r = Math.pow(10, decimals); v = Math.round(v * r) / r + 0      // + 0: no -0
         if (v !== value) edited(v)
     }
     function nudge(dir) { commit(stepOf ? stepOf(value, dir) : value + dir * step) }
