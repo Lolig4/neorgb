@@ -13,3 +13,8 @@
 	url = https://github.com/Lolig4/libratbag.git
 	branch = neorgb
 	shallow = true
+[submodule "openrazer"]
+	path = openrazer
+	url = https://github.com/openrazer/openrazer.git
+	shallow = true
+	branch = master

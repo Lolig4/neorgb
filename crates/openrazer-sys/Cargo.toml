@@ -1,0 +1,13 @@
+[package]
+name = "openrazer-sys"
+description = "OpenRazer's kernel drivers, run in user space on hidraw, behind a safe Rust interface"
+version = "1.2.2"   # fixed, not the app's: a release must not compile the C under it again (no sccache across releases)
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[dependencies]
+
+[build-dependencies]
+cc = "1"

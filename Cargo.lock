@@ -686,6 +686,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "openrazer-sys"
+version = "1.2.2"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openrgb-sys"
 version = "1.2.1"
 
