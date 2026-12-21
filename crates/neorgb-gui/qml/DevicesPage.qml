@@ -26,6 +26,29 @@ Flickable {
         zones.filter(function (z) { return (effect(z) !== "off") !== on || !!z.cfg.dark === on }).forEach(function (z) {
             backend.call("set_zone", Object.assign({ zone: z.id, dark: !on }, on ? all : { follow: false, spec: { effect: "off" } })) })
     }
+    // What the source of a device stores, plus what NeoRGB knows of it from elsewhere: the
+    // battery (under Power, at the top) and the firmware (under Device, at the bottom), so
+    // every device shows them in the same place.
+    function settingsOf(dev, charge) {
+        var info = (st.settings || {})[dev.key], all = ((info || {}).settings || []).slice()
+        var has = function (id) { return all.some(function (s) { return s.id === id }) }
+        var top = []
+        if (charge && !has("battery"))
+            top.push({ id: "battery", name: charge.old ? "Battery, last known" : "Battery", type: "info",
+                       value: charge.percent, unit: "%", group: "Power" })
+        if (charge && !charge.old && !has("charging"))
+            top.push({ id: "charging", name: "Charging", type: "info", value: charge.charging ? "Yes" : "No", group: "Power" })
+        if (dev.firmware && !has("firmware"))
+            all.push({ id: "firmware", name: "Firmware", type: "info", value: dev.firmware, group: "Device" })
+        all = top.concat(all)
+        if (!info && all.length === 0) return null
+        var out = Object.assign({}, info || {})
+        out.settings = all
+        return out
+    }
+    // OpenRGB names the bus first ("HID: /dev/hidraw14", "I2C: ..."); the other sources give the
+    // path alone, and the page shows every device the same way
+    function shownPath(p) { return (p || "").replace(/^[A-Za-z0-9]+: /, "") }
     function devCfg(key) { return (((st.config || {}).devices || {})[key]) || ({}) }
     function chanCfg(key, ch) { return (devCfg(key).channels || {})[String(ch)] || ({}) }
     function items(key, ch) {
@@ -160,7 +183,7 @@ Flickable {
                 opacity: off ? 0.6 : 1
                 title: qsTr(dev.name)
                 subtitle: off ? qsTr("Excluded: NeoRGB does not touch this device")
-                              : [charge ? (charge.old ? qsTr("Battery last %1, no data right now") : charge.charging ? qsTr("Battery %1, charging") : qsTr("Battery %1")).arg(win.chargeText(charge)) : "", dev.firmware ? qsTr("Firmware %1").arg(dev.firmware) : "", dev.path || "",
+                              : [page.shownPath(dev.path),
                                  (dev.status !== "ok" && !page.isFans(dev.kind)) ? qsTr(dev.status) + (dev.error ? ": " + qsTr(dev.error) : "") : ""]
                                 .filter(function (x) { return x.length > 0 }).join(" · ")
                 header: [
@@ -188,10 +211,10 @@ Flickable {
                         onToggled: page.light(dc.zones, checked)
                     }
                     Loader {
-                        readonly property var info: (st.settings || {})[dc.dev.key]
+                        readonly property var info: page.settingsOf(dc.dev, dc.charge)
                         visible: active; active: !dc.off && !!info
                         width: parent.width
-                        sourceComponent: DeviceSettings { key: dc.dev.key; driven: dc.zones.length > 0; device: (st.settings || {})[dc.dev.key] || ({}) }
+                        sourceComponent: DeviceSettings { key: dc.dev.key; driven: dc.zones.length > 0; device: page.settingsOf(dc.dev, dc.charge) || ({}) }
                     }
                     Column {
                         visible: !dc.off && (dc.dev.fans || []).length > 0
@@ -584,7 +607,7 @@ Flickable {
         id: otherC
         Column {
             spacing: 10
-            Text { text: qsTr("Connected through OpenRGB · %1").arg(dev.path || ""); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
+            Text { text: qsTr("Connected through OpenRGB · %1").arg(page.shownPath(dev.path)); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
             Repeater {
                 model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && !!z.keyboard })
                 Row {
