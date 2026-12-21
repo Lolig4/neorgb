@@ -18,6 +18,7 @@ pub mod homeassistant;
 pub mod ipc;
 pub mod keyboard;
 pub mod lighting;
+pub mod mic;
 pub mod razer_module;
 pub mod rgb;
 pub mod screen;

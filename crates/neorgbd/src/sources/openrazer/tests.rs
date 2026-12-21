@@ -807,3 +807,18 @@ fn the_curve_is_only_there_for_presets_that_have_one() {
         assert_eq!(by_id(after["eq_preset"]["250"].as_array().unwrap(), "eq_preset").unwrap()["value"], 250);
     }
 }
+
+#[test]
+fn the_microphone_stays_on_while_the_wearer_hears_it() {
+    let (mut k, _) = device(model(0x1532, 0x0555).unwrap());
+    settle(&mut k, None); // it answers
+    k.raw.remove("sidetone");
+    assert!(!k.wants_mic());
+    k.raw.insert("sidetone", b"0\n".to_vec());
+    assert!(!k.wants_mic());
+    k.raw.insert("sidetone", b"7\n".to_vec());
+    assert!(k.wants_mic());
+    // switched off or out of reach
+    settle(&mut k, Some(Fail::Silent));
+    assert!(!k.wants_mic());
+}

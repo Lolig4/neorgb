@@ -558,6 +558,8 @@ struct Known {
     mode_for: Option<module::Binding>,
     /// We put it into driver mode.
     driven: bool,
+    /// The microphone, kept on for the sidetone.
+    mic: Option<crate::mic::Open>,
     /// How many files were written (the tests count them).
     #[allow(dead_code)]
     writes: u32,
@@ -624,6 +626,18 @@ impl Known {
             Some((a.parse().ok()?, b.parse().ok()?))
         };
         version.as_deref().and_then(number).is_some_and(|v| v <= (2, 4))
+    }
+
+    /// The headset plays the wearer's own voice only while its microphone is in use.
+    fn wants_mic(&self) -> bool {
+        self.trouble.is_none() && self.raw.get("sidetone").and_then(|r| int(r)).is_some_and(|level| level > 0)
+    }
+
+    fn keep_mic(&mut self) {
+        let want = self.wants_mic();
+        if want != self.mic.is_some() && cfg!(not(test)) {
+            self.mic = want.then(|| crate::mic::Open::new(usb_device(&self.place)));
+        }
     }
 
     fn live_files(&self) -> Vec<&'static str> {
@@ -736,6 +750,7 @@ impl OpenRazer {
             first_read: true,
             mode_for: None,
             driven: false,
+            mic: None,
             writes: 0,
         })
     }
@@ -939,8 +954,9 @@ fn settle(k: &mut Known, fail: Option<Fail>) {
     });
 }
 
-/// Say a problem once in the log, and when it is gone.
+/// What follows from what was read: the microphone, and a problem or its end once in the log.
 fn report(k: &mut Known) {
+    k.keep_mic();
     let now = k.trouble.as_ref().map(|t| problem_text(&t.fail).to_string());
     if now != k.logged {
         match &now {
@@ -1349,7 +1365,9 @@ impl Source for OpenRazer {
     fn change(&mut self, node: &str, id: &str, value: &Value) -> Result<(), String> {
         let k = self.known_mut(node).ok_or(text("The device is gone"))?;
         // the lock of the USB device is held by the caller for the whole change
-        change(k, id, value)
+        let result = change(k, id, value);
+        k.keep_mic();
+        result
     }
 
     fn backup(&self, node: &str) -> Value {
