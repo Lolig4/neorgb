@@ -153,6 +153,8 @@ pub struct HidrawTransport {
     class_dir: PathBuf,
     dev_dir: PathBuf,
     open: HashMap<u16, File>,
+    /// what `interface_of` found: it is asked many times a second
+    numbers: HashMap<(u8, u8), u16>,
 }
 
 impl HidrawTransport {
@@ -168,6 +170,7 @@ impl HidrawTransport {
             class_dir,
             dev_dir,
             open: HashMap::new(),
+            numbers: HashMap::new(),
         }
     }
 
@@ -242,11 +245,16 @@ impl Transport for HidrawTransport {
     }
 
     fn interface_of(&mut self, protocol: u8, subclass: u8) -> io::Result<u16> {
-        hidraw_nodes(&self.class_dir)?
+        if let Some(n) = self.numbers.get(&(protocol, subclass)) {
+            return Ok(*n);
+        }
+        let n = hidraw_nodes(&self.class_dir)?
             .into_iter()
             .find(|n| n.usb == self.usb && n.protocol == protocol && n.subclass == subclass)
             .map(|n| n.interface)
-            .ok_or_else(|| io::Error::from_raw_os_error(19))
+            .ok_or_else(|| io::Error::from_raw_os_error(19))?;
+        self.numbers.insert((protocol, subclass), n);
+        Ok(n)
     }
 
     fn write_interrupt(&mut self, interface: u16, report: &[u8]) -> io::Result<()> {

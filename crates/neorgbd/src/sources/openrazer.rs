@@ -39,9 +39,11 @@ use std::time::{Duration, Instant};
 const BATTERY_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How often what the buttons of a headset change is read again
 const LIVE_EVERY: Duration = Duration::from_secs(3);
+/// The same for a headset that does not answer, because it is switched off
+const LIVE_SILENT: Duration = Duration::from_secs(30);
 /// What a headset's own buttons change; a new preset brings its own curve.  The charging
 /// state comes along on a device that has these.
-const LIVE: &[&str] = &["equalizer_preset", "mic_mute"];
+const LIVE: &[&str] = &["mic_mute", "equalizer_preset"];
 /// A device that does not answer is tried again after this, then twice as long, up to the limit.
 const RETRY_FIRST: Duration = Duration::from_secs(60);
 const RETRY_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -125,17 +127,18 @@ const FN_MODES: &[(i64, &str)] = &[(0, text("F1 to F12 first")), (1, text("Media
 const KEYSWITCH: &[(i64, &str)] = &[(0, text("Typing")), (1, text("Gaming"))];
 const SCROLL_MODES: &[(i64, &str)] = &[(0, text("Notched")), (1, text("Free spinning"))];
 /// What the BlackShark's `equalizer_preset` takes: the three of the device, the own curve and the
-/// five game profiles of Synapse (in its order, which is not that of the numbers)
+/// five of Synapse for one game each.  Their curves, read from the headset, are those Synapse
+/// shows under these names (OpenRazer PR 2862).
 const EQ_PRESETS: &[(i64, &str)] = &[
     (7, text("Game")),
     (8, text("Music")),
     (9, text("Movie")),
     (255, text("Custom")),
-    (250, text("Game profile 1")),
-    (254, text("Game profile 2")),
-    (251, text("Game profile 3")),
-    (253, text("Game profile 4")),
-    (252, text("Game profile 5")),
+    (250, "Apex Legends"),
+    (254, "Call of Duty"),
+    (251, "CS:GO"),
+    (253, "Fortnite"),
+    (252, "Valorant"),
 ];
 /// The bands of the BlackShark's equalizer and the gain Synapse allows
 const EQ_BANDS: &[&str] = &["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
@@ -545,6 +548,7 @@ struct Known {
     stale: Vec<String>,
     battery_read: Option<Instant>,
     live_read: Option<Instant>,
+    live_wait: Duration,
     /// The problem that was last written to the log: say it once.
     logged: Option<String>,
     first_read: bool,
@@ -573,6 +577,7 @@ impl Known {
                 // the stages say more than the single DPI
                 && !(r.attr == "dpi" && self.has("dpi_stages"))
                 && !(r.attr == "dpi_stages" && stages_unusable(self))
+                && !(r.attr == "mic_mute" && self.mic_mute_stuck())
                 // a headset turns itself off after minutes, a mouse sleeps after seconds
                 && match r.shape {
                     Shape::Idle => self.model.kind != Kind::Headset,
@@ -607,6 +612,16 @@ impl Known {
             }
         }
         files
+    }
+
+    /// Firmware 2.4 of the BlackShark says "muted" whatever its switch does; 2.6 is right.
+    fn mic_mute_stuck(&self) -> bool {
+        let version = self.raw.get("firmware_version").and_then(|r| trimmed(r));
+        let number = |v: &str| -> Option<(u32, u32)> {
+            let (a, b) = v.trim_start_matches('v').split_once('.')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        };
+        version.as_deref().and_then(number).is_some_and(|v| v <= (2, 4))
     }
 
     fn live_files(&self) -> Vec<&'static str> {
@@ -714,6 +729,7 @@ impl OpenRazer {
             stale: vec![],
             battery_read: None,
             live_read: None,
+            live_wait: LIVE_EVERY,
             logged: None,
             first_read: true,
             mode_for: None,
@@ -738,14 +754,12 @@ impl OpenRazer {
                 && k.battery_read.is_some_and(|t| now.duration_since(t) >= BATTERY_EVERY)
             {
                 Some(Round::Battery)
-            } else if !k.live_files().is_empty() && k.live_read.is_some_and(|t| now.duration_since(t) >= LIVE_EVERY) {
-                Some(Round::Live)
             } else {
                 None
             };
             if let Some(what) = what {
                 // a wireless device may have been switched off meanwhile, which resets its mode
-                if !matches!(what, Round::Stale | Round::Live) {
+                if what != Round::Stale {
                     k.mode_for = None;
                 }
                 round(k, usb, what);
@@ -859,7 +873,14 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
                     k.unsupported.insert(attr.to_string());
                     k.raw.remove(attr);
                 }
-                Fail::Bad(_) => bad += 1,
+                Fail::Bad(_) => {
+                    bad += 1;
+                    // the first one says whether the headset is on; the driver answers for the
+                    // preset from memory if it is not
+                    if what == Round::Live {
+                        break;
+                    }
+                }
                 f => {
                     stopped = Some(f);
                     break;
@@ -871,6 +892,7 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
         k.battery_read = Some(Instant::now());
     }
     k.live_read = Some(Instant::now());
+    k.live_wait = if bad > 0 || stopped.is_some() { LIVE_SILENT } else { LIVE_EVERY };
     // another preset was chosen on the headset: its curve comes with it
     if what == Round::Live
         && stopped.is_none()
@@ -1080,6 +1102,14 @@ impl Known {
                 (s["bands"], s["min"], s["max"], s["step"], s["unit"]) =
                     (json!(EQ_BANDS), json!(-EQ_LIMIT), json!(EQ_LIMIT), json!(1), json!("dB"));
                 s["default"] = json!(vec![0; EQ_BANDS.len()]);
+                if self.has("equalizer_preset") && !self.stale.iter().any(|f| f == r.attr) {
+                    s["follows"] = json!("eq_preset");
+                }
+                if self.raw.get("equalizer_preset").and_then(|p| int(p)).is_some_and(|p| (7..=9).contains(&p)) {
+                    s["hint"] = json!(text(
+                        "The headset does not say the curve of this preset: this is your own one. Changing it switches to Custom."
+                    ));
+                }
                 Some(s)
             }
             Shape::DongleLed(i) => {
@@ -1203,6 +1233,23 @@ impl Source for OpenRazer {
         self.shown.borrow_mut().retain(|n, _| present.contains(n));
         self.find(nodes, skip, usb);
         self.tend(usb);
+    }
+
+    fn follow(&mut self, usb: Usb) -> bool {
+        let mut read = false;
+        for k in &mut self.devices {
+            let Some(last) = k.live_read.filter(|_| !k.live_files().is_empty()) else { continue };
+            let told = k.dev.told();
+            let what = match k.trouble {
+                Some(_) if told => Round::All, // it is back
+                None if told || last.elapsed() >= k.live_wait => Round::Live,
+                _ => continue,
+            };
+            round(k, usb, what);
+            report(k);
+            read = true;
+        }
+        read
     }
 
     fn woke(&mut self) {

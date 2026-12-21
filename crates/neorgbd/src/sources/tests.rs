@@ -316,6 +316,31 @@ fn what_follows_a_failed_change_is_dropped() {
     });
 }
 
+fn fake_follows() -> Option<Box<dyn Source>> {
+    let preset =
+        json!({"id": "preset", "name": "p", "type": "choice", "options": [{"value": 1}, {"value": 2}], "value": 1});
+    let curve = json!({"id": "curve", "name": "c", "type": "equalizer", "bands": ["a"], "min": -5, "max": 5, "value": [3],
+                       "follows": "preset"});
+    Some(Box::new(Fake { name: "fake-follows", settings: vec![preset, curve], mode: Mode::Works }))
+}
+
+#[test]
+fn a_curve_is_learned_and_shown_at_once_with_its_preset() {
+    with_sources("follows", &[fake_follows], |s, _| {
+        until("the source", || settings_of(s)[KEY].is_object());
+        assert_eq!(s.cfg.lock().unwrap().device(KEY)["learned"], json!({"curve": {"1": [3]}}));
+        assert!(settings_of(s)[KEY]["learned"].is_null(), "not for the app");
+    });
+    let hub = Hub::default();
+    let mut settings = fake_follows().unwrap().describe("");
+    let learned = json!({"curve": {"1": [3], "2": [-4]}});
+    hub.publish(0, "k", json!({"settings": settings, "learned": learned}));
+    hub.set("k", "preset", &json!(2)).unwrap();
+    settings[0]["value"] = json!(2);
+    settings[1]["value"] = json!([-4]);
+    assert_eq!(hub.view()["k"]["settings"], json!(settings));
+}
+
 #[test]
 fn only_the_newest_whole_value_of_a_setting_goes_out() {
     let hub = Hub::default();

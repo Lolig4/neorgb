@@ -227,6 +227,14 @@ struct Ctx {
     current: AtomicPtr<ffi::Bound>,
     /// an output report went out and no input report came back since this was last cleared
     unanswered: AtomicBool,
+    /// the device told of a change by itself since this was last taken
+    told: AtomicBool,
+}
+
+/// Whether an input report is the BlackShark telling of a change (its preset or mute button, the
+/// charging cable) and not an answer: 2 where an answer has its ACK of 1 (see the driver's header).
+fn is_news(report: &[u8]) -> bool {
+    report.len() > 15 && report[0] == 2 && report[2..4] == *b"PI" && report[13] == 2
 }
 
 impl Ctx {
@@ -237,6 +245,7 @@ impl Ctx {
             fault: Mutex::new(None),
             current: AtomicPtr::new(std::ptr::null_mut()),
             unanswered: AtomicBool::new(false),
+            told: AtomicBool::new(false),
         })
     }
 
@@ -359,7 +368,13 @@ impl Ctx {
                 .and_then(|i| {
                     t.read_input(i, data, std::time::Duration::from_millis(u64::from(value)))
                 }) {
-                Ok(n) => n.min(data.len()) as c_int,
+                Ok(n) => {
+                    let n = n.min(data.len());
+                    if is_news(&data[..n]) {
+                        self.told.store(true, Ordering::Relaxed);
+                    }
+                    n as c_int
+                }
                 Err(e) => -errno(&e),
             },
             // SET_REPORT, class request to the interface: feature (3) or output (2)
@@ -769,6 +784,24 @@ impl Device {
         Ok(n as usize)
     }
 
+    /// Whether the device told of a change by itself since the last call, a button pressed on it
+    /// say.  Sends nothing and does not wait.  Always false for devices that do not do that.
+    pub fn told(&mut self) -> bool {
+        if self.model.driver == "razerblackshark" {
+            for b in &self.bindings {
+                let kind = u16::from(b.interface.protocol) | u16::from(b.interface.subclass) << 8;
+                let mut report = [0u8; 64];
+                // what waits is at most what hidraw keeps, 64 reports
+                for _ in 0..64 {
+                    if self.ctx.transfer(INPUT, 0, 0, kind, &mut report) <= 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        self.ctx.told.swap(false, Ordering::Relaxed)
+    }
+
     /// Reads a file of the device: the driver's text, e.g. `1800:1800\n`.
     pub fn read(&mut self, attribute: &str) -> Result<Vec<u8>, Error> {
         let (b, ai) = self.lookup(attribute)?;
@@ -862,3 +895,33 @@ pub fn py_classes() -> Vec<(u16, u16, &'static str)> {
 
 #[cfg(test)]
 mod pyclasses_tests;
+
+#[cfg(test)]
+mod news_tests {
+    use super::*;
+
+    #[test]
+    fn a_change_on_the_headset_is_told_apart_from_an_answer() {
+        // recorded from a BlackShark V2 Pro 2.4: preset button, answer to a question, its echo
+        let hex = |t: &str| -> Vec<u8> {
+            (0..t.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&t[i..i + 2], 16).unwrap())
+                .chain([0; 40])
+                .collect()
+        };
+        assert!(is_news(&hex("020e504908c066c51a00040013020109")));
+        assert!(!is_news(&hex("020e504908f9de6d1a00040013010107")));
+        assert!(!is_news(&hex("020d504901c0f2a68f0003000e800007")));
+
+        let fake = FakeTransport::new();
+        fake.respond(move |_| vec![hex("020e504908c066c51a00040013020109")]);
+        let mut d = Device::open(model(0x1532, 0x0555).unwrap(), Box::new(fake.clone())).unwrap();
+        assert!(!d.told(), "nothing came yet");
+        fake.clone().write_interrupt(0, &[2]).unwrap();
+        let sent = fake.calls().len();
+        assert!(d.told());
+        assert!(!d.told(), "told once");
+        assert_eq!(fake.calls().len(), sent, "listening sends nothing");
+    }
+}

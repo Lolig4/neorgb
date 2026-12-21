@@ -61,6 +61,11 @@ pub trait Source {
     fn updated(&mut self, _node: &str) -> bool {
         false
     }
+    /// Called many times a second: follow what changes on the devices themselves.  Quick if
+    /// nothing did; true if something was read.
+    fn follow(&mut self, _usb: Usb) -> bool {
+        false
+    }
     /// The computer woke up: devices may have lost what only lasts as long as their power.
     fn woke(&mut self) {}
     /// The service ends: undo what only makes sense while it runs.
@@ -253,6 +258,7 @@ impl Hub {
         }
         for e in out.values_mut().filter_map(Value::as_object_mut) {
             e.shift_remove("after");
+            e.shift_remove("learned");
         }
         out
     }
@@ -269,12 +275,20 @@ impl Hub {
                 return Err(why.into());
             }
             validate(s, value)?;
+            let learned = entry["learned"].clone();
             let after = value.as_str().map_or_else(|| value.to_string(), String::from);
             if let Some(all) = entry["after"][id].get(&after).cloned() {
                 entry["settings"] = all;
             } else if let Some(s) = entry["settings"].as_array_mut().and_then(|l| l.iter_mut().find(|s| s["id"] == id))
             {
                 expect(s, value);
+            }
+            // what follows this setting, as it was when this value was last chosen
+            for f in entry["settings"].as_array_mut().into_iter().flatten().filter(|f| f["follows"] == id) {
+                let known = f["id"].as_str().map_or(&Value::Null, |f| &learned[f][&after]);
+                if validate(f, known).is_ok() {
+                    f["value"] = known.clone();
+                }
             }
             entry["error"] = Value::Null;
             self.version.fetch_add(1, Ordering::Release);
@@ -440,6 +454,29 @@ fn entry(src: &dyn Source, f: &Found, error: Option<&str>) -> Value {
     e
 }
 
+/// The entry of a device, with what is known of settings that follow another one: `follows` names
+/// it (the curve follows the equalizer preset).  A device needs a second to switch and to say its
+/// new value; the one it said last time is shown until then.
+fn shown(shared: &Shared, src: &dyn Source, d: &Known, error: Option<&str>) -> Value {
+    let mut e = entry(src, &d.found, error);
+    let list = e["settings"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut learned = shared.cfg.lock().unwrap().device(&d.key)["learned"].clone();
+    let before = learned.clone();
+    for s in list {
+        let (Some(id), Some(of)) = (s["id"].as_str(), s["follows"].as_str()) else { continue };
+        let Some(v) = list.iter().find(|o| o["id"] == of).map(|o| &o["value"]).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let v = v.as_str().map_or_else(|| v.to_string(), String::from);
+        learned[id][v] = s["value"].clone();
+    }
+    if learned != before {
+        shared.change(|c| c["devices"][&d.key]["learned"] = learned.clone());
+    }
+    e["learned"] = learned;
+    e
+}
+
 /// The worker of one source.
 pub fn run(shared: &Shared, rank: usize, make: Make) {
     let Some(mut src) = make() else { return };
@@ -459,6 +496,9 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
             seen = asked;
             look(shared, rank, src.as_mut(), &mut known, &mut again);
             looked = Instant::now();
+        }
+        if src.follow(&|place, f| locked(shared, place, f)) {
+            news(shared, rank, src.as_mut(), &known);
         }
         // what followed a change that failed was meant for a state the device never got to
         let mut failed: Vec<String> = vec![];
@@ -517,16 +557,20 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
     let again = std::mem::take(again);
     for d in known.iter().filter(|d| again.contains(&d.key) || !shared.settings.has(rank, &d.key)) {
         eprintln!("INFO settings of {} read", d.found.name);
-        shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+        shared.settings.publish(rank, &d.key, shown(shared, src, d, None));
     }
-    // a slow read in the scan may have brought news; what the user just changed stays as shown
-    for d in known.iter().filter(|d| shared.settings.has(rank, &d.key)) {
-        if src.updated(&d.found.node) && !shared.settings.queued(rank, &d.key) {
-            shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
-        }
-    }
+    news(shared, rank, src, known);
     for d in known.iter() {
         restore(shared, rank, src, d);
+    }
+}
+
+/// Publish what a read brought; what the user just changed stays as shown.
+fn news(shared: &Shared, rank: usize, src: &mut dyn Source, known: &[Known]) {
+    for d in known.iter().filter(|d| shared.settings.has(rank, &d.key)) {
+        if src.updated(&d.found.node) && !shared.settings.queued(rank, &d.key) {
+            shared.settings.publish(rank, &d.key, shown(shared, src, d, None));
+        }
     }
 }
 
@@ -553,7 +597,7 @@ fn restore(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known) {
     }
     // `describe` above counts as shown, so what it said has to reach the app
     if done {
-        shared.settings.publish(rank, &d.key, entry(src, &d.found, None));
+        shared.settings.publish(rank, &d.key, shown(shared, src, d, None));
     }
 }
 
@@ -570,7 +614,7 @@ fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &st
     if let Some(e) = &error {
         eprintln!("WARNING {}: {e}", d.found.name);
     }
-    let e = entry(src, &d.found, error.as_deref());
+    let e = shown(shared, src, d, error.as_deref());
     if error.is_none() && setting(&e, id).is_some_and(|s| s["keep"] == true) {
         shared.change(|c| c["devices"][&d.key]["settings"][id] = value.clone());
     }
