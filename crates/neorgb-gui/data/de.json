@@ -196,7 +196,7 @@
  "Effects": "Effekte",
  "End": "Ende",
  "Equalizer in the headset": "Equalizer im Headset",
- "It makes the sound tinny. Off, the presets and the curve do nothing; a preset chosen turns it on.": "Er lässt den Klang blechern klingen. Aus wirken Presets und Kurve nicht; wer ein Preset wählt, schaltet ihn ein.",
+ "It makes the sound tinny. Off, the presets and the curve do nothing and are hidden.": "Er lässt den Klang blechern klingen. Aus wirken Presets und Kurve nicht und sind ausgeblendet.",
  "Equalizer": "Equalizer",
  "Equalizer on": "Equalizer an",
  "Equalizer preset": "Equalizer-Voreinstellung",

@@ -834,8 +834,13 @@ fn the_curve_goes_with_the_headsets_own_equalizer() {
     let s = k.settings();
     assert_eq!(by_id(&s, "own_equalizer").unwrap()["value"], false);
     assert!(by_id(&s, "equalizer").is_none(), "it would do nothing");
+    assert!(by_id(&s, "eq_preset").is_none(), "nor would the presets");
     let after = k.after();
-    assert!(by_id(after["own_equalizer"]["true"].as_array().unwrap(), "equalizer").is_some());
+    let on = after["own_equalizer"]["true"].as_array().unwrap();
+    assert!(by_id(on, "equalizer").is_some());
+    // the switch first, the preset to its right
+    let at = |id: &str| on.iter().position(|s| s["id"] == id).unwrap();
+    assert_eq!(at("eq_preset"), at("own_equalizer") + 1);
     // choosing a preset turns it on
     let custom = after["eq_preset"]["255"].as_array().unwrap();
     assert_eq!(by_id(custom, "own_equalizer").unwrap()["value"], true);

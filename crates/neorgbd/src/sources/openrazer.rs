@@ -1282,10 +1282,11 @@ impl Known {
         }
         let mut out: Vec<Value> = self.rows().filter_map(|r| self.setting(r)).collect();
         if let Some(on) = self.own_eq {
-            let at = out.iter().position(|s| s["id"] == "eq_preset").map_or(out.len(), |i| i + 1);
+            // the switch first, the preset next to it
+            let at = out.iter().position(|s| s["id"] == "eq_preset").unwrap_or(out.len());
             let s = json!({"id": "own_equalizer", "name": text("Equalizer in the headset"), "type": "switch",
                 "value": on, "group": EQUALIZER,
-                "hint": text("It makes the sound tinny. Off, the presets and the curve do nothing; a preset chosen turns it on.")});
+                "hint": text("It makes the sound tinny. Off, the presets and the curve do nothing and are hidden.")});
             out.insert(at, s);
         }
         if let Some(v) = &self.dongle {
@@ -1328,9 +1329,9 @@ fn with_preset(mut all: Vec<Value>, preset: Option<i64>) -> Vec<Value> {
             all.retain(|s| s["id"] != "equalizer");
         }
     }
-    // the curve does nothing while the headset's own equalizer is off
+    // the presets and the curve do nothing while the headset's own equalizer is off
     if by_id(&all, "own_equalizer").is_some_and(|s| s["value"] == false) {
-        all.retain(|s| s["id"] != "equalizer");
+        all.retain(|s| s["id"] != "equalizer" && s["id"] != "eq_preset");
     }
     all
 }
