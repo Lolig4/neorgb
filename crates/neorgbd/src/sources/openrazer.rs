@@ -37,6 +37,11 @@ use std::time::{Duration, Instant};
 
 /// How often the battery is read again.
 const BATTERY_EVERY: Duration = Duration::from_secs(5 * 60);
+/// How often what the buttons of a headset change is read again
+const LIVE_EVERY: Duration = Duration::from_secs(3);
+/// What a headset's own buttons change; a new preset brings its own curve.  The charging
+/// state comes along on a device that has these.
+const LIVE: &[&str] = &["equalizer_preset", "mic_mute"];
 /// A device that does not answer is tried again after this, then twice as long, up to the limit.
 const RETRY_FIRST: Duration = Duration::from_secs(60);
 const RETRY_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -539,6 +544,7 @@ struct Known {
     /// Files to read again, because a read after a write did not work.
     stale: Vec<String>,
     battery_read: Option<Instant>,
+    live_read: Option<Instant>,
     /// The problem that was last written to the log: say it once.
     logged: Option<String>,
     first_read: bool,
@@ -601,6 +607,14 @@ impl Known {
             }
         }
         files
+    }
+
+    fn live_files(&self) -> Vec<&'static str> {
+        let mut f: Vec<&'static str> = LIVE.iter().copied().filter(|f| self.readable(f)).collect();
+        if !f.is_empty() && self.readable("charge_status") {
+            f.push("charge_status");
+        }
+        f
     }
 
     fn battery_files(&self) -> Vec<&'static str> {
@@ -699,6 +713,7 @@ impl OpenRazer {
             trouble: None,
             stale: vec![],
             battery_read: None,
+            live_read: None,
             logged: None,
             first_read: true,
             mode_for: None,
@@ -723,12 +738,14 @@ impl OpenRazer {
                 && k.battery_read.is_some_and(|t| now.duration_since(t) >= BATTERY_EVERY)
             {
                 Some(Round::Battery)
+            } else if !k.live_files().is_empty() && k.live_read.is_some_and(|t| now.duration_since(t) >= LIVE_EVERY) {
+                Some(Round::Live)
             } else {
                 None
             };
             if let Some(what) = what {
                 // a wireless device may have been switched off meanwhile, which resets its mode
-                if what != Round::Stale {
+                if !matches!(what, Round::Stale | Round::Live) {
                     k.mode_for = None;
                 }
                 round(k, usb, what);
@@ -806,6 +823,8 @@ enum Round {
     Battery,
     /// What a read after a change could not get.
     Stale,
+    /// What the device's own buttons change.
+    Live,
 }
 
 /// Read some files of a device, one command at a time, each with the lock.  The first command
@@ -822,7 +841,9 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
             let stale = std::mem::take(&mut k.stale);
             k.files().into_iter().filter(|f| stale.iter().any(|s| s == f)).collect()
         }
+        Round::Live => k.live_files(),
     };
+    let (preset, charging) = (k.raw.get("equalizer_preset").cloned(), k.raw.get("charge_status").cloned());
     let (mut asked, mut bad) = (0, 0);
     let mut stopped: Option<Fail> = None;
     for attr in files {
@@ -848,6 +869,32 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
     }
     if matches!(what, Round::All | Round::Battery) {
         k.battery_read = Some(Instant::now());
+    }
+    k.live_read = Some(Instant::now());
+    // another preset was chosen on the headset: its curve comes with it
+    if what == Round::Live
+        && stopped.is_none()
+        && k.raw.get("equalizer_preset") != preset.as_ref()
+        && k.readable("equalizer")
+    {
+        let place = k.place.clone();
+        match with_lock(usb, &place, || k.dev.read("equalizer")) {
+            Ok(raw) => {
+                k.raw.insert("equalizer", raw);
+            }
+            Err(_) => k.stale.push("equalizer".into()),
+        }
+    }
+    // plugged in or out: the level changes from now on
+    if what == Round::Live
+        && stopped.is_none()
+        && k.raw.get("charge_status") != charging.as_ref()
+        && k.readable("charge_level")
+    {
+        let place = k.place.clone();
+        if let Ok(raw) = with_lock(usb, &place, || k.dev.read("charge_level")) {
+            k.raw.insert("charge_level", raw);
+        }
     }
     k.first_read = false;
     let nothing = asked > 0 && bad == asked && k.raw.is_empty();
