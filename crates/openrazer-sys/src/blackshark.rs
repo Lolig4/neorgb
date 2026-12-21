@@ -11,6 +11,9 @@ const TRIES: usize = 4;
 const GET: u8 = 0x1e;
 const SET: u8 = 0x9e;
 const NAME: &str = "own_equalizer";
+const PRESET_GET: u8 = 0x13;
+const PRESET_SET: u8 = 0x93;
+const GROUP_SET: u8 = 0x9d;
 
 fn no_reply() -> Error {
     Error::Device {
@@ -145,6 +148,14 @@ impl Device {
         }
         // the answer to the write holds no value: read it back
         self.ask(&frame(9, 8, &[4, SET, 0, 1, u8::from(on)]), SET);
+        // The headset only follows the switch once a preset is chosen again: without this, "off"
+        // changes nothing audible (by ear, 2026-12-21). So the active preset is chosen again, with
+        // its group (2 for the five game presets, 1 otherwise), as Synapse sends them.
+        if let Some(preset) = self.ask(&frame(8, 8, &[3, PRESET_GET, 0]), PRESET_GET) {
+            let group = if (250..=254).contains(&preset) { 2 } else { 1 };
+            self.ask(&frame(9, 8, &[4, PRESET_SET, 0, 1, preset]), PRESET_SET);
+            self.ask(&frame(9, 8, &[4, GROUP_SET, 0, 1, group]), GROUP_SET);
+        }
         match self.own_equalizer_on()? == on {
             true => Ok(()),
             false => Err(no_reply()),
