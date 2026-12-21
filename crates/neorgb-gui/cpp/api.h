@@ -30,6 +30,7 @@ char *neorgb_version(void);
 char *neorgb_socket_path(void);
 char *neorgb_gui_socket_path(void);
 char *neorgb_tray_status(int connected, const char *mode);
+char *neorgb_tray_batteries(const char *state, const char *lang);  // lines, newline separated
 char *neorgb_tray_power(int connected, const char *mode);
 int neorgb_tray_power_stops(int connected, const char *mode);
 NeoUpdater *neorgb_updater_new(void);

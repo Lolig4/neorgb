@@ -152,6 +152,12 @@ pub extern "C" fn neorgb_tray_status(connected: c_int, mode: *const c_char) -> *
     out(tray::status(connected != 0, s(mode)).0)
 }
 
+/// The battery lines of the state (JSON), in `lang`, separated by newlines.
+#[unsafe(no_mangle)]
+pub extern "C" fn neorgb_tray_batteries(state: *const c_char, lang: *const c_char) -> *mut c_char {
+    out(tray::battery_lines(s(state), s(lang)).join("\n"))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn neorgb_tray_power(connected: c_int, mode: *const c_char) -> *mut c_char {
     out(tray::status(connected != 0, s(mode)).1)

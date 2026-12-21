@@ -448,6 +448,8 @@ void Backend::setFanService(bool on)
 Tray::Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &ico)
     : QObject(parent), b(backend), win(win), updater(neorgb_updater_new())
 {
+    aBatterySep = menu.addSeparator();   // battery entries go above it
+    aBatterySep->setVisible(false);
     aStatus = menu.addAction("");
     aStatus->setEnabled(false);
     menu.addSeparator();
@@ -471,6 +473,7 @@ Tray::Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &ico)
     connect(b, &Backend::connectedChanged, this, &Tray::refresh);
     connect(b, &Backend::serviceModeChanged, this, &Tray::refresh);
     connect(b, &Backend::languageChanged, this, &Tray::refresh);
+    connect(b, &Backend::stateChanged, this, &Tray::refresh);
     refresh();
     icon->show();
 }
@@ -490,7 +493,29 @@ void Tray::refresh()
     aQuit->setText(b->t("Quit (service keeps running)"));
     aStatus->setText(status);
     aPower->setText(power);
-    icon->setToolTip("NeoRGB · " + status);
+    this->status = status;
+    QByteArray lang = b->language().toUtf8();
+    QString lines = take(neorgb_tray_batteries(b->stateJson().constData(), lang.constData()));
+    setBatteries(lines.isEmpty() ? QStringList() : lines.split('\n'));
+}
+
+// Battery levels: tooltip lines and disabled entries above the status.  The entries are rebuilt only
+// when the text changed (the state arrives every second, and an open menu must not flicker).
+void Tray::setBatteries(const QStringList &lines)
+{
+    if (lines != batteries) {
+        batteries = lines;
+        qDeleteAll(aBatteries);
+        aBatteries.clear();
+        for (const QString &l : lines) {
+            QAction *a = new QAction(l, &menu);
+            a->setEnabled(false);
+            menu.insertAction(aBatterySep, a);
+            aBatteries << a;
+        }
+        aBatterySep->setVisible(!lines.isEmpty());
+    }
+    icon->setToolTip("NeoRGB · " + status + (lines.isEmpty() ? "" : "\n" + lines.join('\n')));
 }
 
 void Tray::togglePower()

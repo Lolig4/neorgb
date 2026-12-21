@@ -136,6 +136,7 @@ public:
     explicit Backend(QObject *parent = nullptr);
     ~Backend() override;
     QVariant state() const;   // read seldom: made from the text only then
+    QByteArray stateJson() const { return m_state; }
     QObject *store() const { return m_store; }
     QJSValue frame() const { return m_frame; }
     QJSValue history() const { return m_history; }
@@ -221,10 +222,14 @@ private:
     void refresh();
     void togglePower();
     void restartIfUpdated();
+    void setBatteries(const QStringList &lines);
     Backend *b;
     QWindow *win;
     NeoUpdater *updater;
     QMenu menu;
-    QAction *aStatus, *aShow, *aRestart, *aPower, *aQuit;
+    QAction *aStatus, *aBatterySep, *aShow, *aRestart, *aPower, *aQuit;
     QSystemTrayIcon *icon;
+    QList<QAction *> aBatteries;   // read-only, at the top of the menu
+    QStringList batteries;
+    QString status;
 };
