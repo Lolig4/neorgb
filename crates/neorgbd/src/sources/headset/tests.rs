@@ -197,14 +197,20 @@ fn the_equalizer_switched_off_sends_no_gain_and_keeps_the_curve() {
     // a curve set while off is kept but not heard
     assert!(gains(plan(&l, &s, "parametric_eq", &curve)).iter().all(|b| b.1 == 0.0));
     let list = settings(&l, &s);
-    assert_eq!((get(&list, "eq_enabled")["value"].clone(), get(&list, "parametric_eq")["on"].clone()), (json!(false), json!(false)));
+    assert_eq!(
+        (get(&list, "eq_enabled")["value"].clone(), get(&list, "parametric_eq")["on"].clone()),
+        (json!(false), json!(false))
+    );
     assert_eq!(get(&list, "parametric_eq")["value"], curve);
     // on again: the curve comes back
     let on = gains(plan(&l, &s, "eq_enabled", &json!(true)));
     assert_eq!(on.iter().map(|b| b.1).collect::<Vec<_>>(), [6.0, -3.0, 1.0, 0.0, 2.0]);
     // the switch belongs to the curve, which knows its way back to the start
     let eq = get(&list, "parametric_eq");
-    assert_eq!((get(&list, "eq_enabled")["part_of"].clone(), eq["toggle"].clone()), (json!("parametric_eq"), json!("eq_enabled")));
+    assert_eq!(
+        (get(&list, "eq_enabled")["part_of"].clone(), eq["toggle"].clone()),
+        (json!("parametric_eq"), json!("eq_enabled"))
+    );
     assert_eq!(eq["default"], json!(default_bands(&parametric())));
 }
 

@@ -543,6 +543,7 @@ pub const KNOWN: &[&str] = &[
     "DEVICE_IMAGE",
     "AVAILABLE_DPI",
     "NUM_CHANNELS",
+    "SIDETONE_MAX",
 ];
 
 pub struct Resolved {

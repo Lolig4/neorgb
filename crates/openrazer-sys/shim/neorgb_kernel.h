@@ -357,6 +357,51 @@ static inline void hid_map_usage(struct hid_input *hi, struct hid_usage *usage, 
 /* five arguments before kernel 6.17, six after: the driver chooses, nothing happens either way */
 #define hid_report_raw_event(...) 0
 
+/* Interrupt OUT: the BlackShark sends its commands this way and gets the answers in raw_event */
+int hid_hw_output_report(struct hid_device *hdev, __u8 *buf, size_t len);
+static inline int hid_hw_open(struct hid_device *hdev) { (void)hdev; return 0; }
+static inline void hid_hw_close(struct hid_device *hdev) { (void)hdev; }
+
+#ifndef min_t
+#define min_t(type, x, y) ({ type _x = (x); type _y = (y); _x < _y ? _x : _y; })
+#define max_t(type, x, y) ({ type _x = (x); type _y = (y); _x > _y ? _x : _y; })
+#define min3(x, y, z) ({ __typeof__(x) _a = (x), _b = (y), _c = (z); \
+                         _a < _b ? (_a < _c ? _a : _c) : (_b < _c ? _b : _c); })
+#define DIV_ROUND_CLOSEST(x, d) ({ __typeof__(x) _x = (x); __typeof__(d) _d = (d); \
+                                   ((_x) > 0) == ((_d) > 0) ? (_x + _d / 2) / _d : (_x - _d / 2) / _d; })
+#endif
+
+/* ---- completions: a driver waits for raw_event to answer.  Here the waiting reads the input
+ * reports itself (there is no interrupt) and hands them to raw_event until it is done. ------ */
+#define HZ 1000
+#define msecs_to_jiffies(ms) ((unsigned long)(ms))
+#ifndef READ_ONCE
+#define READ_ONCE(x) (*(const volatile __typeof__(x) *)&(x))
+#define WRITE_ONCE(x, v) (*(volatile __typeof__(x) *)&(x) = (v))
+#endif
+struct completion {
+    volatile int done;
+};
+static inline void init_completion(struct completion *c) { c->done = 0; }
+static inline void reinit_completion(struct completion *c) { c->done = 0; }
+static inline void complete(struct completion *c) { c->done = 1; }
+/* jiffies left (at least 1) when it completed, 0 on timeout */
+unsigned long wait_for_completion_timeout(struct completion *c, unsigned long timeout);
+
+/* ---- work: only the BlackShark uses it, to read the identity early; it reads it lazily too,
+ * so the work never runs here (nothing may reach the device while probing anyway) ----------- */
+struct work_struct {
+    int unused;
+};
+struct delayed_work {
+    struct work_struct work;
+    void (*fn)(struct work_struct *);
+};
+#define INIT_DELAYED_WORK(w, f) ((w)->fn = (f))
+#define to_delayed_work(w) container_of(w, struct delayed_work, work)
+#define schedule_delayed_work(w, delay) ((void)(w), (void)(delay), true)
+#define cancel_delayed_work_sync(w) ((void)(w), false)
+
 /* The drivers' own checks of what kernel they run on: here every device is on USB. */
 #define hid_is_usb(hdev) ((void)(hdev), 1)
 

@@ -59,7 +59,7 @@ Type `parametric_eq`:
 `[min, max, step]` in dB. `filters` may hold `peaking`, `low_shelf`, `high_shelf`, `lowpass`,
 `highpass`, `bandpass`, `notch`, `allpass`, as far as the device has them. `keep: true` means
 the device cannot be read back: the last value set is remembered and set again when needed.
-`default` is the starting curve (for a reset). `toggle` names a switch setting (here `eq_enabled`)
+`default` is the starting curve (for a reset; also on type `equalizer`, one gain per band). `toggle` names a switch setting (here `eq_enabled`)
 that turns the equalizer on and off; `on` is its state. Off, the device gets the bands without
 gain and the curve stays stored: bands set while off are kept and heard once it is on again.
 Type `equalizer` has `bands` (labels), `min`, `max`, `step` and `value` (one gain per band).

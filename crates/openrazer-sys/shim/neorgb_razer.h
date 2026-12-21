@@ -12,6 +12,13 @@
 typedef int (*neorgb_xfer_fn)(void *ctx, uint8_t request_type, uint8_t request, uint16_t value,
                               uint16_t index, uint8_t *data, uint16_t size);
 void neorgb_razer_set_xfer(neorgb_xfer_fn fn);
+/* Two request types that are no control transfer (type bits 3, "reserved"), for drivers that use
+ * the interrupt endpoints through hid_hw_output_report() and raw_event (the BlackShark):
+ * OUTPUT writes `data` (report number first) to the interrupt OUT endpoint, INPUT waits up to
+ * `value` ms for one input report and returns its length, 0 if none came.  `index` is not the
+ * interface number but its protocol, with the subclass in the high byte. */
+#define NEORGB_XFER_OUTPUT 0x61
+#define NEORGB_XFER_INPUT 0xE1
 
 /* 100 = delays as the driver asks (default); lower values are for tests */
 void neorgb_razer_set_delay_percent(unsigned int percent);

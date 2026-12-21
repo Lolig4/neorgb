@@ -56,6 +56,9 @@ const SCROLL: &str = text("Scroll wheel");
 const DONGLE: &str = text("Dongle");
 const INDICATORS: &str = text("Indicator lights");
 const DEVICE: &str = text("Device");
+const STATUS: &str = text("Status");
+const SOUND: &str = text("Sound");
+const EQUALIZER: &str = text("Equalizer");
 
 /// How a file becomes a setting and back.
 #[derive(Clone, Copy)]
@@ -82,6 +85,12 @@ enum Shape {
     Threshold,
     /// One of the three bytes of the dongle's lights.
     DongleLed(usize),
+    /// Minutes until a headset turns itself off, 15 to 60, or never; in seconds in text.
+    PowerOff,
+    /// A level from 0 (off) to the model's highest, in text.
+    Level,
+    /// The bands of an equalizer: one signed byte each, in dB.
+    Bands,
 }
 
 struct Row {
@@ -110,6 +119,24 @@ const MACRO_EFFECTS: &[(i64, &str)] = &[(0, text("Steady")), (1, text("Blinking"
 const FN_MODES: &[(i64, &str)] = &[(0, text("F1 to F12 first")), (1, text("Media keys first"))];
 const KEYSWITCH: &[(i64, &str)] = &[(0, text("Typing")), (1, text("Gaming"))];
 const SCROLL_MODES: &[(i64, &str)] = &[(0, text("Notched")), (1, text("Free spinning"))];
+/// What the BlackShark's `equalizer_preset` takes: the three of the device, the own curve and the
+/// five game profiles of Synapse (in its order, which is not that of the numbers)
+const EQ_PRESETS: &[(i64, &str)] = &[
+    (7, text("Game")),
+    (8, text("Music")),
+    (9, text("Movie")),
+    (255, text("Custom")),
+    (250, text("Game profile 1")),
+    (254, text("Game profile 2")),
+    (251, text("Game profile 3")),
+    (253, text("Game profile 4")),
+    (252, text("Game profile 5")),
+];
+/// The bands of the BlackShark's equalizer and the gain Synapse allows
+const EQ_BANDS: &[&str] = &["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+const EQ_LIMIT: i64 = 5;
+/// The minutes a headset can turn itself off after (0: never)
+const POWER_OFF_MINUTES: &[i64] = &[0, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
 /// The settings, in the order shown.  Files that are not here are in [`SKIPPED`] or are lights.
 const ROWS: &[Row] = &[
@@ -123,6 +150,12 @@ const ROWS: &[Row] = &[
     row("charge_status", "charging", text("Charging"), POWER, Shape::Charging),
     row("charge_low_threshold", "low_battery", text("Low battery warning at"), POWER, Shape::Threshold),
     row("device_idle_time", "idle_time", text("Sleep after"), POWER, Shape::Idle),
+    row("device_idle_time", "power_off", text("Turn off after"), POWER, Shape::PowerOff),
+    row("mic_mute", "mic_muted", text("Microphone muted"), STATUS, Shape::Charging),
+    row("sidetone", "sidetone", text("Sidetone"), SOUND, Shape::Level),
+    row("dnd", "dnd", text("Do not disturb"), SOUND, Shape::Switch),
+    row("equalizer_preset", "eq_preset", text("Equalizer preset"), EQUALIZER, Shape::Choice(EQ_PRESETS)),
+    row("equalizer", "equalizer", text("Equalizer"), EQUALIZER, Shape::Bands),
     row(
         "hyperpolling_wireless_dongle_indicator_led_mode",
         "dongle_light",
@@ -168,6 +201,7 @@ const SKIPPED: &[(&str, &str)] = &[
     ("version", "the version of the driver, not of the device"),
     ("test", "the driver's own test file"),
     ("device_type", "the name comes from the model"),
+    ("hw_model", "an inner model number of the headset, nothing to show"),
     ("device_mode", "driver mode: NeoRGB switches it itself, see `drive`"),
     ("kbd_layout", "only a number; the daemon looks the name up elsewhere, nothing changes it"),
     ("hyperpolling_wireless_dongle_pair", "pairing receivers: left out on purpose"),
@@ -533,6 +567,12 @@ impl Known {
                 // the stages say more than the single DPI
                 && !(r.attr == "dpi" && self.has("dpi_stages"))
                 && !(r.attr == "dpi_stages" && stages_unusable(self))
+                // a headset turns itself off after minutes, a mouse sleeps after seconds
+                && match r.shape {
+                    Shape::Idle => self.model.kind != Kind::Headset,
+                    Shape::PowerOff => self.model.kind == Kind::Headset,
+                    _ => true,
+                }
         })
     }
 
@@ -960,6 +1000,41 @@ impl Known {
                 (s["min"], s["max"], s["step"], s["unit"]) = (json!(5), json!(25), json!(1), json!("%"));
                 Some(s)
             }
+            Shape::PowerOff => {
+                let v = int(raw?).filter(|v| *v >= 0)?;
+                let mut list: Vec<i64> = POWER_OFF_MINUTES.to_vec();
+                if !list.contains(&(v / 60)) {
+                    list.push(v / 60); // set elsewhere to a minute between the steps
+                    list.sort_unstable();
+                }
+                let o: Vec<_> = list
+                    .iter()
+                    .map(|n| {
+                        let name = if *n == 0 { json!(text("Never")) } else { json!(format!("{n} min")) };
+                        json!({"value": n * 60, "name": name})
+                    })
+                    .collect();
+                let mut s = base(r, "choice", json!(v / 60 * 60));
+                s["options"] = json!(o);
+                Some(s)
+            }
+            Shape::Level => {
+                let max = i64::from(m.sidetone_max.unwrap_or(10));
+                let v = int(raw?).filter(|v| (0..=max).contains(v))?;
+                let mut s = base(r, "number", json!(v));
+                (s["min"], s["max"], s["step"]) = (json!(0), json!(max), json!(1));
+                Some(s)
+            }
+            Shape::Bands => {
+                let raw = raw?;
+                (raw.len() == EQ_BANDS.len()).then_some(())?;
+                let v: Vec<i64> = raw.iter().map(|b| i64::from(*b as i8).clamp(-EQ_LIMIT, EQ_LIMIT)).collect();
+                let mut s = base(r, "equalizer", json!(v));
+                (s["bands"], s["min"], s["max"], s["step"], s["unit"]) =
+                    (json!(EQ_BANDS), json!(-EQ_LIMIT), json!(EQ_LIMIT), json!(1), json!("dB"));
+                s["default"] = json!(vec![0; EQ_BANDS.len()]);
+                Some(s)
+            }
             Shape::DongleLed(i) => {
                 let raw = raw?;
                 let v = i64::from(*raw.get(i).filter(|_| raw.len() == 3)?);
@@ -1205,6 +1280,20 @@ fn change(k: &mut Known, id: &str, value: &Value) -> Result<(), String> {
             }
         }
     }
+    // a curve makes the preset "custom", a preset brings its own curve
+    let other = match w.attr {
+        "equalizer" => Some("equalizer_preset"),
+        "equalizer_preset" => Some("equalizer"),
+        _ => None,
+    };
+    if let Some(o) = other.filter(|o| k.readable(o)) {
+        match k.dev.read(o) {
+            Ok(raw) => {
+                k.raw.insert(o, raw);
+            }
+            Err(_) => k.stale.push(o.to_string()),
+        }
+    }
     if let Some(z) = ZONES.iter().find(|z| z.brightness == w.attr) {
         if let Ok(raw) = k.dev.read(z.brightness) {
             k.raw.insert(z.brightness, raw);
@@ -1270,6 +1359,23 @@ fn plan(k: &Known, id: &str, value: &Value) -> Result<Option<Write>, String> {
             Some(n) => text_of(n * 255 / 100),
             None => return refuse(),
         },
+        Shape::PowerOff => match whole(value).filter(|n| n % 60 == 0 && POWER_OFF_MINUTES.contains(&(n / 60))) {
+            Some(n) => text_of(n),
+            None => return refuse(),
+        },
+        Shape::Level => match whole(value).filter(|n| (0..=i64::from(m.sidetone_max.unwrap_or(10))).contains(n)) {
+            Some(n) => text_of(n),
+            None => return refuse(),
+        },
+        Shape::Bands => {
+            let gains: Option<Vec<u8>> = value.as_array().filter(|a| a.len() == EQ_BANDS.len()).and_then(|a| {
+                a.iter().map(|g| whole(g).filter(|g| g.abs() <= EQ_LIMIT).map(|g| g as i8 as u8)).collect()
+            });
+            match gains {
+                Some(g) => g,
+                None => return refuse(),
+            }
+        }
         Shape::DongleLed(i) => {
             let n = whole(value).filter(|n| DONGLE_LEDS.iter().any(|(v, _)| v == n));
             let Some(n) = n else { return refuse() };

@@ -300,7 +300,7 @@ fn row(r: &Resolved) -> Result<(u16, u16, String), String> {
     let text = format!(
         "    PyDevice {{ class: {:?}, name: {name}, vid: {vid:#06x}, pid: {pid:#06x}, kind: Kind::{kind}, \
          methods: &[{strs}], has_matrix: {}, matrix_dims: {dims}, dpi_max: {}, poll_rates: {}, driver_mode: {}, \
-         dedicated_macro_keys: {}, wave_dirs: {}, available_dpi: {}, num_channels: {} }},\n",
+         dedicated_macro_keys: {}, wave_dirs: {}, available_dpi: {}, num_channels: {}, sidetone_max: {} }},\n",
         c.name,
         boolean("HAS_MATRIX")?,
         opt(int("DPI_MAX")?),
@@ -310,6 +310,7 @@ fn row(r: &Resolved) -> Result<(u16, u16, String), String> {
         list(&ints("WAVE_DIRS")?.unwrap_or_default()),
         list(&ints("AVAILABLE_DPI")?.unwrap_or_default()),
         opt(int("NUM_CHANNELS")?),
+        opt(int("SIDETONE_MAX")?),
     );
     Ok((vid, pid, text))
 }

@@ -352,6 +352,79 @@ int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u
     return xfer_fn(dev->neorgb_ctx, requesttype, request, value, index, data, size);
 }
 
+struct neorgb_bound {
+    const struct hid_driver *driver;
+    struct usb_device usb;
+    struct usb_host_config config;
+    struct usb_interface intf;
+    struct usb_host_interface alt;
+    struct hid_device hid;
+};
+
+/* The binding whose attribute this thread is reading or writing: what the waiting for an answer
+ * reads goes to its driver. */
+static __thread struct neorgb_bound *cur_bound;
+
+static struct usb_interface *hid_intf(struct hid_device *hdev)
+{
+    return to_usb_interface(hdev->dev.parent);
+}
+
+/* The drivers are bound as interface 0 (one of them checks the number); the interrupt endpoints
+ * are found by what the interface is instead: protocol, and subclass in the high byte. */
+static __u16 neorgb_kind(struct usb_interface *intf)
+{
+    return (__u16)(intf->cur_altsetting->desc.bInterfaceProtocol |
+                   intf->cur_altsetting->desc.bInterfaceSubClass << 8);
+}
+
+int hid_hw_output_report(struct hid_device *hdev, __u8 *buf, size_t len)
+{
+    struct usb_interface *intf = hid_intf(hdev);
+    struct usb_device *usb = interface_to_usbdev(intf);
+    if (!usb->neorgb_ctx || !xfer_fn || len == 0 || len > 0xffff)
+        return -ENODEV;
+    return xfer_fn(usb->neorgb_ctx, NEORGB_XFER_OUTPUT, 0, buf[0], neorgb_kind(intf), buf, (__u16)len);
+}
+
+static long now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+unsigned long wait_for_completion_timeout(struct completion *c, unsigned long timeout)
+{
+    long end = now_ms() + (long)timeout;
+    while (!c->done) {
+        struct neorgb_bound *b = cur_bound;
+        struct usb_interface *intf;
+        struct usb_device *usb;
+        uint8_t buf[64];
+        long left = end - now_ms();
+        int n;
+        if (left <= 0 || !b || !b->driver->raw_event || !xfer_fn)
+            break;
+        intf = hid_intf(&b->hid);
+        usb = interface_to_usbdev(intf);
+        if (!usb->neorgb_ctx)
+            break;
+        n = xfer_fn(usb->neorgb_ctx, NEORGB_XFER_INPUT, 0, (__u16)(left > 0xffff ? 0xffff : left),
+                    neorgb_kind(intf), buf, sizeof buf);
+        if (n < 0)
+            break;
+        if (n > 0)
+            b->driver->raw_event(&b->hid, NULL, buf, n);
+    }
+    if (!c->done)
+        return 0;
+    {
+        long left = end - now_ms();
+        return left > 0 ? (unsigned long)left : 1;
+    }
+}
+
 /* ---- the entry points for Rust ---------------------------------------------------------- */
 
 /* Written by build.rs: one getter per driver file. */
@@ -390,15 +463,6 @@ int neorgb_razer_unit_id(int unit, int index, uint16_t *vid, uint16_t *pid)
 }
 
 /* What the kernel has for one bound interface; the usb_device is ours alone. */
-struct neorgb_bound {
-    const struct hid_driver *driver;
-    struct usb_device usb;
-    struct usb_host_config config;
-    struct usb_interface intf;
-    struct usb_host_interface alt;
-    struct hid_device hid;
-};
-
 struct neorgb_bound *neorgb_razer_bind(int unit, uint16_t vid, uint16_t pid, int ifnum,
                                        int protocol, int subclass, void *ctx, int *err)
 {
@@ -524,7 +588,12 @@ ssize_t neorgb_razer_show(struct neorgb_bound *b, int i, uint8_t *out, size_t ca
     page = calloc(1, PAGE_SIZE);
     if (!page)
         return -ENOMEM;
-    n = a->show(&b->hid.dev, (struct device_attribute *)a, page);
+    {
+        struct neorgb_bound *was = cur_bound;
+        cur_bound = b;
+        n = a->show(&b->hid.dev, (struct device_attribute *)a, page);
+        cur_bound = was;
+    }
     if (n > PAGE_SIZE)
         n = -EIO; /* it overran the page: the kernel would have corrupted memory */
     if (n > 0)
@@ -552,7 +621,12 @@ ssize_t neorgb_razer_store(struct neorgb_bound *b, int i, const uint8_t *data, s
     if (!buf)
         return -ENOMEM;
     memcpy(buf, data, len);
-    n = a->store(&b->hid.dev, (struct device_attribute *)a, buf, len);
+    {
+        struct neorgb_bound *was = cur_bound;
+        cur_bound = b;
+        n = a->store(&b->hid.dev, (struct device_attribute *)a, buf, len);
+        cur_bound = was;
+    }
     free(buf);
     return n;
 }

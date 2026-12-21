@@ -50,6 +50,7 @@ pub(crate) struct PyDevice {
     pub wave_dirs: &'static [u32],
     pub available_dpi: &'static [u32],
     pub num_channels: Option<u32>,
+    pub sidetone_max: Option<u32>,
 }
 
 include!(concat!(env!("OUT_DIR"), "/devices.rs"));
@@ -103,6 +104,8 @@ pub struct Model {
     pub wave_dirs: &'static [u32],
     pub available_dpi: &'static [u32],
     pub num_channels: Option<u32>,
+    /// highest sidetone level the device takes (the BlackShark: 10)
+    pub sidetone_max: Option<u32>,
     /// the driver file (`razermouse`) that takes this device
     pub driver: &'static str,
     unit: usize,
@@ -204,6 +207,10 @@ impl std::error::Error for Error {}
 
 // ---- between the C side and a Transport -------------------------------------------------------
 
+/// NEORGB_XFER_OUTPUT and NEORGB_XFER_INPUT of neorgb_razer.h
+const OUTPUT: u8 = 0x61;
+const INPUT: u8 = 0xE1;
+
 enum Door {
     /// nothing reaches a device: probing, and the time between close and free
     Shut,
@@ -287,6 +294,7 @@ impl Ctx {
     }
 
     /// One control transfer of a driver.  Returns bytes or a negative errno, like usb_control_msg.
+    /// `OUTPUT` and `INPUT` are the interrupt endpoints instead (see neorgb_razer.h).
     fn transfer(
         &self,
         request_type: u8,
@@ -306,6 +314,8 @@ impl Ctx {
             // is shut a command is "sent" and an answer echoes it with status 2; nothing leaves.
             self.blocked.fetch_add(1, Ordering::Relaxed);
             return match (request_type, request, (value >> 8) as u8) {
+                (OUTPUT, ..) => data.len() as c_int,
+                (INPUT, ..) => 0,
                 (0x21, 0x09, kind @ (2 | 3)) => {
                     *last = (kind == 3).then(|| data.to_vec());
                     data.len() as c_int
@@ -328,6 +338,30 @@ impl Ctx {
         let (kind, id) = ((value >> 8) as u8, value as u8);
         let errno = |e: &io::Error| e.raw_os_error().unwrap_or(EIO);
         match (request_type, request, kind) {
+            // hid_hw_output_report(): the report number is the first byte; `index` holds the
+            // protocol and subclass of the bound interface
+            (OUTPUT, ..) => {
+                self.trying(data);
+                let r = t
+                    .interface_of(index as u8, (index >> 8) as u8)
+                    .and_then(|i| t.write_interrupt(i, data));
+                match r {
+                    Ok(()) => data.len() as c_int,
+                    Err(e) => {
+                        self.note(data, Fault::Transport(errno(&e)));
+                        -errno(&e)
+                    }
+                }
+            }
+            // the waiting for an answer: one input report, `value` ms at most
+            (INPUT, ..) => match t
+                .interface_of(index as u8, (index >> 8) as u8)
+                .and_then(|i| {
+                    t.read_input(i, data, std::time::Duration::from_millis(u64::from(value)))
+                }) {
+                Ok(n) => n.min(data.len()) as c_int,
+                Err(e) => -errno(&e),
+            },
             // SET_REPORT, class request to the interface: feature (3) or output (2)
             (0x21, 0x09, 2 | 3) => {
                 self.trying(data);
@@ -592,7 +626,7 @@ fn build_models() -> Vec<Model> {
                 || match unit_name(unit) {
                     "razerkbd" => Kind::Keyboard,
                     "razermouse" => Kind::Mouse,
-                    "razerkraken" => Kind::Headset,
+                    "razerkraken" | "razerblackshark" => Kind::Headset,
                     _ => Kind::Accessory,
                 },
                 |p| p.kind,
@@ -608,6 +642,7 @@ fn build_models() -> Vec<Model> {
             wave_dirs: p.map_or(&[][..], |p| p.wave_dirs),
             available_dpi: p.map_or(&[][..], |p| p.available_dpi),
             num_channels: p.and_then(|p| p.num_channels),
+            sidetone_max: p.and_then(|p| p.sidetone_max),
             driver: unit_name(unit),
             unit,
             interfaces,

@@ -24,6 +24,17 @@ pub trait Transport: Send {
     fn get_feature(&mut self, interface: u16, report: &mut [u8]) -> io::Result<usize>;
     /// SET_REPORT, type output (some headsets take their commands this way)
     fn send_output(&mut self, interface: u16, report: &[u8]) -> io::Result<()>;
+    /// The number of the interface of this protocol and subclass that has a hidraw node: the
+    /// drivers are bound as interface 0, so the interrupt endpoints are found this way.  The
+    /// first one if there are several.
+    fn interface_of(&mut self, _protocol: u8, _subclass: u8) -> io::Result<u16> {
+        Ok(0)
+    }
+    /// A report written to the interrupt OUT endpoint of `interface` (`write()` on hidraw), as
+    /// hid_hw_output_report() sends it: the BlackShark takes its commands this way.
+    fn write_interrupt(&mut self, _interface: u16, _report: &[u8]) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
     /// An input report of `interface`, waiting at most `timeout`: the headsets that take output
     /// reports answer with one.  Returns how many bytes arrived (the report number first),
     /// 0 if nothing did.
@@ -73,6 +84,9 @@ pub struct HidrawNode {
     pub name: String,
     pub usb: UsbDevice,
     pub interface: u16,
+    /// `bInterfaceProtocol` and `bInterfaceSubClass` of the interface
+    pub protocol: u8,
+    pub subclass: u8,
 }
 
 fn read_trim(p: &Path) -> Option<String> {
@@ -110,6 +124,8 @@ pub fn hidraw_nodes(class_dir: &Path) -> io::Result<Vec<HidrawNode>> {
                 pid,
             },
             interface: ifnum,
+            protocol: hex(&intf.join("bInterfaceProtocol")).unwrap_or(0) as u8,
+            subclass: hex(&intf.join("bInterfaceSubClass")).unwrap_or(0) as u8,
         });
     }
     out.sort_by(|a, b| {
@@ -225,6 +241,19 @@ impl Transport for HidrawTransport {
         f.write_all(report)
     }
 
+    fn interface_of(&mut self, protocol: u8, subclass: u8) -> io::Result<u16> {
+        hidraw_nodes(&self.class_dir)?
+            .into_iter()
+            .find(|n| n.usb == self.usb && n.protocol == protocol && n.subclass == subclass)
+            .map(|n| n.interface)
+            .ok_or_else(|| io::Error::from_raw_os_error(19))
+    }
+
+    fn write_interrupt(&mut self, interface: u16, report: &[u8]) -> io::Result<()> {
+        let mut f = self.node(interface)?;
+        f.write_all(report)
+    }
+
     fn read_input(
         &mut self,
         interface: u16,
@@ -255,6 +284,7 @@ pub enum Call {
     SetFeature { interface: u16, data: Vec<u8> },
     GetFeature { interface: u16, len: usize },
     SetOutput { interface: u16, data: Vec<u8> },
+    WriteInterrupt { interface: u16, data: Vec<u8> },
 }
 
 /// How a [`FakeTransport`] answers a GET_REPORT.
@@ -278,6 +308,9 @@ pub enum Behavior {
     Error(i32),
 }
 
+/// What a fake device answers a report on its interrupt endpoint with.
+type Responder = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
+
 #[derive(Default)]
 struct FakeState {
     behavior: Option<Behavior>,
@@ -290,6 +323,8 @@ struct FakeState {
     input_answer: Vec<u8>,
     /// input reports waiting per interface
     input: HashMap<u16, Vec<Vec<u8>>>,
+    /// what a device answers a report on the interrupt endpoint with (input reports)
+    responder: Option<Responder>,
     seed: u64,
 }
 
@@ -334,6 +369,11 @@ impl FakeTransport {
     /// of a 33-byte input report.
     pub fn input_answer(&self, bytes: &[u8]) {
         self.st().input_answer = bytes.to_vec();
+    }
+
+    /// How the device answers what is written to its interrupt endpoint.
+    pub fn respond(&self, f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static) {
+        self.st().responder = Some(Box::new(f));
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -472,6 +512,20 @@ impl Transport for FakeTransport {
             _ => return Ok(()), // busy, timeout ...: it says nothing
         }
         s.input.entry(interface).or_default().push(r);
+        Ok(())
+    }
+
+    fn write_interrupt(&mut self, interface: u16, report: &[u8]) -> io::Result<()> {
+        let mut s = self.st();
+        s.calls.push(Call::WriteInterrupt {
+            interface,
+            data: report.to_vec(),
+        });
+        if let Some(Behavior::Error(e)) = s.behavior {
+            return Err(io::Error::from_raw_os_error(e));
+        }
+        let answers = s.responder.as_mut().map(|f| f(report)).unwrap_or_default();
+        s.input.entry(interface).or_default().extend(answers);
         Ok(())
     }
 
