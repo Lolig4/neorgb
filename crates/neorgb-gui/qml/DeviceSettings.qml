@@ -136,12 +136,7 @@ Column {
                                 Component { id: cAction
                                     NButton { text: qsTr(ld.s.name); onClicked: ds.set(ld.s.id, null) } }
                                 Component { id: cEqualizer
-                                    Column { spacing: 4
-                                        Repeater { model: (ld.s.bands || []).length
-                                            Row { spacing: 10
-                                                Text { width: 60; anchors.verticalCenter: parent.verticalCenter; color: Theme.muted; font.pixelSize: 12; text: qsTr(ld.s.bands[index]) }
-                                                NSlider { implicitWidth: 260; from: ld.s.min; to: ld.s.max; stepSize: ld.s.step || 0; set: (ld.s.value || [])[index] || 0
-                                                    onPressedChanged: if (!pressed) { var v = (ld.s.value || []).slice(); v[index] = value; ds.set(ld.s.id, v) } } } } } }
+                                    ParametricEq { setting: ld.s; width: ld.width; onChange: function (v) { ds.set(ld.s.id, v) } } }
                                 Component { id: cParametric
                                     ParametricEq { setting: ld.s; width: ld.width; onChange: function (v) { ds.set(ld.s.id, v) }
                                         onToggle: function (on) { ds.set(ld.s.toggle, on) } } }

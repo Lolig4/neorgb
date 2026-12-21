@@ -312,8 +312,9 @@ fn settings(l: &Layout, s: &State) -> Vec<Value> {
             text("Equalizer"),
             EQUALIZER,
             "equalizer",
-            s.values.get("equalizer").cloned().unwrap_or(flat),
+            s.values.get("equalizer").cloned().unwrap_or_else(|| flat.clone()),
         );
+        q["default"] = flat;
         (q["bands"], q["min"], q["max"], q["step"]) =
             (json!(bands), json!(e.min), json!(e.max), json!(round3(e.step.max(0.0)).max(0.1)));
         out.push(kept(q, true));

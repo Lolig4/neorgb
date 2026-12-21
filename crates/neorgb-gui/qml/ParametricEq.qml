@@ -7,17 +7,34 @@ import "EqMath.js" as Eq
 // band (drag: frequency and gain, wheel: Q), the bands as buttons, the selected band's numbers below.
 // `setting` is the "parametric_eq" setting as the daemon sends it; `change(value)` carries the new
 // list of bands, `toggle(on)` the switch named in `setting.toggle`.  Reset goes back to `setting.default`.
+// An "equalizer" setting (fixed bands, one gain each) is drawn the same way: its bands sit at the
+// frequencies of their labels and only move up and down; `change(value)` then carries the gains.
 Column {
     id: eq
     property var setting: ({})
     signal change(var value)
     signal toggle(bool on)
     readonly property bool isOn: setting.on !== false
+    readonly property bool fixed: setting.type === "equalizer"
+    // fixed bands: the frequency of each label ("31", "1k", "16 kHz"), else spread over the range
+    readonly property var fixedFreqs: {
+        var l = setting.bands || [], out = []
+        for (var i = 0; i < l.length; i++) {
+            var m = String(l[i]).replace(",", ".").match(/^\s*([0-9.]+)\s*(k?)/i)
+            out.push(m && Number(m[1]) > 0 ? Number(m[1]) * (m[2] ? 1000 : 1) : 0)
+        }
+        var known = out.length > 1 && out.every(function (f, i) { return f >= 20 && f <= 20000 && (i === 0 || f > out[i - 1]) })
+        if (!known) out = out.map(function (f, i) { return 32 * Math.pow(16000 / 32, out.length > 1 ? i / (out.length - 1) : 0.5) })
+        return out
+    }
+    function toBands(gains) {
+        return (gains || []).map(function (g, i) { return { freq: eq.fixedFreqs[i] || 1000, gain: Number(g), q: 1.41, filter: "peaking" } })
+    }
 
     spacing: 10
 
     readonly property var fr: setting.freq || [20, 20000]
-    readonly property var gr: setting.gain || [-12, 12, 0.5]
+    readonly property var gr: fixed ? [setting.min, setting.max, setting.step || 0.5] : setting.gain || [-12, 12, 0.5]
     readonly property var qr: setting.q || [0.1, 10]
     readonly property var kinds: (setting.filters && setting.filters.length ? setting.filters : ["peaking"])
     readonly property real gStep: gr[2] > 0 ? gr[2] : 0.5
@@ -40,7 +57,8 @@ Column {
     property bool dirty: false
     function copyIn() {
         if (drag >= 0 || Date.now() < holdUntil) return
-        work = (setting.value || []).map(function (b) { return { freq: Number(b.freq), gain: Number(b.gain), q: Number(b.q), filter: b.filter } })
+        work = fixed ? toBands(setting.value)
+             : (setting.value || []).map(function (b) { return { freq: Number(b.freq), gain: Number(b.gain), q: Number(b.q), filter: b.filter } })
         if (sel >= work.length) sel = Math.max(work.length - 1, 0)
     }
     onSettingChanged: copyIn()
@@ -49,7 +67,8 @@ Column {
 
     function push() {
         holdUntil = Date.now() + 1500; hold.restart(); dirty = false
-        change(work.map(function (b) { return { freq: b.freq, gain: b.gain, q: b.q, filter: b.filter } }))
+        change(fixed ? work.map(function (b) { return b.gain })
+                     : work.map(function (b) { return { freq: b.freq, gain: b.gain, q: b.q, filter: b.filter } }))
     }
     // while dragging: at most every 100 ms; flush() sends what is left
     function queue() {
@@ -61,7 +80,8 @@ Column {
     function reset() {
         if (!setting.default) return
         tick.stop(); dirty = false
-        work = setting.default.map(function (b) { return { freq: Number(b.freq), gain: Number(b.gain), q: Number(b.q), filter: b.filter } })
+        work = fixed ? toBands(setting.default)
+             : setting.default.map(function (b) { return { freq: Number(b.freq), gain: Number(b.gain), q: Number(b.q), filter: b.filter } })
         sel = 0; push()
     }
     Timer { id: tick; interval: 100; onTriggered: if (eq.dirty) { eq.push(); tick.start() } }
@@ -212,7 +232,7 @@ Column {
             }
             onPositionChanged: function (m) {
                 if (eq.drag < 0) { over = eq.bandAt(m.x, m.y); return }
-                var b = eq.work[eq.drag], w = width, h = height, f = eq.rFreq(eq.fOf(m.x, w))
+                var b = eq.work[eq.drag], w = width, h = height, f = eq.fixed ? b.freq : eq.rFreq(eq.fOf(m.x, w))
                 var g = Eq.hasGain(b.filter) ? eq.rGain(eq.gOf(m.y, h)) : b.gain
                 if (f === b.freq && g === b.gain) return
                 b.freq = f; b.gain = g
@@ -258,13 +278,15 @@ Column {
             Layout.fillWidth: true; Layout.alignment: Qt.AlignTop; spacing: 10
             enabled: eq.isOn; opacity: enabled ? 1 : 0.45
             NCombo {
-                visible: eq.kinds.length > 1     // a device with one filter type has nothing to choose
+                visible: !eq.fixed && eq.kinds.length > 1     // a device with one filter type has nothing to choose
                 width: 150
                 model: eq.kinds.map(function (k) { return eq.filterName(k) })
                 currentIndex: Math.max(eq.kinds.indexOf(detail.b.filter), 0)
                 onActivated: function (i) { if (eq.work.length) eq.edit(eq.sel, "filter", eq.kinds[i]) }
             }
-            Row { spacing: 6
+            Text { visible: eq.fixed; height: 32; verticalAlignment: Text.AlignVCenter; color: Theme.text; font.pixelSize: 13
+                text: Eq.fmtFreq(detail.b.freq) + " Hz" }
+            Row { spacing: 6; visible: !eq.fixed
                 EqField { value: detail.b.freq; from: eq.fr[0]; to: eq.fr[1]; decimals: detail.b.freq < 100 ? 1 : 0
                     stepOf: function (v, d) { return v + d * (v < 100 ? 1 : v < 1000 ? 5 : 50) }
                     onEdited: function (v) { eq.edit(eq.sel, "freq", v) } }
@@ -274,7 +296,7 @@ Column {
                     enabled: Eq.hasGain(detail.b.filter)
                     onEdited: function (v) { eq.edit(eq.sel, "gain", v) } }
                 Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "dB" } }
-            Row { spacing: 6
+            Row { spacing: 6; visible: !eq.fixed
                 EqField { value: detail.b.q; from: eq.qr[0]; to: eq.qr[1]; step: 0.05; decimals: 2
                     onEdited: function (v) { eq.edit(eq.sel, "q", v) } }
                 Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12; text: "Q" } }
