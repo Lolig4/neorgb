@@ -222,9 +222,18 @@ impl Hub {
 
     fn take(&self, rank: usize) -> Vec<Order> {
         let mut all = self.orders.lock().unwrap();
-        let (mine, rest) = std::mem::take(&mut *all).into_iter().partition(|o| o.rank == rank);
+        let (mine, rest): (Vec<Order>, Vec<Order>) =
+            std::mem::take(&mut *all).into_iter().partition(|o| o.rank == rank);
         *all = rest;
-        mine
+        // a whole value set again before the device got the last one (an equalizer being dragged):
+        // only the newest goes out.  Changes of one entry of a list (`index`) all count.
+        fn whole(o: &Order) -> Option<(&String, &String)> {
+            o.change.as_ref().filter(|(_, v)| v.get("index").is_none()).map(|(id, _)| (&o.key, id))
+        }
+        let old: Vec<bool> = (0..mine.len())
+            .map(|i| whole(&mine[i]).is_some_and(|w| mine[i + 1..].iter().any(|n| whole(n) == Some(w))))
+            .collect();
+        mine.into_iter().zip(old).filter(|(_, old)| !old).map(|(o, _)| o).collect()
     }
 
     fn queued(&self, rank: usize, key: &str) -> bool {

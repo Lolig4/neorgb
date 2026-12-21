@@ -308,12 +308,34 @@ fn another_profile_shows_its_own_values_at_once() {
 fn what_follows_a_failed_change_is_dropped() {
     with_sources("dropped", &[fake_refuses], |s, _| {
         until("the source", || settings_of(s)[KEY].is_object());
-        let change = |on: bool| Order { rank: 0, key: KEY.into(), change: Some(("s".into(), json!(on))) };
-        s.settings.orders.lock().unwrap().extend([change(true), change(false)]);
+        let change = |id: &str, on: bool| Order { rank: 0, key: KEY.into(), change: Some((id.into(), json!(on))) };
+        s.settings.orders.lock().unwrap().extend([change("s", true), change("t", false)]);
         until("the error", || settings_of(s)[KEY]["error"].is_string());
         std::thread::sleep(Duration::from_millis(150));
         assert_eq!(logged("fake-refuses"), [("s".to_string(), json!(true))]);
     });
+}
+
+#[test]
+fn only_the_newest_whole_value_of_a_setting_goes_out() {
+    let hub = Hub::default();
+    let o = |id: &str, v: Value| Order { rank: 0, key: KEY.into(), change: Some((id.into(), v)) };
+    hub.orders.lock().unwrap().extend([
+        o("eq", json!([1])),
+        o("dpi", json!({"index": 0, "dpi": 400})),
+        o("eq", json!([2])),
+        o("dpi", json!({"index": 1, "dpi": 800})),
+        o("eq", json!([3])),
+    ]);
+    let left: Vec<_> = hub.take(0).into_iter().map(|o| o.change.unwrap()).collect();
+    assert_eq!(
+        left,
+        [
+            ("dpi".into(), json!({"index": 0, "dpi": 400})),
+            ("dpi".into(), json!({"index": 1, "dpi": 800})),
+            ("eq".into(), json!([3])),
+        ]
+    );
 }
 
 #[test]
