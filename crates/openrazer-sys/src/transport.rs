@@ -35,6 +35,12 @@ pub trait Transport: Send {
     fn write_interrupt(&mut self, _interface: u16, _report: &[u8]) -> io::Result<()> {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
+    /// GET_REPORT, type input (`HIDIOCGINPUT`): `report[0]` holds the number to ask for;
+    /// returns how many bytes were filled in, the number byte included.  The BlackShark's USB
+    /// bridge answers its own commands (firmware versions) this way.
+    fn get_input(&mut self, _interface: u16, _report: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
     /// An input report of `interface`, waiting at most `timeout`: the headsets that take output
     /// reports answer with one.  Returns how many bytes arrived (the report number first),
     /// 0 if nothing did.
@@ -227,6 +233,17 @@ impl Transport for HidrawTransport {
         }
     }
 
+    fn get_input(&mut self, interface: u16, report: &mut [u8]) -> io::Result<usize> {
+        let fd = self.node(interface)?.as_raw_fd();
+        // SAFETY: HIDIOCGINPUT writes at most `report.len()` bytes to the pointer
+        let n = unsafe { ioctl(fd, hidioc(0x0a, report.len()), report.as_mut_ptr()) };
+        if n < 0 {
+            Err(self.failed(interface))
+        } else {
+            Ok(n as usize)
+        }
+    }
+
     fn send_output(&mut self, interface: u16, report: &[u8]) -> io::Result<()> {
         let fd = self.node(interface)?.as_raw_fd();
         // HIDIOCSOUTPUT (Linux 5.11 and later) sends a control transfer, which is what the driver
@@ -293,6 +310,7 @@ pub enum Call {
     GetFeature { interface: u16, len: usize },
     SetOutput { interface: u16, data: Vec<u8> },
     WriteInterrupt { interface: u16, data: Vec<u8> },
+    GetInput { interface: u16, len: usize },
 }
 
 /// How a [`FakeTransport`] answers a GET_REPORT.
@@ -318,6 +336,7 @@ pub enum Behavior {
 
 /// What a fake device answers a report on its interrupt endpoint with.
 type Responder = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
+type InputReport = Box<dyn FnMut(&[u8]) -> Vec<u8> + Send>;
 
 #[derive(Default)]
 struct FakeState {
@@ -326,6 +345,8 @@ struct FakeState {
     for_the_next: Option<usize>,
     calls: Vec<Call>,
     last: HashMap<u16, Vec<u8>>,
+    /// the last report written to the interrupt endpoint, per interface
+    last_interrupt: HashMap<u16, Vec<u8>>,
     answers: HashMap<(u8, u8), Vec<u8>>,
     /// bytes after the leading 5 of the input report a Kraken answers an output report with
     input_answer: Vec<u8>,
@@ -333,6 +354,8 @@ struct FakeState {
     input: HashMap<u16, Vec<Vec<u8>>>,
     /// what a device answers a report on the interrupt endpoint with (input reports)
     responder: Option<Responder>,
+    /// what GET_REPORT (input) gives, from the last report written to the interrupt endpoint
+    input_report: Option<InputReport>,
     seed: u64,
 }
 
@@ -382,6 +405,11 @@ impl FakeTransport {
     /// How the device answers what is written to its interrupt endpoint.
     pub fn respond(&self, f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static) {
         self.st().responder = Some(Box::new(f));
+    }
+
+    /// Answers GET_REPORT (input) with what `f` makes of the last report on the interrupt endpoint.
+    pub fn input_report(&self, f: impl FnMut(&[u8]) -> Vec<u8> + Send + 'static) {
+        self.st().input_report = Some(Box::new(f));
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -529,12 +557,33 @@ impl Transport for FakeTransport {
             interface,
             data: report.to_vec(),
         });
+        s.last_interrupt.insert(interface, report.to_vec());
         if let Some(Behavior::Error(e)) = s.behavior {
             return Err(io::Error::from_raw_os_error(e));
         }
         let answers = s.responder.as_mut().map(|f| f(report)).unwrap_or_default();
         s.input.entry(interface).or_default().extend(answers);
         Ok(())
+    }
+
+    fn get_input(&mut self, interface: u16, report: &mut [u8]) -> io::Result<usize> {
+        let mut s = self.st();
+        s.calls.push(Call::GetInput {
+            interface,
+            len: report.len(),
+        });
+        let last = s
+            .last_interrupt
+            .get(&interface)
+            .cloned()
+            .unwrap_or_default();
+        let Some(f) = s.input_report.as_mut() else {
+            return Err(io::Error::from_raw_os_error(32)); // a device without it stalls
+        };
+        let r = f(&last);
+        let n = r.len().min(report.len());
+        report[..n].copy_from_slice(&r[..n]);
+        Ok(n)
     }
 
     fn read_input(

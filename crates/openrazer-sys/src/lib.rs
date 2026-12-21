@@ -10,6 +10,8 @@
 //! for the USB device (the one every source shares) for a whole [`Device::read`] or
 //! [`Device::write`], because one of them can be several control transfers.
 
+mod blackshark;
+pub use blackshark::DongleVersions;
 mod ffi;
 pub mod transport;
 
@@ -263,6 +265,18 @@ impl Ctx {
         if fault.as_ref().is_some_and(|(r, _)| r == request) {
             *fault = None;
         }
+    }
+
+    /// GET_REPORT (input) of the interface the driver bound as `index` (protocol | subclass << 8).
+    fn get_input(&self, index: u16, data: &mut [u8]) -> Option<usize> {
+        let mut g = self.door.lock().unwrap_or_else(PoisonError::into_inner);
+        let Door::Open(t) = &mut g.0 else {
+            self.blocked.fetch_add(1, Ordering::Relaxed);
+            return None;
+        };
+        t.interface_of(index as u8, (index >> 8) as u8)
+            .and_then(|i| t.get_input(i, data))
+            .ok()
     }
 
     fn take_fault(&self) -> Option<Fault> {

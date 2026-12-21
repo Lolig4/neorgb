@@ -822,3 +822,22 @@ fn the_microphone_stays_on_while_the_wearer_hears_it() {
     settle(&mut k, Some(Fail::Silent));
     assert!(!k.wants_mic());
 }
+
+#[test]
+fn the_curve_goes_with_the_headsets_own_equalizer() {
+    let (mut k, _) = device(model(0x1532, 0x0555).unwrap());
+    k.raw.insert("equalizer", vec![1; 10]);
+    k.raw.insert("equalizer_preset", b"255\n".to_vec());
+    let s = k.settings();
+    assert!(by_id(&s, "own_equalizer").is_none(), "not read: not shown");
+    k.own_eq = Some(false);
+    let s = k.settings();
+    assert_eq!(by_id(&s, "own_equalizer").unwrap()["value"], false);
+    assert!(by_id(&s, "equalizer").is_none(), "it would do nothing");
+    let after = k.after();
+    assert!(by_id(after["own_equalizer"]["true"].as_array().unwrap(), "equalizer").is_some());
+    // choosing a preset turns it on
+    let custom = after["eq_preset"]["255"].as_array().unwrap();
+    assert_eq!(by_id(custom, "own_equalizer").unwrap()["value"], true);
+    assert!(by_id(custom, "equalizer").is_some());
+}

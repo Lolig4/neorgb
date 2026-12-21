@@ -558,6 +558,10 @@ struct Known {
     mode_for: Option<module::Binding>,
     /// We put it into driver mode.
     driven: bool,
+    /// Whether the headset uses its own equalizer, where it can be switched.
+    own_eq: Option<bool>,
+    /// The firmware of the dongle, where it can be read (once: it only changes with an update).
+    dongle: Option<openrazer_sys::DongleVersions>,
     /// The microphone, kept on for the sidetone.
     mic: Option<crate::mic::Open>,
     /// How many files were written (the tests count them).
@@ -750,6 +754,8 @@ impl OpenRazer {
             first_read: true,
             mode_for: None,
             driven: false,
+            own_eq: None,
+            dongle: None,
             mic: None,
             writes: 0,
         })
@@ -905,12 +911,25 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
             },
         }
     }
+    if what == Round::All && stopped.is_none() && k.dev.has_own_equalizer_switch() {
+        let place = k.place.clone();
+        if let Ok(on) = with_lock(usb, &place, || k.dev.own_equalizer_on()) {
+            k.own_eq = Some(on);
+        }
+        if k.dongle.is_none() {
+            k.dongle = with_lock(usb, &place, || k.dev.dongle_versions()).ok();
+        }
+    }
     if matches!(what, Round::All | Round::Battery) {
         k.battery_read = Some(Instant::now());
     }
     k.live_read = Some(Instant::now());
     k.live_wait = if bad > 0 || stopped.is_some() { LIVE_SILENT } else { LIVE_EVERY };
-    // another preset was chosen on the headset: its curve comes with it
+    // another preset was chosen on the headset: whoever presses the button wants to hear it
+    if what == Round::Live && stopped.is_none() && k.raw.get("equalizer_preset") != preset.as_ref() {
+        own_equalizer_on(k, usb);
+    }
+    // and its curve comes with it
     if what == Round::Live
         && stopped.is_none()
         && k.raw.get("equalizer_preset") != preset.as_ref()
@@ -941,6 +960,18 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
         (Some(f), _) => settle(k, Some(f)),
         (None, true) => settle(k, Some(Fail::Bad("nothing could be read".into()))),
         _ => settle(k, None),
+    }
+}
+
+/// Turn the headset's own equalizer on if it is off: a preset was chosen.
+fn own_equalizer_on(k: &mut Known, usb: Usb) {
+    if k.own_eq != Some(false) {
+        return;
+    }
+    let place = k.place.clone();
+    match with_lock(usb, &place, || k.dev.own_equalizer(true)) {
+        Ok(()) => k.own_eq = Some(true),
+        Err(e) => eprintln!("WARNING {}: equalizer stays off: {e}", k.model.name),
     }
 }
 
@@ -1226,8 +1257,22 @@ impl Known {
             return Value::Null;
         }
         let all = self.all_settings();
-        let each = |(p, _): &(i64, &str)| (p.to_string(), json!(with_preset(all.clone(), Some(*p))));
-        json!({"eq_preset": EQ_PRESETS.iter().map(each).collect::<serde_json::Map<_, _>>()})
+        let switched = |on: bool| {
+            let mut all = all.clone();
+            if let Some(s) = all.iter_mut().find(|s| s["id"] == "own_equalizer") {
+                s["value"] = json!(on);
+            }
+            all
+        };
+        // a preset chosen turns the equalizer on
+        let each = |(p, _): &(i64, &str)| (p.to_string(), json!(with_preset(switched(true), Some(*p))));
+        let mut after = json!({"eq_preset": EQ_PRESETS.iter().map(each).collect::<serde_json::Map<_, _>>()});
+        if self.own_eq.is_some() {
+            let preset = by_id(&all, "eq_preset").and_then(|s| s["value"].as_i64());
+            after["own_equalizer"] =
+                json!({"true": with_preset(switched(true), preset), "false": with_preset(switched(false), preset)});
+        }
+        after
     }
 
     /// The settings with nothing left out for the chosen preset.
@@ -1236,6 +1281,27 @@ impl Known {
             return vec![];
         }
         let mut out: Vec<Value> = self.rows().filter_map(|r| self.setting(r)).collect();
+        if let Some(on) = self.own_eq {
+            let at = out.iter().position(|s| s["id"] == "eq_preset").map_or(out.len(), |i| i + 1);
+            let s = json!({"id": "own_equalizer", "name": text("Equalizer in the headset"), "type": "switch",
+                "value": on, "group": EQUALIZER,
+                "hint": text("It makes the sound tinny. Off, the presets and the curve do nothing; a preset chosen turns it on.")});
+            out.insert(at, s);
+        }
+        if let Some(v) = &self.dongle {
+            let usb = match (&v.usb_version, &v.usb_firmware) {
+                (Some(v), Some(f)) => Some(format!("{v} ({f})")),
+                (v, f) => v.clone().or(f.clone()),
+            };
+            let at = out.iter().position(|s| s["id"] == "firmware").map_or(out.len(), |i| i + 1);
+            let rows = [
+                ("dongle_firmware", text("Dongle firmware"), v.radio.clone()),
+                ("usb_bridge_firmware", text("Dongle USB firmware"), usb),
+            ];
+            for (n, (id, name, value)) in rows.into_iter().filter(|r| r.2.is_some()).enumerate() {
+                out.insert(at + n, json!({"id": id, "name": name, "type": "info", "value": value, "group": DEVICE}));
+            }
+        }
         let mut more = module::settings(self.model, usb_device(&self.place));
         if light_only(self.model) {
             more.extend(self.light());
@@ -1261,6 +1327,10 @@ fn with_preset(mut all: Vec<Value>, preset: Option<i64>) -> Vec<Value> {
         if FIXED_PRESETS.contains(&p) {
             all.retain(|s| s["id"] != "equalizer");
         }
+    }
+    // the curve does nothing while the headset's own equalizer is off
+    if by_id(&all, "own_equalizer").is_some_and(|s| s["value"] == false) {
+        all.retain(|s| s["id"] != "equalizer");
     }
     all
 }
@@ -1391,6 +1461,16 @@ struct Write {
 }
 
 fn change(k: &mut Known, id: &str, value: &Value) -> Result<(), String> {
+    if id == "own_equalizer" && k.own_eq.is_some() {
+        let on = value.as_bool().ok_or(text("The value does not fit this setting"))?;
+        k.writes += 1;
+        k.dev.own_equalizer(on).map_err(|e| problem_text(&fail_of(&e)).to_string())?;
+        k.own_eq = Some(on);
+        return Ok(());
+    }
+    if id == "eq_preset" {
+        own_equalizer_on(k, &|_, f| f()); // the caller holds the lock
+    }
     if module::owns(id) {
         return module::change(usb_device(&k.place), id, value);
     }
