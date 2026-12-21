@@ -160,7 +160,24 @@ fn after(d: &Value, names: &[String]) -> Value {
         (i.to_string(), json!(settings(&d, names)))
     };
     let all: serde_json::Map<_, _> = (0..d["profiles"].as_array().map_or(0, Vec::len)).map(profile).collect();
-    json!({"profile": all})
+    let mut out = json!({"profile": all});
+    // another light mode: whether the colour can be chosen changes at once, not when the mouse answers
+    let active = d["profile"].as_u64().unwrap_or(0) as usize;
+    let leds = d["profiles"][active]["leds"].as_array().map_or(0, Vec::len);
+    for n in 0..leds {
+        let modes = d["profiles"][active]["leds"][n]["modes"].as_array().cloned().unwrap_or_default();
+        let each: serde_json::Map<_, _> = modes
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|m| {
+                let mut d = d.clone();
+                d["profiles"][active]["leds"][n]["mode"] = json!(m);
+                (m.to_string(), json!(settings(&d, names)))
+            })
+            .collect();
+        out[format!("led{n}.mode")] = json!(each);
+    }
+    out
 }
 
 /// What `Mouse::change` takes for a change of one setting.  The settings are those of the
@@ -273,6 +290,17 @@ mod tests {
         let a = after(&m, &[]);
         let first = a["profile"]["0"].as_array().unwrap();
         assert_eq!((&by_id(first, "profile")["value"], &by_id(first, "rate")["value"]), (&json!(0), &json!(500)));
+    }
+
+    #[test]
+    fn another_light_mode_shows_at_once_whether_the_colour_counts() {
+        let mut m = mouse();
+        m["profiles"][1]["leds"][0]["mode"] = json!("off");
+        let a = after(&m, &[]);
+        let on = a["led0.mode"]["on"].as_array().unwrap();
+        assert_eq!((&by_id(on, "led0.mode")["value"], &by_id(on, "led0.color")["idle"]), (&json!("on"), &json!(false)));
+        let off = a["led0.mode"]["off"].as_array().unwrap();
+        assert_eq!(by_id(off, "led0.color")["idle"], true);
     }
 
     #[test]
