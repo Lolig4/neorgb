@@ -180,7 +180,7 @@ Flickable {
                             var k = (d && d.led === i && g) ? g : keys[i]
                             if (!k) continue
                             var x = k[0] * uu + 2, y = k[1] * uu + 2, w = k[2] * uu - 4, h = k[3] * uu - 4
-                            c.fillStyle = col(hex, i)
+                            c.fillStyle = view.col(hex, i)
                             c.fillRect(x, y, w, h)
                             if (i === sel) { c.strokeStyle = "#ffffff"; c.lineWidth = 3; c.strokeRect(x - 1, y - 1, w + 2, h + 2) }
                             if (uu > 30) {
