@@ -140,6 +140,8 @@ const EQ_PRESETS: &[(i64, &str)] = &[
     (253, "Fortnite"),
     (252, "Valorant"),
 ];
+/// Those of the device itself: game, music, movie
+const FIXED_PRESETS: std::ops::RangeInclusive<i64> = 7..=9;
 /// The bands of the BlackShark's equalizer and the gain Synapse allows
 const EQ_BANDS: &[&str] = &["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const EQ_LIMIT: i64 = 5;
@@ -1105,11 +1107,6 @@ impl Known {
                 if self.has("equalizer_preset") && !self.stale.iter().any(|f| f == r.attr) {
                     s["follows"] = json!("eq_preset");
                 }
-                if self.raw.get("equalizer_preset").and_then(|p| int(p)).is_some_and(|p| (7..=9).contains(&p)) {
-                    s["hint"] = json!(text(
-                        "The headset does not say the curve of this preset: this is your own one. Changing it switches to Custom."
-                    ));
-                }
                 Some(s)
             }
             Shape::DongleLed(i) => {
@@ -1202,6 +1199,23 @@ impl Known {
     }
 
     fn settings(&self) -> Vec<Value> {
+        let all = self.all_settings();
+        let preset = by_id(&all, "eq_preset").and_then(|s| s["value"].as_i64());
+        with_preset(all, preset)
+    }
+
+    /// What is shown as soon as another equalizer preset is chosen: the curve comes and goes at once.
+    fn after(&self) -> Value {
+        if !self.has("equalizer_preset") {
+            return Value::Null;
+        }
+        let all = self.all_settings();
+        let each = |(p, _): &(i64, &str)| (p.to_string(), json!(with_preset(all.clone(), Some(*p))));
+        json!({"eq_preset": EQ_PRESETS.iter().map(each).collect::<serde_json::Map<_, _>>()})
+    }
+
+    /// The settings with nothing left out for the chosen preset.
+    fn all_settings(&self) -> Vec<Value> {
         if !over_hidraw(self.model) {
             return vec![];
         }
@@ -1215,6 +1229,24 @@ impl Known {
         out.splice(at..at, more);
         out
     }
+}
+
+fn by_id<'a>(s: &'a [Value], id: &str) -> Option<&'a Value> {
+    s.iter().find(|s| s["id"] == id)
+}
+
+/// The settings as they are with this equalizer preset.  The curves of the headset's own three
+/// cannot be read (it answers with the custom one) nor changed: no curve is shown for them.
+fn with_preset(mut all: Vec<Value>, preset: Option<i64>) -> Vec<Value> {
+    if let Some(p) = preset {
+        if let Some(s) = all.iter_mut().find(|s| s["id"] == "eq_preset") {
+            s["value"] = json!(p);
+        }
+        if FIXED_PRESETS.contains(&p) {
+            all.retain(|s| s["id"] != "equalizer");
+        }
+    }
+    all
 }
 
 impl Source for OpenRazer {
@@ -1292,6 +1324,10 @@ impl Source for OpenRazer {
         let settings = k.settings();
         self.shown.borrow_mut().insert(node.to_string(), json!([settings, self.error(node)]).to_string());
         settings
+    }
+
+    fn after(&self, node: &str) -> Value {
+        self.known(node).map_or(Value::Null, Known::after)
     }
 
     fn error(&self, node: &str) -> Option<String> {

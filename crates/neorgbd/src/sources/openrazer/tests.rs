@@ -52,10 +52,6 @@ fn reports(f: &FakeTransport) -> usize {
     f.calls().iter().filter(|c| !matches!(c, Call::GetFeature { .. })).count()
 }
 
-fn by_id<'a>(s: &'a [Value], id: &str) -> Option<&'a Value> {
-    s.iter().find(|s| s["id"] == id)
-}
-
 /// A value that differs from the current one and is allowed, for a setting.
 fn other(s: &Value) -> Option<Value> {
     let cur = &s["value"];
@@ -792,4 +788,22 @@ fn what_lives_in_the_module_goes_to_its_files() {
     assert!(module::change(&usb, "tilt_repeat", &json!(5000)).is_err());
     // the laptops' keys are not the module's
     assert!(module::settings(named("Blade 14"), &usb).is_empty());
+}
+
+#[test]
+fn the_curve_is_only_there_for_presets_that_have_one() {
+    let m = model(0x1532, 0x0555).unwrap();
+    let (mut k, _) = device(m);
+    k.raw.insert("equalizer", vec![1; 10]);
+    for (preset, _) in EQ_PRESETS {
+        k.raw.insert("equalizer_preset", format!("{preset}\n").into_bytes());
+        let s = k.settings();
+        assert_eq!(by_id(&s, "eq_preset").unwrap()["value"], json!(preset));
+        assert_eq!(by_id(&s, "equalizer").is_some(), !(7..=9).contains(preset), "{preset}");
+        // and at once when another one is chosen
+        let after = k.after();
+        assert!(by_id(after["eq_preset"]["8"].as_array().unwrap(), "equalizer").is_none());
+        assert!(by_id(after["eq_preset"]["250"].as_array().unwrap(), "equalizer").is_some());
+        assert_eq!(by_id(after["eq_preset"]["250"].as_array().unwrap(), "eq_preset").unwrap()["value"], 250);
+    }
 }
