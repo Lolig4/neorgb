@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.3.2
+Version:        1.4.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,13 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Mon Dec 21 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.4.0-1
+- Devices: Headsets through HeadsetControl: battery, chat mix, sidetone, volume, equalizer, microphone and light settings
+- Devices: Parametric equalizer editor: drag the bands, wheel for Q, fields with plus and minus
+- Devices: Equalizer: switch it on and off, and reset it
+- Devices: A light switched off under Devices is hidden under Lighting
+- API: D-Bus API org.neorgb.NeoRGB1 for device settings and hardware equalizers (docs/API.md)
+
 * Sun Dec 20 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.3.2-1
 - App: Much faster: idle it needs a tenth to a thirtieth of the CPU time it took before, on every page
 - Lighting: Screen layout: a dragged device sticks to the mouse, smooth also after dropping

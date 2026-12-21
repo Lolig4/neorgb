@@ -1,3 +1,16 @@
+neorgb (1.4.0-1) unstable; urgency=medium
+
+  [ Devices ]
+  * Headsets through HeadsetControl: battery, chat mix, sidetone, volume, equalizer, microphone and light settings.
+  * Parametric equalizer editor: drag the bands, wheel for Q, fields with plus and minus.
+  * Equalizer: switch it on and off, and reset it.
+  * A light switched off under Devices is hidden under Lighting.
+
+  [ API ]
+  * D-Bus API org.neorgb.NeoRGB1 for device settings and hardware equalizers (docs/API.md).
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Mon, 21 Dec 2026 01:00:00 +0100
+
 neorgb (1.3.2-1) unstable; urgency=medium
 
   [ App ]
