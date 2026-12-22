@@ -221,36 +221,45 @@ Item {
         return Pic.css(Math.max(Pic.hexByte(hex, o), 30) << 16 | Math.max(Pic.hexByte(hex, o + 2), 34) << 8 | Math.max(Pic.hexByte(hex, o + 4), 44))
     }
 
-    // what is under the mouse: {zone, seg, part: move | p0 | p1}
+    // what is under the mouse: {zone, seg, part: move | p0 | p1 | c0..c3}.  Small
+    // things go before large ones, whatever lies on top: the ends of strips, then their lines and
+    // the LEDs of arcs, then the corners of boxes, then the boxes; of the same kind the nearest
     function hit(mx, my) {
-        var W = width, H = height
+        var W = width, H = height, best = null, rank = Infinity
+        function found(level, d, part) {
+            if (level * 1000 + d >= rank) return
+            rank = level * 1000 + d
+            best = { zone: z.id, seg: s, part: part }
+        }
         for (var zi = order.length - 1; zi >= 0; zi--) {
             var z = order[zi], items = work[z.id] || []
             for (var s = items.length - 1; s >= 0; s--) {
-                var it = items[s]
+                var it = items[s], e
                 if (!shown(z, s)) continue
                 if (boxy(z, s)) {
                     var kr = rectOf(z, s, it), cx = [kr[0], kr[0] + kr[2]], cy = [kr[1], kr[1] + kr[3]]
+                    if (z.kind !== "matrix" && z.parts[s].kind === "arc")
+                        points(z, s, it).forEach(function (p) { var d = Math.hypot(mx - p[0], my - p[1]); if (d < 9) found(1, d, "move") })
                     for (var ci = 0; ci < 4; ci++)       // corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right
-                        if (Math.hypot(mx - cx[ci % 2], my - cy[ci >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + ci }
-                    if (mx >= kr[0] && mx <= kr[0] + kr[2] && my >= kr[1] && my <= kr[1] + kr[3]) return { zone: z.id, seg: s, part: "move" }
+                        if ((e = Math.hypot(mx - cx[ci % 2], my - cy[ci >> 1])) < 12) found(2, e, "c" + ci)
+                    if (mx >= kr[0] && mx <= kr[0] + kr[2] && my >= kr[1] && my <= kr[1] + kr[3]) found(3, 0, "move")
                 } else if (segKind(z, s) === "ring") {
                     var rr = ringRect(it), rx = [rr[0] - 4, rr[0] + rr[2] + 4], ry = [rr[1] - 4, rr[1] + rr[3] + 4]
                     for (var cj = 0; cj < 4; cj++)
-                        if (Math.hypot(mx - rx[cj % 2], my - ry[cj >> 1]) < 12) return { zone: z.id, seg: s, part: "c" + cj }
+                        if ((e = Math.hypot(mx - rx[cj % 2], my - ry[cj >> 1])) < 12) found(2, e, "c" + cj)
                     var ex = (mx - it.x * W) / (rr[2] / 2 + 10), ey = (my - it.y * H) / (rr[3] / 2 + 10)
-                    if (ex * ex + ey * ey <= 1) return { zone: z.id, seg: s, part: "move" }
+                    if (ex * ex + ey * ey <= 1) found(3, 0, "move")
                 } else {
                     var ax = it.x0 * W, ay = it.y0 * H, bx = it.x1 * W, by = it.y1 * H
-                    if (Math.hypot(mx - ax, my - ay) < 10) return { zone: z.id, seg: s, part: "p0" }
-                    if (Math.hypot(mx - bx, my - by) < 10) return { zone: z.id, seg: s, part: "p1" }
+                    if ((e = Math.hypot(mx - ax, my - ay)) < 10) found(0, e, "p0")
+                    if ((e = Math.hypot(mx - bx, my - by)) < 10) found(0, e, "p1")
                     var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy
                     var t = l2 ? clamp(((mx - ax) * dx + (my - ay) * dy) / l2, 0, 1) : 0
-                    if (Math.hypot(mx - (ax + dx * t), my - (ay + dy * t)) < 9) return { zone: z.id, seg: s, part: "move" }
+                    if ((e = Math.hypot(mx - (ax + dx * t), my - (ay + dy * t))) < 9) found(1, e, "move")
                 }
             }
         }
-        return null
+        return best
     }
 
     Rectangle { anchors.fill: parent; radius: 10; color: "#0b0d12"; border.color: Theme.line }
