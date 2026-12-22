@@ -1,6 +1,6 @@
 //! libratbag: what mice store themselves (DPI, polling rate, buttons, their own light).
 
-use super::{Found, Source, text};
+use super::{Found, Source, Usb, text};
 use crate::watch;
 use ratbag_sys::{Mouse, Session};
 use serde_json::{Value, json};
@@ -37,14 +37,20 @@ impl Source for Ratbag {
         "libratbag"
     }
 
-    fn scan(&mut self, nodes: &watch::Nodes, skip: &dyn Fn(&str, &str) -> bool) {
+    fn scan(&mut self, _: &watch::Nodes, _: &dyn Fn(&str, &str) -> bool) {}
+
+    fn scan_with(&mut self, nodes: &watch::Nodes, skip: &dyn Fn(&str, &str) -> bool, usb: Usb) {
         self.mice
             .retain(|k| nodes.get(&k.mouse.node).is_some_and(|(p, _)| *p == k.place) && !skip(&k.mouse.node, KIND));
-        // an excluded device is not even asked
-        let found = self.session.scan(&|node| self.mice.iter().any(|k| k.mouse.node == node) || skip(node, KIND));
-        for mouse in found {
-            let place = nodes.get(&mouse.node).map(|(p, _)| p.clone()).unwrap_or_default();
-            self.mice.push(Known { mouse, place });
+        for (node, (place, _)) in nodes {
+            // an excluded device is not even asked
+            if self.mouse(node).is_some() || skip(node, KIND) {
+                continue;
+            }
+            // one at a time: another source may be asking the same mouse, and the answers would mix
+            let mut found = vec![];
+            usb(place, &mut || found = self.session.scan(&|n| n != node));
+            self.mice.extend(found.into_iter().map(|mouse| Known { mouse, place: place.clone() }));
         }
     }
 
