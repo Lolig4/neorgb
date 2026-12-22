@@ -81,13 +81,12 @@ Popup {
     // light the header, the rest dark; c: the chain if it is about to change
     function light(c) {
         c = c || chain
-        var parts = c.length ? c.map(itemLeds) : [budget]
+        var parts = c.length ? c.map(itemLeds) : [0]      // no parts yet: all dark
         var p = { key: devKey, zone: index, parts: parts }
         {
             // nothing picked: the first LED of every part white, to see where each one starts
             var w = white.slice(), from = 0
-            if (!c.length) w.push(0)
-            else if (sel < 0) for (var i = 0; i < c.length; i++) { if (w.indexOf(from) < 0) w.push(from); from += itemLeds(c[i]) }
+            if (sel < 0) for (var i = 0; i < c.length; i++) { if (w.indexOf(from) < 0) w.push(from); from += itemLeds(c[i]) }
             p.white = w
         }
         if (sel >= 0 && sel < c.length) p.only = sel
