@@ -46,9 +46,10 @@ Canvas {
                 return flat(p) ? Math.max(40, p.leds * 6) : hh * p.size[0] / p.size[1] })
             var total = widths.reduce(function (a, b) { return a + b }, 0) + gap * (parts.length - 1)
             var f = Math.min(1, width / total), x0 = 0, first = 0
-            // the LEDs not set up yet reach to the right edge, as on a header without parts
-            var last = parts.length - 1
-            if (parts[last].component === "rest" && f === 1) widths[last] += width - total
+            // strips share what is left of the width, as on a header without parts
+            var strips = 0
+            for (var si = 0; si < parts.length; si++) if (flat(parts[si])) strips += widths[si]
+            if (f === 1 && strips) widths = widths.map(function (w, i) { return flat(parts[i]) ? w * (1 + (width - total) / strips) : w })
             for (var pi = 0; pi < parts.length; pi++) {
                 var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 * Math.max(f, 0.6) : hh * f
                 var py = (height - ph) / 2
@@ -76,7 +77,7 @@ Canvas {
                         }
                         c.stroke()
                     }
-                    var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
+                    var dot = Math.max(1.5, Math.min(4, flat(pt) ? pw / pt.leds / 3 : Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
                     for (var di = 0; di < pt.points.length; di++) {
                         c.fillStyle = col(h, first + di)
                         c.beginPath(); c.arc(x0 + pt.points[di][0] * pw, py + pt.points[di][1] * ph, dot, 0, Math.PI * 2); c.fill()
