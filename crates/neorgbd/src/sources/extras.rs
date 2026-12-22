@@ -5,7 +5,7 @@
 //! and what the user chose is set again then.  A device that sleeps is not woken: it is looked
 //! for now and then, and once open it is only listened to.
 
-use super::{Found, Source, Usb, hid_ids, hidraw, text};
+use super::{Found, Lost, Source, Usb, hid_ids, hidraw, text};
 use crate::watch;
 use ratbag_sys::extras::{self, Closed, Device, News};
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ struct Known {
     ids: String,
     place: String,
     dev: Device,
-    lost: bool,
+    lost: Lost,
     /// Settings that were not taken: nobody knows what is set.
     failed: HashSet<String>,
 }
@@ -66,7 +66,7 @@ impl Extras {
                     return;
                 }
                 let (node, place) = (node.into(), place.into());
-                self.devices.push(Known { node, ids, place, dev, lost: false, failed: HashSet::new() });
+                self.devices.push(Known { node, ids, place, dev, lost: Lost::Nothing, failed: HashSet::new() });
             }
             Err(Closed::Not) => {
                 self.not.insert(node.into(), place.into());
@@ -112,26 +112,35 @@ impl Source for Extras {
         }
     }
 
-    fn follow(&mut self, _: Usb) -> bool {
+    fn follow(&mut self, usb: Usb) -> bool {
         let mut any = false;
         // one that is gone goes with the next scan
         for d in &mut self.devices {
-            if d.dev.news() == News::Back {
-                d.lost = true;
+            match d.dev.news() {
+                News::Back => d.lost = Lost::All,
+                News::Check => {
+                    let mut different = false;
+                    usb(&d.place, &mut || different = d.dev.recheck());
+                    if different && d.lost == Lost::Nothing {
+                        d.lost = Lost::Different;
+                    }
+                }
+                News::Nothing | News::Gone => {}
             }
-            any |= d.lost;
+            any |= d.lost != Lost::Nothing;
         }
         any
     }
 
-    fn lost(&mut self, node: &str) -> bool {
-        self.devices.iter_mut().find(|d| d.node == node).is_some_and(|d| std::mem::take(&mut d.lost))
+    fn lost(&mut self, node: &str) -> Lost {
+        let d = self.devices.iter_mut().find(|d| d.node == node);
+        d.map_or(Lost::Nothing, |d| std::mem::take(&mut d.lost))
     }
 
     fn woke(&mut self) {
         self.later.clear();
         for d in &mut self.devices {
-            d.lost = true;
+            d.lost = Lost::All;
         }
     }
 

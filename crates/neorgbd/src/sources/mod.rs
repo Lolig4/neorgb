@@ -42,6 +42,17 @@ pub struct Found {
 /// to a device while it scans.  One command with its answer at a time.
 pub type Usb<'a> = &'a dyn Fn(&str, &mut dyn FnMut());
 
+/// What a device lost of the settings it does not store.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default)]
+pub enum Lost {
+    #[default]
+    Nothing,
+    /// What `describe` now says is different.
+    Different,
+    /// All of it, even if it looks unchanged: the device was away.
+    All,
+}
+
 /// A project that can read and change what devices store.  Made inside its own thread:
 /// drivers are not `Send`.
 pub trait Source {
@@ -67,10 +78,9 @@ pub trait Source {
     fn follow(&mut self, _usb: Usb) -> bool {
         false
     }
-    /// Whether the device was away and lost what it does not store: that is set again at once,
-    /// even if it looks unchanged.  Said once.
-    fn lost(&mut self, _node: &str) -> bool {
-        false
+    /// Whether the device lost what it does not store, which is then set again at once.  Said once.
+    fn lost(&mut self, _node: &str) -> Lost {
+        Lost::Nothing
     }
     /// The computer woke up: devices may have lost what only lasts as long as their power.
     fn woke(&mut self) {}
@@ -526,8 +536,13 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
         if src.follow(&|place, f| locked(shared, place, f)) {
             news(shared, rank, src.as_mut(), &known);
             for d in &known {
-                if !hub.queued(rank, &d.key) && src.lost(&d.found.node) {
-                    restore(shared, rank, src.as_mut(), d, true);
+                if hub.queued(rank, &d.key) {
+                    continue;
+                }
+                let lost = src.lost(&d.found.node);
+                if lost != Lost::Nothing {
+                    restore(shared, rank, src.as_mut(), d, lost == Lost::All);
+                    shared.settings.publish(rank, &d.key, shown(shared, src.as_ref(), d, None));
                 }
             }
         }

@@ -72,6 +72,7 @@ unsafe extern "C" {
     fn hps_next(setting: *const Raw) -> *mut Raw;
     fn hps_set(dev: *mut Handle, id: *const c_char, values: *const i32, n: usize) -> c_int;
     fn hps_poll(dev: *mut Handle) -> c_int;
+    fn hps_recheck(dev: *mut Handle) -> c_int;
 }
 
 /// Why a device could not be opened.
@@ -89,6 +90,8 @@ pub enum News {
     Nothing,
     /// It was away and forgot the settings it does not store.
     Back,
+    /// It is in use: a good time for [`Device::recheck`].
+    Check,
     Gone,
 }
 
@@ -250,12 +253,19 @@ impl Device {
         }
     }
 
+    /// Read again what the kernel changes on its own; whether something is different now.
+    pub fn recheck(&mut self) -> bool {
+        // SAFETY: open device.
+        unsafe { hps_recheck(self.0) == 1 }
+    }
+
     /// Never waits.
     pub fn news(&mut self) -> News {
         // SAFETY: open device.
         match unsafe { hps_poll(self.0) } {
             0 => News::Nothing,
-            n if n > 0 => News::Back,
+            1 => News::Back,
+            2 => News::Check,
             _ => News::Gone,
         }
     }

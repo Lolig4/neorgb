@@ -560,8 +560,8 @@ impl Source for Forgetful {
     fn follow(&mut self, _: Usb) -> bool {
         AWAY.load(Ordering::Relaxed)
     }
-    fn lost(&mut self, _: &str) -> bool {
-        AWAY.swap(false, Ordering::Relaxed)
+    fn lost(&mut self, _: &str) -> Lost {
+        if AWAY.swap(false, Ordering::Relaxed) { Lost::All } else { Lost::Nothing }
     }
     fn forget(&mut self, _: &str) {}
     fn devices(&self) -> Vec<Found> {
