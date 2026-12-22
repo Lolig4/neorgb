@@ -2,6 +2,8 @@
 //! libratbag.  The library is not thread safe: one [`Session`] with its [`Mouse`]s stays on one
 //! thread, which the raw pointers in both make sure of.
 
+pub mod extras;
+
 use serde_json::{Value, json};
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::path::{Path, PathBuf};
@@ -723,6 +725,10 @@ pub fn udev_rules(dir: &Path) -> std::io::Result<Vec<String>> {
                 ));
             }
         }
+    }
+    // what `extras` talks to is not in the device files
+    for bus in ["0003", "0005"] {
+        rules.push(format!("KERNEL==\"hidraw*\", KERNELS==\"{bus}:046D:*\", TAG+=\"uaccess\""));
     }
     rules.sort();
     rules.dedup();

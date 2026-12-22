@@ -171,7 +171,7 @@ fn two_sources_make_one_entry() {
         // the first source's settings come first and win a setting both have
         assert_eq!(ids(&all[KEY]), ["dpi", "both", "pick"]);
         assert_eq!(all[KEY]["settings"][1]["value"], true);
-        assert_eq!(all[KEY]["note"], "fake-a fake-b");
+        assert_eq!(all[KEY]["note"], "fake-a\nfake-b");
         let state = api::call(s, "state", &json!({})).unwrap();
         assert_eq!(state["devices"].as_array().unwrap().iter().filter(|d| d["key"] == KEY).count(), 1);
         // an order goes to the source that owns the setting, and shows at once
@@ -454,6 +454,9 @@ fn shares_the_key_with_the_light() {
     assert_eq!(key("hidraw13", "mouse", "1e7d:2cb6", &nodes, &[]), "mouse:1e7d:2cb6:1-10.1.2");
     assert_eq!(key("hidraw99", "mouse", "0001:0002", &nodes, &orgb), "mouse:0001:0002:hidraw99");
     assert_eq!(hid_ids(&nodes, "hidraw13"), "1e7d:2cb6");
+    // one of several devices behind the same node
+    assert_eq!(hid_ids(&nodes, "hidraw13:2:b034"), "1e7d:b034");
+    assert_eq!(key("hidraw13:2:b034", "mouse", "1e7d:b034", &nodes, &[]), "mouse:1e7d:b034:1-10.1.2");
 }
 
 #[test]
@@ -531,4 +534,70 @@ fn what_the_device_does_not_store_is_set_again() {
     assert_eq!(logged("fake-keeps").len(), 1, "once is enough");
     end(t);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_setting_another_source_has_under_another_name_is_left_out() {
+    let hub = Hub::default();
+    let mut dpi = switch("dpi-old", true);
+    dpi["unless"] = json!("dpi");
+    hub.publish(1, "k", json!({"settings": [dpi, switch("wheel", true)]}));
+    assert_eq!(ids(&hub.view()["k"]), ["dpi-old", "wheel"]);
+    hub.publish(0, "k", json!({"settings": [switch("dpi", true)]}));
+    assert_eq!(ids(&hub.view()["k"]), ["dpi", "wheel"]);
+}
+
+/// Forgets what was set each time `AWAY` is true, without a change in what it says.
+struct Forgetful(Fake);
+
+static AWAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Source for Forgetful {
+    fn name(&self) -> &'static str {
+        self.0.name
+    }
+    fn scan(&mut self, _: &watch::Nodes, _: &dyn Fn(&str, &str) -> bool) {}
+    fn follow(&mut self, _: Usb) -> bool {
+        AWAY.load(Ordering::Relaxed)
+    }
+    fn lost(&mut self, _: &str) -> bool {
+        AWAY.swap(false, Ordering::Relaxed)
+    }
+    fn forget(&mut self, _: &str) {}
+    fn devices(&self) -> Vec<Found> {
+        self.0.devices()
+    }
+    fn describe(&self, node: &str) -> Vec<Value> {
+        self.0.describe(node)
+    }
+    fn change(&mut self, node: &str, id: &str, value: &Value) -> Result<(), String> {
+        self.0.change(node, id, value)
+    }
+    fn backup(&self, node: &str) -> Value {
+        self.0.backup(node)
+    }
+}
+
+fn fake_forgets() -> Option<Box<dyn Source>> {
+    let kept = |id: &str| {
+        let mut s = switch(id, false);
+        s["keep"] = json!(true);
+        s
+    };
+    let settings = vec![kept("wheel"), kept("untouched"), switch("stored", false)];
+    Some(Box::new(Forgetful(Fake { name: "fake-forgets", settings, mode: Mode::Works })))
+}
+
+#[test]
+fn a_device_that_was_away_gets_what_the_user_chose_again() {
+    with_sources("forgets", &[fake_forgets], |s, _| {
+        until("the device", || settings_of(s)[KEY].is_object());
+        set(s, "wheel", json!(true)).unwrap();
+        set(s, "stored", json!(true)).unwrap();
+        until("the changes", || logged("fake-forgets").len() == 2);
+        until("the note", || s.cfg.lock().unwrap().device(KEY)["settings"] == json!({"wheel": true}));
+        AWAY.store(true, Ordering::Relaxed);
+        until("it is set again", || logged("fake-forgets").len() == 3);
+        assert_eq!(logged("fake-forgets")[2], ("wheel".to_string(), json!(true)));
+    });
 }

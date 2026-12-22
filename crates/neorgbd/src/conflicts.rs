@@ -61,6 +61,8 @@ const CONFLICTS: &[Conflict] = &[
     Conflict { name: "OpenRGB", program: "openrgb", unit: "openrgb.service", when: When::Light, holds: None },
     // the rank of libratbag in `sources::SOURCES`
     Conflict { name: "ratbagd", program: "ratbagd", unit: "ratbagd.service", when: When::Settings(0), holds: None },
+    // sets its own values again whenever a device wakes up; the rank of `sources::extras`
+    Conflict { name: "Solaar", program: "solaar", unit: "solaar.service", when: When::Settings(3), holds: None },
     Conflict {
         name: "ckb-next",
         program: "ckb-next-daemon",

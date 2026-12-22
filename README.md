@@ -20,13 +20,16 @@ RGB lighting and fan control for Linux in one app.
 - **Mouse settings** stored in the mouse: DPI, polling rate, buttons and its own light, for
   all mice [libratbag](https://github.com/libratbag/libratbag) supports and the ROCCAT Kone XP Air.
   Buttons are assigned on a drawing of the mouse. Also shows the battery of the Kone XP Air.
+- **Logitech devices** (mice, keyboards, headsets): scroll wheel, key backlight, keys, gestures, switching between
+  computers and more, ported from [Solaar](https://github.com/pwr-Solaar/Solaar). What the device forgets is set
+  again when it wakes up. Reading was tried on a G604, the rest only against made-up devices.
 - **Razer devices:** DPI, polling rate, battery, scroll wheel and simple lights through the drivers of
   [OpenRazer](https://openrazer.github.io), without its kernel module. Macro keys, tilting the wheel and
   blocking keys need the module; NeoRGB controls it if it is installed. Not tried on real devices yet.
 - **Headsets:** battery, chat mix, sidetone, volume, equalizer, microphone, lights, noise cancelling and
   power settings through [HeadsetControl](https://github.com/Sapd/HeadsetControl), for the headsets it
   supports. What a headset cannot say is remembered by NeoRGB and sent again at start. Not tried on all models.
-- **Other programs** that control the same devices (OpenRGB, OpenRazer's service) are closed with a
+- **Other programs** that control the same devices (OpenRGB, OpenRazer's service, Solaar) are closed with a
   notification. This can be switched off in the settings.
 - **WLED** over the network, added by IP address, and split into segments by LED address
 - **Home Assistant** added like WLED, under Devices: room lights can flash when the screen
@@ -116,7 +119,8 @@ packages and then publishes the release with them, notes from `packaging/debian/
 ## License
 
 GPL-3.0-or-later. The drivers come from OpenRGB (GPL-2.0-or-later), fan control from
-CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT), Razer devices from
+CoolerControl (GPL-3.0-or-later), mouse settings from libratbag (MIT), more settings of Logitech devices from Solaar
+(GPL-2.0-or-later, in our libratbag fork), Razer devices from
 OpenRazer (GPL-2.0-or-later), headsets from HeadsetControl (GPL-3.0-or-later). The drawings of the mice come from
 [Piper](https://github.com/libratbag/piper) (GPL-2.0-or-later); `crates/neorgb-gui/mice/convert.py`
 adapts them, new ones go into `mice/own`.

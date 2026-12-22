@@ -5,6 +5,7 @@
 //! another (talking to a wireless mouse takes a second or two).  Their devices are merged
 //! by USB device into one entry each; a change goes to the source that owns the setting.
 
+pub mod extras;
 pub mod headset;
 pub mod openrazer;
 pub mod ratbag;
@@ -66,6 +67,11 @@ pub trait Source {
     fn follow(&mut self, _usb: Usb) -> bool {
         false
     }
+    /// Whether the device was away and lost what it does not store: that is set again at once,
+    /// even if it looks unchanged.  Said once.
+    fn lost(&mut self, _node: &str) -> bool {
+        false
+    }
     /// The computer woke up: devices may have lost what only lasts as long as their power.
     fn woke(&mut self) {}
     /// The service ends: undo what only makes sense while it runs.
@@ -93,7 +99,7 @@ pub trait Source {
 pub type Make = fn() -> Option<Box<dyn Source>>;
 
 /// The sources in the order of their ranking: for a setting two of them offer, the first wins.
-pub const SOURCES: [Make; 3] = [ratbag::start, openrazer::start, headset::start];
+pub const SOURCES: [Make; 4] = [ratbag::start, openrazer::start, headset::start, extras::start];
 
 /// Start one thread per source.  Wait for them at exit: they may be writing to a device.
 pub fn spawn(shared: &Arc<Shared>, sources: &[Make]) -> Vec<std::thread::JoinHandle<()>> {
@@ -120,7 +126,7 @@ pub fn usb_device(place: &str) -> &str {
 /// The key under which the app shows a device: that of OpenRGB's device if it drives the
 /// light of the same one, else a key of our own.
 fn key(node: &str, kind: &str, ids: &str, nodes: &watch::Nodes, lights: &[Value]) -> String {
-    let place = |n: &str| nodes.get(n).map(|(p, _)| usb_device(p));
+    let place = |n: &str| nodes.get(hidraw(n)).map(|(p, _)| usb_device(p));
     let mine = place(node);
     let same = lights.iter().find(|d| {
         let path = d["path"].as_str().and_then(|p| p.strip_prefix("HID: /dev/"));
@@ -135,11 +141,18 @@ fn key(node: &str, kind: &str, ids: &str, nodes: &watch::Nodes, lights: &[Value]
     }
 }
 
+/// The kernel's node of a device.  Devices behind a receiver may share one: they are named
+/// `hidraw5:2:b034`, with their number there and their product.
+fn hidraw(node: &str) -> &str {
+    node.split(':').next().unwrap_or(node)
+}
+
 /// `1e7d:2cb6` from the kernel's `0003:00001E7D:00002CB6`.
 pub(crate) fn hid_ids(nodes: &watch::Nodes, node: &str) -> String {
-    let id = nodes.get(node).map_or("", |(_, id)| id);
-    let part = |i: usize| id.split(':').nth(i).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0);
-    format!("{:04x}:{:04x}", part(1), part(2))
+    let id = nodes.get(hidraw(node)).map_or("", |(_, id)| id);
+    let hex = |h: &str| u32::from_str_radix(h, 16).ok();
+    let part = |i: usize| id.split(':').nth(i).and_then(hex).unwrap_or(0);
+    format!("{:04x}:{:04x}", part(1), node.split(':').nth(2).and_then(hex).unwrap_or_else(|| part(2)))
 }
 
 struct Order {
@@ -171,7 +184,9 @@ fn setting<'a>(entry: &'a Value, id: &str) -> Option<&'a Value> {
 fn merge(into: &mut Value, from: &Value) {
     let mut add = vec![];
     for s in from["settings"].as_array().into_iter().flatten() {
-        if setting(into, s["id"].as_str().unwrap_or("")).is_none() {
+        let there = |k: &str| s[k].as_str().is_some_and(|id| setting(into, id).is_some());
+        // `unless`: the same thing under another name
+        if !there("id") && !there("unless") {
             add.push(s.clone());
         }
     }
@@ -183,7 +198,7 @@ fn merge(into: &mut Value, from: &Value) {
     }
     match (into["note"].as_str(), from["note"].as_str()) {
         (None, Some(n)) => into["note"] = json!(n),
-        (Some(a), Some(b)) if !a.contains(b) => into["note"] = json!(format!("{a} {b}")),
+        (Some(a), Some(b)) if !a.contains(b) => into["note"] = json!(format!("{a}\n{b}")),
         _ => {}
     }
 }
@@ -274,7 +289,8 @@ impl Hub {
             if let Some(why) = s["needs"].as_str() {
                 return Err(why.into());
             }
-            validate(s, value)?;
+            let all = entry["settings"].as_array().map_or(&[][..], Vec::as_slice);
+            validate(&complete(s, all), value)?;
             let learned = entry["learned"].clone();
             let after = value.as_str().map_or_else(|| value.to_string(), String::from);
             if let Some(all) = entry["after"][id].get(&after).cloned() {
@@ -325,10 +341,20 @@ impl Hub {
         let new = view.iter().filter(|(k, _)| !lights.iter().any(|d| d["key"] == k.as_str()));
         new.map(|(k, e)| {
             json!({"key": k, "kind": e["kind"], "name": e["name"], "label": "", "firmware": "", "status": "ok", "error": "",
-                   "path": format!("/dev/{}", e["node"].as_str().unwrap_or("")), "zones": [], "fans": []})
+                   "path": format!("/dev/{}", hidraw(e["node"].as_str().unwrap_or(""))), "zones": [], "fans": []})
         })
         .collect()
     }
+}
+
+/// A setting with its own list of options: several with the same long one name the one that has it
+/// in `options_of`.
+fn complete(s: &Value, all: &[Value]) -> Value {
+    let mut s = s.clone();
+    if let Some(o) = all.iter().find(|o| !s["options_of"].is_null() && o["id"] == s["options_of"]) {
+        s["options"] = o["options"].clone();
+    }
+    s
 }
 
 /// Whether `value` fits the setting `s`; refused before any source sees it.
@@ -499,6 +525,11 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
         }
         if src.follow(&|place, f| locked(shared, place, f)) {
             news(shared, rank, src.as_mut(), &known);
+            for d in &known {
+                if !hub.queued(rank, &d.key) && src.lost(&d.found.node) {
+                    restore(shared, rank, src.as_mut(), d, true);
+                }
+            }
         }
         // what followed a change that failed was meant for a state the device never got to
         let mut failed: Vec<String> = vec![];
@@ -549,7 +580,7 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
         .into_iter()
         .map(|found| {
             let key = key(&found.node, found.kind, &found.ids, &nodes, &lights);
-            let place = nodes.get(&found.node).map(|(p, _)| p.clone()).unwrap_or_default();
+            let place = nodes.get(hidraw(&found.node)).map(|(p, _)| p.clone()).unwrap_or_default();
             Known { key, place, found }
         })
         .collect();
@@ -561,7 +592,7 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
     }
     news(shared, rank, src, known);
     for d in known.iter() {
-        restore(shared, rank, src, d);
+        restore(shared, rank, src, d, false);
     }
 }
 
@@ -574,17 +605,23 @@ fn news(shared: &Shared, rank: usize, src: &mut dyn Source, known: &[Known]) {
     }
 }
 
-/// Set again what the user chose and the device does not store, if it is different now.
-fn restore(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known) {
+/// Set again what the user chose and the device does not store, if it is different now (`all`:
+/// in any case).
+fn restore(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, all: bool) {
     let wanted = shared.cfg.lock().unwrap().device(&d.key)["settings"].clone();
     let Some(wanted) = wanted.as_object().filter(|w| !w.is_empty()) else { return };
     if shared.settings.queued(rank, &d.key) {
         return;
     }
     let mut done = false;
-    for s in src.describe(&d.found.node) {
+    let list = src.describe(&d.found.node);
+    for s in &list {
         let Some((id, value)) = s["id"].as_str().and_then(|id| Some((id, wanted.get(id)?))) else { continue };
-        if s["keep"] != true || !s["needs"].is_null() || s["value"] == *value || validate(&s, value).is_err() {
+        if s["keep"] != true
+            || !s["needs"].is_null()
+            || !all && s["value"] == *value
+            || validate(&complete(s, &list), value).is_err()
+        {
             continue;
         }
         let mut result = Ok(());

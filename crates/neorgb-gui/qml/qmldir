@@ -15,6 +15,7 @@ HeatStats 1.0 HeatStats.qml
 CurveEditor 1.0 CurveEditor.qml
 ColorPicker 1.0 ColorPicker.qml
 DeviceSettings 1.0 DeviceSettings.qml
+SettingMap 1.0 SettingMap.qml
 SettingSteps 1.0 SettingSteps.qml
 MouseButtons 1.0 MouseButtons.qml
 MousePicture 1.0 MousePicture.qml

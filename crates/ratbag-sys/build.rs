@@ -36,7 +36,7 @@ fn main() {
         build.flag(flag);
     }
     let mut files = vec![];
-    for dir in [src.clone(), src.join("driver-marsgaming")] {
+    for dir in [src.clone(), src.join("driver-marsgaming"), src.join("hidpp-settings")] {
         println!("cargo:rerun-if-changed={}", dir.display());
         for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {
             let name = f.file_name().unwrap().to_string_lossy().into_owned();

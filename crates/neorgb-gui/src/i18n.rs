@@ -30,7 +30,10 @@ static EN: LazyLock<HashMap<String, String>> =
 
 /// (English, German); each side can be matched, and fills the other one.
 /// Captured parts are translated too, so "Liquid (AIO) missing" becomes "Wasser (AIO) fehlt".
-const PAIRS: [(&str, &str); 26] = [
+const PAIRS: [(&str, &str); 29] = [
+    (r"The device did not take the setting \((.*)\)", r"Das Gerät hat die Einstellung nicht angenommen \((.*)\)"),
+    (r"Slot (\d+)", r"Platz (\d+)"),
+    (r"(.+) \(factory\)", r"(.+) \(ab Werk\)"),
     (r"Fan (\d+)", r"Lüfter (\d+)"),
     (r"GPU fan (\d+)", r"GPU-Lüfter (\d+)"),
     (r"Case fan (\d+)", r"Gehäuselüfter (\d+)"),
@@ -239,6 +242,27 @@ mod tests {
         assert!(seen > 10);
         assert_eq!(missing, Vec::<String>::new());
         assert_eq!(translate("Light of the mouse 2", "de"), "Licht der Maus 2");
+    }
+
+    /// The same for the settings that come from C: `T_("...")`, maybe split over lines.
+    #[test]
+    fn library_texts_have_german() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libratbag/src/hidpp-settings");
+        let call = Regex::new(r#"T_\(((?:\s*"(?:[^"\\]|\\.)*")+)\s*\)"#).unwrap();
+        let part = Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap();
+        let (mut missing, mut seen) = (vec![], 0);
+        for file in std::fs::read_dir(dir).unwrap().flatten().map(|f| f.path()) {
+            let src = std::fs::read_to_string(&file).unwrap();
+            for m in call.captures_iter(&src) {
+                let text: String = part.captures_iter(&m[1]).map(|p| unescape(&p[1])).collect();
+                seen += 1;
+                if !DE.contains_key(&text) {
+                    missing.push(text);
+                }
+            }
+        }
+        assert!(seen > 100);
+        assert_eq!(missing, Vec::<String>::new());
     }
 
     /// Names the daemon sends: effects, profile presets and curves.

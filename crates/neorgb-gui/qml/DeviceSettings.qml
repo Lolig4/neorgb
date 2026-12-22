@@ -25,6 +25,11 @@ Column {
             if (group && !alone && last && !last.wide && last.group === group) last.items.push(s)
             else out.push({ group: alone ? "" : group || "", wide: alone, items: [s] })
         }
+        // the keys of a keyboard: choose the key first, not a list for each of them
+        out.forEach(function (b) {
+            if (b.group && b.items.length > 6 && b.items.every(function (s) { return s.type === "choice" }))
+                b.items = [{ type: "map", name: b.group, items: b.items, hint: b.items[0].hint }]
+        })
         return out
     }
     // A hint that several blocks share is said once, below them.
@@ -89,7 +94,7 @@ Column {
                                 enabled: !s.needs && !s.idle
                                 opacity: s.idle ? 0 : enabled ? 1 : 0.5    // idle: hidden at once, but it keeps its place
                                 sourceComponent: ({ "switch": cSwitch, "choice": cChoice, "number": cNumber, "color": cColor, "steps": cSteps,
-                                    "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "parametric_eq": cParametric, "info": cInfo })[s.type]
+                                    "buttons": cButtons, "action": cAction, "equalizer": cEqualizer, "parametric_eq": cParametric, "info": cInfo, "map": cMap })[s.type]
 
                                 Component { id: cSwitch
                                     NSwitch { text: qsTr(ld.s.name); checked: !!ld.s.value; onToggled: ds.set(ld.s.id, checked) } }
@@ -105,6 +110,8 @@ Column {
                                         model: (ld.s.options || []).map(function (o) { return qsTr(o.name) + (ld.s.unit ? " " + ld.s.unit : "") })
                                         currentIndex: (ld.s.options || []).map(function (o) { return o.value }).indexOf(ld.s.value)
                                         onActivated: function (i) { ds.set(ld.s.id, ld.s.options[i].value) } } }
+                                Component { id: cMap
+                                    SettingMap { setting: ld.s; onChange: function (id, v) { ds.set(id, v) } } }
                                 Component { id: cNumber
                                     NSlider {
                                         implicitWidth: 260
@@ -153,5 +160,5 @@ Column {
 
     Text { visible: ds.shared.length > 0; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: ds.shared.map(function (t) { return qsTr(t) }).join(" ") }
 
-    Text { visible: !!ds.device.note; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: qsTr(ds.device.note || "") }
+    Text { visible: !!ds.device.note; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: (ds.device.note || "").split("\n").map(function (t) { return qsTr(t) }).join(" ") }
 }

@@ -187,6 +187,7 @@ fn the_language_is_the_apps() {
 
 #[test]
 fn the_rank_of_libratbag() {
+    assert_eq!(crate::sources::SOURCES[3]().map(|s| s.name()), Some("libratbag-extras"));
     let src = crate::sources::SOURCES[0]().map(|s| s.name());
     assert!(src.is_none_or(|n| n == "libratbag"));
 }
