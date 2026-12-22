@@ -89,6 +89,8 @@ pub struct Shared {
     pub ha_reload: AtomicBool,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
+    /// What hangs on a header changed: only where its LEDs sit, nothing on the device.
+    pub chains: AtomicBool,
     /// Where the keys of a keyboard sit changed.
     pub keymaps: AtomicBool,
     /// Fan settings or curves changed.
@@ -124,6 +126,7 @@ impl Shared {
             ha: Default::default(),
             ha_reload: false.into(),
             reload: false.into(),
+            chains: false.into(),
             keymaps: false.into(),
             cooling_changed: false.into(),
             sleeping: false.into(),

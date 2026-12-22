@@ -53,15 +53,19 @@ impl Dev<'_> {
         Duration::from_millis(if self.is_ram() { 15 } else { 0 })
     }
 
+    /// The LED count set up for a zone.  During a test it is as long as it can be: then the
+    /// count from before.
+    fn count(&self, z: &openrgb_sys::Zone) -> u32 {
+        self.trial.filter(|(i, _)| *i == z.index).map_or(z.leds_count, |(_, n)| n)
+    }
+
     fn describe(&self) -> Value {
         let i = self.dev.info();
         let zones: Vec<_> = i
             .zones
             .iter()
             .map(|z| {
-                // during a test the zone is as long as it can be: the count set up is the one before
-                let count = self.trial.filter(|(i, _)| *i == z.index).map_or(z.leds_count, |(_, n)| n);
-                json!({"name": z.name, "count": count, "min": z.leds_min, "max": z.leds_max, "index": z.index})
+                json!({"name": z.name, "count": self.count(z), "min": z.leds_min, "max": z.leds_max, "index": z.index})
             })
             .collect();
         let mut d = json!({"key": self.key, "kind": "openrgb", "name": self.label, "label": "", "firmware": i.version,
@@ -169,7 +173,10 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
                 }
             }
             if shared.reload.swap(false, Ordering::Relaxed) {
+                shared.chains.store(false, Ordering::Relaxed);
                 prepare(shared, &mut devs);
+            } else if shared.chains.swap(false, Ordering::Relaxed) {
+                place_parts(shared, &mut devs);
             } else if shared.keymaps.swap(false, Ordering::Relaxed) {
                 place_keys(shared, &mut devs);
             }
@@ -309,6 +316,16 @@ fn apply_parts(zone: &mut Zone, parts: Vec<components::Part>) {
     zone.parts = parts;
 }
 
+/// Where the LEDs of each header sit, after the user changed its parts.  Nothing is sent to
+/// the devices: taking them over anew switches their LEDs off for a moment.
+fn place_parts(shared: &Shared, devs: &mut [Dev]) {
+    let cfg = shared.cfg.lock().unwrap().data.clone();
+    for d in devs.iter_mut().filter(|d| d.direct) {
+        d.zones = zones(d, &cfg["devices"][&d.key], &cfg["lighting"]);
+    }
+    publish(shared, devs);
+}
+
 /// Where the keys of each keyboard sit, after the user changed it.
 fn place_keys(shared: &Shared, devs: &mut [Dev]) {
     let light = shared.cfg.lock().unwrap().data["lighting"].clone();
@@ -343,11 +360,18 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
         Err(e) => return Err(e),
     }
     blank(d, sizes)?;
+    d.zones = zones(d, cfg, light);
+    Ok(())
+}
+
+/// The zones of a device with the parts that hang on them.
+fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
+    let mut out = vec![];
     let info = d.dev.info();
-    let used: Vec<_> = info.zones.iter().filter(|z| z.leds_count > 0).collect();
+    let used: Vec<_> = info.zones.iter().filter(|z| d.count(z) > 0).collect();
     for z in &used {
         let name = if used.len() == 1 { d.label.clone() } else { format!("{} · {}", d.label, z.name) };
-        let leds = z.leds_count as usize;
+        let leds = d.count(z) as usize;
         let first = z.start_index as usize;
         let names: Vec<String> = info.leds.iter().skip(first).take(leds).map(|l| l.name.clone()).collect();
         let grid = (!z.matrix.is_empty()).then(|| Grid { width: z.matrix_width as usize, cells: z.matrix.clone() });
@@ -397,9 +421,9 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
                 eprintln!("WARNING {}: the parts need {used} of {leds} LEDs, left out", zone.name);
             }
         }
-        d.zones.push((z.index, zone));
+        out.push((z.index, zone));
     }
-    Ok(())
+    out
 }
 
 /// Switch all lights off and wait for the PC to wake up again.  The clock stands still in

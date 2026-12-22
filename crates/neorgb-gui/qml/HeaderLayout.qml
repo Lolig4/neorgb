@@ -76,7 +76,7 @@ Popup {
         backend.call("set_chain", { key: devKey, zone: index, chain: c })
         if (!c.length) c = preset
         work = c
-        light(c)   // a new chain ends the test in the service
+        light(c)   // the test goes on with the new parts
     }
     // light the header, the rest dark; c: the chain if it is about to change
     function light(c) {

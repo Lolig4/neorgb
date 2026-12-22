@@ -214,8 +214,9 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                     chains[zone.to_string()] = json!(chain);
                 }
             });
-            *s.count_test.lock().unwrap() = None;
-            s.reload.store(true, Ordering::Relaxed);
+            // a running test goes on until the app sends the one for the new parts: ending it here
+            // would light everything up for a moment
+            s.chains.store(true, Ordering::Relaxed);
         }
         "save_component" => {
             // with "on": {key, zone, index} the part there becomes this component
@@ -238,7 +239,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
                 }
                 Ok(id)
             })?;
-            s.reload.store(true, Ordering::Relaxed); // chains with it get its new shape
+            s.chains.store(true, Ordering::Relaxed); // chains with it get its new shape
             return Ok(json!({"id": id}));
         }
         "delete_component" => s.change(|c| components::delete_component(c, text(p, "id")?))?,
@@ -756,8 +757,11 @@ mod tests {
             {"index": 1, "min": 0, "max": 60, "count": 40}, {"index": 2, "min": 12, "max": 12, "count": 12}]})];
         // the count set up is what the parts may use; it stays as it was
         let chain = json!([{"component": "fan_8"}, {"component": "strip", "leds": 30}]);
+        run("count_test", json!({"key": "z", "zone": 1, "parts": [8]})).unwrap();
         run("set_chain", json!({"key": "z", "zone": 1, "chain": chain})).unwrap();
-        assert!(s.reload.swap(false, Ordering::Relaxed));
+        assert!(s.chains.swap(false, Ordering::Relaxed));
+        assert!(!s.reload.load(Ordering::Relaxed), "taking the devices over anew makes them flash");
+        assert!(s.count_test.lock().unwrap().is_some(), "so does ending the test");
         let d = s.cfg.lock().unwrap().data["devices"]["z"].clone();
         assert_eq!((&d["zone_sizes"]["1"], d["chains"]["1"].as_array().unwrap().len()), (&Value::Null, 2));
         let too_long = json!([{"component": "strip", "leds": 41}]);

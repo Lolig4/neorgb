@@ -88,7 +88,7 @@ ColumnLayout {
         if (loading) return
         if (fitsNow()) settle.restart(); else settle.stop()     // too many are only shown, not sent
     }
-    // the service takes the devices over anew with each change: send it once typing stops
+    // each change is saved: send it once typing stops
     Timer { id: settle; interval: 300; onTriggered: ed.send() }
     function flush() { if (settle.running) { settle.stop(); send() } }
 
