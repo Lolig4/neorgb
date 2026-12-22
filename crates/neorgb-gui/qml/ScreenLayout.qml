@@ -19,26 +19,17 @@ Item {
     function shown(z, s) { return !segShown || segShown(z, s) }
     property var screen: ({})       // {thumb, w, h}
     property var reversed: ({})     // {zone id: bool}
-    property string selected: ""
     signal commit(var layout)
-    // the one being dragged lights green, here and on the PC: these LEDs of the zone, none: over
-    signal mark(string zone, var leds)
-    property string marked: ""
-    function markDragged() {
-        var z = drag ? zoneOf(drag.zone) : null
-        if (marked && (!z || z.id !== marked)) mark(marked, [])
-        marked = z ? z.id : ""
-        if (!z) return
-        var segs = segsOf(z), whole = z.kind === "matrix", from = 0, leds = []
-        for (var s = 0; !whole && s < drag.seg; s++) from += segs[s]
-        for (var i = 0; i < (whole ? z.leds : segs[drag.seg]); i++) leds.push(from + i)
-        mark(z.id, leds)
-    }
-    onDragChanged: markDragged()
-    Timer { interval: 5000; repeat: true; running: !!ed.drag; onTriggered: ed.markDragged() }   // it ends by itself after a while
-    property string hot: ""         // last one touched, drawn highlighted
+    // the one picked lights green, here and on the PC, where all else is dark: which part of the
+    // zone, or none (null) for the normal light
+    signal light(var zone, int seg)
+    function lightPicked() { var z = act ? zoneOf(act.zone) : null; light(z, z ? act.seg : -1) }
+    Timer { interval: 30000; repeat: true; running: !!ed.act; onTriggered: ed.lightPicked() }   // the service ends it after a minute
     property var over: null         // under the mouse: {zone, seg}
-    property var act: null          // last one pressed: {zone, seg}; its tools float beside it
+    // the one picked, by pressing it: {zone, seg}; drawn highlighted, its tools float beside it.
+    // A click beside everything lets go of it
+    property var act: null
+    onActChanged: { lightPicked(); fg.requestPaint() }
     property var actBox: null       // its outline in pixels [left, top, width, height]; null: no tools
     readonly property var actItem: act && work[act.zone] ? work[act.zone][act.seg] || null : null
     // where the tools go: an own part or keyboard (box) or a fan (ring); strips have none
@@ -101,11 +92,13 @@ Item {
 
     function copyIn() { if (!drag && Date.now() > holdUntil) { work = JSON.parse(JSON.stringify(layout || {})); fg.requestPaint() } }
     onLayoutChanged: copyIn()
-    onZonesChanged: fg.requestPaint()
+    onZonesChanged: {
+        var z = act ? zoneOf(act.zone) : null
+        if (act && (!z || !shown(z, act.seg))) act = null      // taken off the screen
+        fg.requestPaint()
+    }
     onFrameChanged: if (visible && !drag) fg.requestPaint()   // while dragging the picture stays still
-    onSelectedChanged: { hot = ""; fg.requestPaint() }
     onReversedChanged: fg.requestPaint()
-    onHotChanged: fg.requestPaint()
     onScreenChanged: if (!drag && visible) takePicture()
     // the screen picture: with the frames while placing (live), else from the state
     readonly property string thumb: frame.screen || (screen || {}).thumb || ""
@@ -189,7 +182,7 @@ Item {
         return text + "…"
     }
     readonly property string caption: {
-        var h = over ? over : (hot ? { zone: hot, seg: -1 } : null), z = h ? zoneOf(h.zone) : null
+        var h = over ? over : act, z = h ? zoneOf(h.zone) : null
         if (!z) return ""
         if (h.seg >= 0 && z.parts && z.parts[h.seg]) return qsTr(z.name) + " · " + partName(z, h.seg)
         return qsTr(z.name) + (h.seg >= 0 && segsOf(z).length > 1 ? " " + (h.seg + 1) : "")
@@ -301,18 +294,21 @@ Item {
     }
 
     // Fans and strips.  While one is dragged it sits alone on its own layer, which a move
-    // only shifts: nothing is drawn again, so it sticks to the mouse.
+    // shifts at once, so it sticks to the mouse.  It is drawn where the move began, with the
+    // colours of where it is now.
     function paintItems(c, mine) {
             var d = drag
             function want(z, s) { var it = !!d && d.zone === z.id && (z.kind === "matrix" || d.seg === s); return mine ? it : !it }
+            function picked(z, s) { var a = ed.act; return !!a && a.zone === z.id && (z.kind === "matrix" || a.seg === s) }
+            var moving = mine && !!d && d.part === "move", ox = moving ? dl.x : 0, oy = moving ? dl.y : 0
             c.font = "11px sans-serif"
             for (var zi = 0; zi < ed.order.length; zi++) {
                 var z = ed.order[zi], items = ed.work[z.id] || [], hex = ed.frame[z.id] || "", idx = 0
-                var segs = ed.segsOf(z), sel = z.id === (ed.hot || ed.selected)
+                var segs = ed.segsOf(z), sel = picked(z, 0)
                 var line = sel ? Theme.accent : "rgba(255,255,255,0.35)"
                 if (z.kind === "matrix" && items.length && z.keys) {
                     if (!want(z, 0)) continue
-                    var kr = ed.rectOf(z, 0, items[0]), u = kr[4], v = kr[5]
+                    var kr = ed.rectOf(z, 0, moving ? d.orig : items[0]), u = kr[4], v = kr[5]
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
                     c.fillStyle = "rgba(10,12,18,0.35)"
                     c.fillRect(kr[0] - 4, kr[1] - 4, kr[2] + 8, kr[3] + 8)
@@ -321,7 +317,7 @@ Item {
                     for (var k = 0; k < z.keys.length; k++) {
                         var kk = z.keys[k]
                         if (!kk) continue
-                        c.fillStyle = mine ? "#00ff00" : ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u, kr[1] + (kk[1] + kk[3] / 2) * v, hex, k)
+                        c.fillStyle = sel ? "#00ff00" : ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u + ox, kr[1] + (kk[1] + kk[3] / 2) * v + oy, hex, k)
                         c.fillRect(kr[0] + kk[0] * u + 1, kr[1] + kk[1] * v + 1, kk[2] * u - 2, kk[3] * v - 2)
                     }
                     c.globalAlpha = 1
@@ -333,7 +329,9 @@ Item {
                 }
                 for (var s = 0; s < items.length && s < segs.length; s++) {
                     if (!ed.shown(z, s) || !want(z, s)) { idx += segs[s]; continue }
-                    var it = items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
+                    sel = picked(z, s)
+                    line = sel ? Theme.accent : "rgba(255,255,255,0.35)"
+                    var it = moving ? d.orig : items[s], pts = ed.points(z, s, it), dot = segs[s] > 24 ? 2.6 : 4
                     var lx, ly, room, kind = ed.segKind(z, s)
                     c.strokeStyle = line; c.lineWidth = sel ? 2 : 1
                     if (kind === "custom") {      // an own part: its box with corner handles
@@ -377,13 +375,9 @@ Item {
                         room = Math.max(60, Math.hypot((it.x1 - it.x0) * width, (it.y1 - it.y0) * height) + 20)
                     }
                     for (var i = 0; i < pts.length; i++) {
-                        c.fillStyle = mine ? "#00ff00" : ed.shot(pts[i][0], pts[i][1], hex, idx + i)
+                        c.fillStyle = sel ? "#00ff00" : ed.shot(pts[i][0] + ox, pts[i][1] + oy, hex, idx + i)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
-                        c.strokeStyle = ed.rim(pts[i][0], pts[i][1]); c.lineWidth = 2; c.stroke()   // apart from the picture
-                    }
-                    if (kind === "ring" && pts.length) {      // LED 1 marked
-                        c.strokeStyle = "#ffffff"; c.lineWidth = 1.5
-                        c.beginPath(); c.arc(pts[0][0], pts[0][1], dot + 3, 0, Math.PI * 2); c.stroke()
+                        c.strokeStyle = ed.rim(pts[i][0] + ox, pts[i][1] + oy); c.lineWidth = 2; c.stroke()   // apart from the picture
                     }
                     ed.label(c, z, s, lx, ly, room, sel)
                     idx += segs[s]
@@ -438,12 +432,14 @@ Item {
             } else if (d.part === "move" && "x" in o) {
                 it.x = ed.clamp(o.x + dx, 0, 1); it.y = ed.clamp(o.y + dy, 0, 1)
                 dl.x = (it.x - o.x) * ed.width; dl.y = (it.y - o.y) * ed.height
+                dl.requestPaint()
                 return
             } else if (d.part === "move") {
                 dx = ed.clamp(dx, -Math.min(o.x0, o.x1), 1 - Math.max(o.x0, o.x1))
                 dy = ed.clamp(dy, -Math.min(o.y0, o.y1), 1 - Math.max(o.y0, o.y1))
                 it.x0 = o.x0 + dx; it.x1 = o.x1 + dx; it.y0 = o.y0 + dy; it.y1 = o.y1 + dy
                 dl.x = dx * ed.width; dl.y = dy * ed.height
+                dl.requestPaint()
                 return
             } else {
                 var k = d.part === "p0" ? "0" : "1"
@@ -453,8 +449,7 @@ Item {
         }
         onPressed: function (m) {
             var h = ed.hit(m.x, m.y)
-            if (!h) return
-            ed.hot = h.zone
+            if (!h) { ed.act = null; return }
             ed.act = { zone: h.zone, seg: h.seg }
             if (m.button === Qt.RightButton) {
                 var it = ed.work[h.zone][h.seg]

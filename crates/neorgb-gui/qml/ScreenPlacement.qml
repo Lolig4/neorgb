@@ -65,6 +65,8 @@ Popup {
     readonly property var reversed: {
         var r = {}; zones.forEach(function (z) { r[z.id] = !!effSpec(z).reverse }); return r }
 
+    onClosed: placing.act = null
+
     // keeps the capture running and its picture coming with the frames while this is open
     Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: pop.opened
         onTriggered: backend.call("watch_screen", {}) }
@@ -87,7 +89,7 @@ Popup {
 
         Text {
             Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12
-            text: qsTr("Drag fans, strips and the keyboard to the spot whose colour they should take. The wheel resizes, Shift+wheel turns a fan (white ring = LED 1). Drag strips by their ends, right-click flips the direction (square = LED 1). Stretch the keyboard freely by its corners, right-click brings back its real proportions.")
+            text: qsTr("Drag fans, strips and the keyboard to the spot whose colour they should take. The wheel resizes, Shift+wheel turns a fan. Drag strips by their ends, right-click flips the direction (square = LED 1). Stretch the keyboard freely by its corners, right-click brings back its real proportions.")
         }
 
         // what is on the screen (a click takes it off) and what can come on
@@ -114,7 +116,9 @@ Popup {
             id: area
             Layout.fillWidth: true
             Layout.fillHeight: true
+            MouseArea { anchors.fill: parent; onClicked: placing.act = null }     // beside the picture
             ScreenLayout {
+                id: placing
                 readonly property real fitW: Math.min(area.width, area.height * aspect)
                 width: fitW; height: fitW / aspect
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -125,7 +129,11 @@ Popup {
                 screen: pop.st.screen || ({})
                 reversed: pop.reversed
                 onCommit: function (l) { backend.call("set_screen_layout", { layout: l }) }
-                onMark: function (z, l) { backend.call("identify", { zone: z, leds: l, mark: true, seconds: 10 }) }
+                // the same test light as in the layout editor: one part green, all else dark
+                onLight: function (z, s) {
+                    var at = z ? z.id.match(/^(.*)\/z(\d+)$/) : null
+                    backend.call("count_test", at ? { key: at[1], zone: parseInt(at[2]), parts: segsOf(z), only: Math.max(0, s), white: [] } : {})
+                }
             }
             Text {
                 visible: !pop.zones.length

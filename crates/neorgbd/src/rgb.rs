@@ -501,13 +501,7 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
                     spec = json!({"effect": "static", "colors": [if on { "#ffffff" } else { "#000000" }]});
                     engine.render(zone, &spec, t, &|_| None)
                 }
-                look => {
-                    let mut rgb = engine.render(zone, &spec, t, &|id| shared.sensors.get(id));
-                    if let Some(Look::Mark(list)) = look {
-                        mark(&mut rgb, &list);
-                    }
-                    rgb
-                }
+                None => engine.render(zone, &spec, t, &|id| shared.sensors.get(id)),
             };
             if due && d.sent.get(index) != Some(&rgb) {
                 let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
@@ -581,12 +575,21 @@ fn test_colors(leds: u32, parts: &[u32], white: Option<&[u32]>, only: Option<usi
 /// the counted ones light up; all other LEDs of all devices stay dark.
 fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>) {
     let (key, zone) = (&t.key, &t.zone);
+    // the test moved on to another zone: the one before gets its count back
+    if d.trial.is_some_and(|(i, _)| d.key != *key || i != *zone) {
+        if let Err(e) = end_trial(d) {
+            eprintln!("WARNING {}: {e}", d.label);
+        }
+        d.sent.clear();
+    }
     if d.key == *key
         && let Some(z) = d.dev.info().zones.iter().find(|z| z.index == *zone).cloned()
     {
-        // as long as the app allows, so that the LEDs behind the count are switched off too
+        // only a count above the one set up needs a longer zone (the LEDs behind it are dark since
+        // the device was taken over), then as long as the app allows
         let n = longest(&z);
-        if z.resizable() && z.leds_count != n {
+        let more = d.trial.is_some_and(|(i, _)| i == *zone) || t.parts.iter().sum::<u32>() > z.leds_count;
+        if z.resizable() && z.leds_count != n && more {
             d.trial.get_or_insert((z.index, z.leds_count));
             let resized = d
                 .dev
@@ -685,20 +688,17 @@ enum Look {
     Blink(bool),
     /// These LEDs shine white, the others stay dark.
     Leds(Vec<usize>),
-    /// These LEDs shine green, the others go on with their effect.
-    Mark(Vec<usize>),
 }
 
 fn identify(shared: &Shared, zone: &str) -> Option<Look> {
     let mut g = shared.identify.lock().unwrap();
-    let (until, leds, mark) = g.get(zone)?;
+    let (until, leds) = g.get(zone)?;
     let left = until.saturating_duration_since(Instant::now());
     if left.is_zero() {
         g.remove(zone);
         return None;
     }
     Some(match leds {
-        Some(list) if *mark => Look::Mark(list.clone()),
         Some(list) => Look::Leds(list.clone()),
         None => Look::Blink((left.as_millis() / 250).is_multiple_of(2)),
     })
@@ -711,16 +711,6 @@ fn lit(leds: usize, list: &[usize]) -> Vec<u8> {
         rgb[i * 3..i * 3 + 3].fill(255);
     }
     rgb
-}
-
-/// The listed LEDs green, the others as they are.
-fn mark(rgb: &mut [u8], list: &[usize]) {
-    let leds = rgb.as_chunks_mut::<3>().0;
-    for i in list {
-        if let Some(led) = leds.get_mut(*i) {
-            *led = PART_COLORS[0];
-        }
-    }
 }
 
 #[cfg(test)]
@@ -744,13 +734,6 @@ mod tests {
         assert_eq!(renamed(&cfg, &present), []);
         // the old name is still around: not a rename
         assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);
-    }
-
-    #[test]
-    fn marked_leds_are_green_and_the_rest_goes_on() {
-        let mut rgb = vec![1, 2, 3, 4, 5, 6];
-        mark(&mut rgb, &[1, 9]);
-        assert_eq!(rgb, [1, 2, 3, 0, 255, 0]);
     }
 
     #[test]
