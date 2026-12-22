@@ -166,7 +166,14 @@ Flickable {
                     readonly property int cellH: 60
                     readonly property int cols: 2 * Math.max(1, Math.floor((width + gap) / 312))
                     readonly property real cellW: (width - gap * (cols - 1)) / cols
-                    function wide(z) { return z.kind === "ring" ? 1 : z.kind === "linear" && z.leds > 40 ? Math.min(4, cols) : 2 }
+                    function wide(z) {
+                        var parts = z.parts || []
+                        if (z.kind === "matrix" && !parts.length) return 2
+                        if (z.kind !== "ring" && parts.every(function (p) { return p.kind === "linear" && p.size[1] <= 1 })) return z.leds > 40 ? Math.min(4, cols) : 2
+                        // with shapes: as wide as they are drawn, 87 px high (LedPreview.qml); strips beside them need room
+                        var w = parts.reduce(function (a, p) { return a + 10 + (p.kind !== "linear" ? 87 * p.size[0] / p.size[1] : p.size[1] > 1 ? 14 : 200) }, -10)
+                        return w <= 130 ? 1 : w <= 320 && z.leds <= 40 ? 2 : Math.min(4, cols)
+                    }
                     function high(z) {      // more than a bar to draw
                         return z.kind === "ring" || z.kind === "matrix" || (z.parts || []).some(function (p) { return p.kind !== "linear" || p.size[1] > 1 }) ? 2 : 1 }
                     readonly property var grid: {
@@ -222,7 +229,7 @@ Flickable {
                                         ToolTip.text: tileHead.open ? qsTr("No layout set up yet") : page.layoutKind(modelData) === "keys" ? qsTr("Keyboard setup") : qsTr("Edit layout")
                                     }
                                 }
-                                LedPreview { width: parent.width; height: Math.max(22, tileCol.parent.height - 38); hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
+                                LedPreview { centered: true; width: parent.width; height: Math.max(22, tileCol.parent.height - 38); hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
                                         keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1]; parts: modelData.parts || null }
                             }
                         }

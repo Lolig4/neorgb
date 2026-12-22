@@ -10,6 +10,7 @@ Canvas {
     property string kind: "linear"
     property var segments: []
     property int leds: 0
+    property bool centered: false    // what does not fill the width stands in the middle
     property var keys: null          // keyboards: [x, y, w, h] per LED, in key units
     property var kbsize: [1, 1]
     readonly property bool keyboard: kind === "matrix" && !!keys && keys.some(function (k) { return !!k })
@@ -37,6 +38,7 @@ Canvas {
         // lift very dark LEDs a bit so "off" still shows the shape
         return Pic.css(Math.max(r, 22) << 16 | Math.max(g, 26) << 8 | Math.max(b, 34))
     }
+    function start(used) { return centered ? Math.max(0, (width - used) / 2) : 0 }
     function bar(c, x, y, w, h) {
         c.beginPath()
         if (c.roundedRect) c.roundedRect(x, y, w, h, 2, 2); else c.rect(x, y, w, h)
@@ -56,6 +58,7 @@ Canvas {
             var strips = 0
             for (var si = 0; si < parts.length; si++) if (flat(parts[si])) strips += widths[si]
             if (f === 1 && strips) widths = widths.map(function (w, i) { return flat(parts[i]) ? w * (1 + (width - total) / strips) : w })
+            if (!strips) x0 = start(total * f)
             for (var pi = 0; pi < parts.length; pi++) {
                 var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 : upright(pt) ? hh : hh * f
                 var py = (height - ph) / 2
@@ -83,7 +86,10 @@ Canvas {
                         }
                         c.stroke()
                     }
-                    var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
+                    // on a grid of cells they may fill most of a cell
+                    var cells = pt.kind === "custom" && Math.max(pt.size[0], pt.size[1]) > 1
+                    var dot = cells ? Math.max(1.5, Math.min(9, 0.4 * Math.min(pw / pt.size[0], ph / pt.size[1])))
+                                    : Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
                     for (var di = 0; di < pt.points.length; di++) {
                         c.fillStyle = col(h, first + di)
                         c.beginPath(); c.arc(x0 + pt.points[di][0] * pw, py + pt.points[di][1] * ph, dot, 0, Math.PI * 2); c.fill()
@@ -92,19 +98,20 @@ Canvas {
                 x0 += pw + gap * f; first += pt.leds
             }
         } else if (keyboard) {
-            var u = Math.min(width / kbsize[0], (height - 4) / kbsize[1])     // 4 px below the name
+            var u = Math.min(width / kbsize[0], (height - 4) / kbsize[1]), kx = start(kbsize[0] * u)     // 4 px below the name
             for (var k = 0; k < keys.length; k++) {
                 var kk = keys[k]
                 if (!kk) continue
                 c.fillStyle = col(h, k)
-                c.fillRect(kk[0] * u + 0.5, 4 + kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
+                c.fillRect(kx + kk[0] * u + 0.5, 4 + kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
             }
         } else if (kind === "ring") {
             var size = height - 6, gap = 10, idx = 0
             var count = Math.min(segs.length, Math.floor((width + gap) / (size + gap)))
+            var rx = Math.max(3, start(count * (size + gap) - gap))
             for (var s = 0; s < segs.length; s++) {
                 if (s >= count) { idx += segs[s]; continue }
-                var cx = 3 + s * (size + gap) + size / 2, cy = height / 2, r = size / 2 - 5
+                var cx = rx + s * (size + gap) + size / 2, cy = height / 2, r = size / 2 - 5
                 c.strokeStyle = "#1f2431"; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke()
                 for (var i = 0; i < segs[s]; i++) {
                     var a = -Math.PI / 2 + i / segs[s] * Math.PI * 2
