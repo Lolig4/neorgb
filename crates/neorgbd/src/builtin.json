@@ -296,6 +296,8 @@
     "screen_area",
     "speed",
     "saturation",
+    "black",
+    "invert",
     "reverse"
    ]
   },

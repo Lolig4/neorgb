@@ -18,9 +18,10 @@ Item {
     property var segShown: null
     function shown(z, s) { return !segShown || segShown(z, s) }
     property var screen: ({})       // {thumb, w, h}
-    property var reversed: ({})     // {zone id: bool}
+    property var inverted: ({})     // {zone id: bool}: shows the picture as a negative
+    onInvertedChanged: fg.requestPaint()
     signal commit(var layout)
-    // the one picked lights green, here and on the PC, where all else is dark: which part of the
+    // the one picked lights green (its first LED white), here and on the PC, where all else is dark: which part of the
     // zone, or none (null) for the normal light
     signal light(var zone, int seg)
     function lightPicked() { var z = act ? zoneOf(act.zone) : null; light(z, z ? act.seg : -1) }
@@ -98,7 +99,6 @@ Item {
         fg.requestPaint()
     }
     onFrameChanged: if (visible && !drag) fg.requestPaint()   // while dragging the picture stays still
-    onReversedChanged: fg.requestPaint()
     onScreenChanged: if (!drag && visible) takePicture()
     // the screen picture: with the frames while placing (live), else from the state
     readonly property string thumb: frame.screen || (screen || {}).thumb || ""
@@ -118,8 +118,9 @@ Item {
     }
     // the colour an LED at x, y (pixels) takes from the screen: the picture around that spot,
     // so each LED shows what it gets where it sits; without a picture its live colour
-    function shot(px, py, hex, i) {
+    function shot(px, py, hex, i, z) {
         var m = Pic.spot(px, py, width, height, tw, th)
+        if (m >= 0 && inverted[z.id]) m ^= 0xffffff
         return m < 0 ? col(hex, i) : Pic.css(Math.max(m >> 16, 30) << 16 | Math.max(m >> 8 & 255, 34) << 8 | Math.max(m & 255, 44))
     }
     // a ring around an LED that stands out from any picture: its inverted colour
@@ -191,25 +192,24 @@ Item {
 
     // LED positions in pixels, the same maths as layout_points() in neorgbd/src/effects.rs
     function points(z, s, it) {
-        var size = segsOf(z)[s], W = width, H = height, rev = !!reversed[z.id], kind = segKind(z, s)
-        var shape = kind === "custom" ? z.parts[s].points : null
-        return Pic.points(z.id + "|" + s + "|" + size + "|" + W + "|" + H + "|" + rev + "|" + kind + "|" + JSON.stringify(it)
-                          + (shape ? "|" + JSON.stringify(shape) : ""), function () { return placePoints(z, s, it, size, W, H, rev, kind) })
+        var size = segsOf(z)[s], W = width, H = height, kind = segKind(z, s)
+        var shape = (z.parts || [])[s] ? z.parts[s].points : null
+        return Pic.points(z.id + "|" + s + "|" + size + "|" + W + "|" + H + "|" + kind + "|" + JSON.stringify(it)
+                          + (shape ? "|" + JSON.stringify(shape) : ""), function () { return placePoints(z, s, it, size, W, H, kind) })
     }
-    function placePoints(z, s, it, size, W, H, rev, kind) {
-        var pts = []
+    function placePoints(z, s, it, size, W, H, kind) {
+        var pts = [], part = (z.parts || [])[s], own = part && part.points && part.points.length >= size ? part.points : null
         if (kind === "custom") {
             var b = rectOf(z, s, it), p = z.parts[s].points
             for (var q = 0; q < p.length; q++) pts.push([b[0] + p[q][0] * b[2], b[1] + p[q][1] * b[3]])
         } else if (kind === "ring") {
             for (var i = 0; i < size; i++) {
-                var a = it.rot * Math.PI / 180 + (i / size) * 2 * Math.PI * (rev ? -1 : 1)
+                var a = it.rot * Math.PI / 180 + (own ? Math.atan2(own[i][0] - 0.5, 0.5 - own[i][1]) : i / size * 2 * Math.PI)
                 pts.push([it.x * W + it.r * H * Math.sin(a), it.y * H - (it.ry || it.r) * H * Math.cos(a)])
             }
         } else {
             for (var j = 0; j < size; j++) {
-                var f = (j + 0.5) / size
-                if (rev) f = 1 - f
+                var f = own ? own[j][part.size[1] > part.size[0] ? 1 : 0] : (j + 0.5) / size
                 pts.push([(it.x0 + (it.x1 - it.x0) * f) * W, (it.y0 + (it.y1 - it.y0) * f) * H])
             }
         }
@@ -317,7 +317,7 @@ Item {
                     for (var k = 0; k < z.keys.length; k++) {
                         var kk = z.keys[k]
                         if (!kk) continue
-                        c.fillStyle = sel ? "#00ff00" : ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u + ox, kr[1] + (kk[1] + kk[3] / 2) * v + oy, hex, k)
+                        c.fillStyle = sel ? (k ? "#00ff00" : "#ffffff") : ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u + ox, kr[1] + (kk[1] + kk[3] / 2) * v + oy, hex, k, z)
                         c.fillRect(kr[0] + kk[0] * u + 1, kr[1] + kk[1] * v + 1, kk[2] * u - 2, kk[3] * v - 2)
                     }
                     c.globalAlpha = 1
@@ -362,6 +362,7 @@ Item {
                     } else if (kind === "ring") {
                         var rb = ed.ringRect(it)
                         c.beginPath(); c.ellipse(rb[0], rb[1], rb[2], rb[3]); c.stroke()
+                        c.strokeRect(rb[0] - 4, rb[1] - 4, rb[2] + 8, rb[3] + 8)      // the box, as around the other parts
                         c.fillStyle = line                // corner handles
                         for (var rc = 0; rc < 4; rc++)
                             c.fillRect(rb[0] - 4 + (rc % 2) * (rb[2] + 8) - 5, rb[1] - 4 + (rc >> 1) * (rb[3] + 8) - 5, 10, 10)
@@ -375,7 +376,7 @@ Item {
                         room = Math.max(60, Math.hypot((it.x1 - it.x0) * width, (it.y1 - it.y0) * height) + 20)
                     }
                     for (var i = 0; i < pts.length; i++) {
-                        c.fillStyle = sel ? "#00ff00" : ed.shot(pts[i][0] + ox, pts[i][1] + oy, hex, idx + i)
+                        c.fillStyle = sel ? (i ? "#00ff00" : "#ffffff") : ed.shot(pts[i][0] + ox, pts[i][1] + oy, hex, idx + i, z)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
                         c.strokeStyle = ed.rim(pts[i][0] + ox, pts[i][1] + oy); c.lineWidth = 2; c.stroke()   // apart from the picture
                     }

@@ -28,9 +28,9 @@ Popup {
     readonly property var zones: (st.zones || []).filter(function (z) {
         if (z.cfg && z.cfg.follow === false && !here(z)) return false
         return z.kind === "matrix" ? (z.keys || []).some(function (k) { return !!k }) : (z.parts || []).some(function (p, s) { return segOn(z, s) }) })
+    readonly property var inverted: {
+        var r = {}; zones.forEach(function (z) { r[z.id] = here(z) && !!effSpec(z).invert }); return r }
     readonly property int using: zones.filter(here).length
-    readonly property var reversed: {
-        var r = {}; zones.forEach(function (z) { r[z.id] = !!effSpec(z).reverse }); return r }
 
     onClosed: placing.act = null
 
@@ -81,12 +81,14 @@ Popup {
                 layout: pop.st.screen_layout || ({})
                 frame: pop.win.frame
                 screen: pop.st.screen || ({})
-                reversed: pop.reversed
+                inverted: pop.inverted
                 onCommit: function (l) { backend.call("set_screen_layout", { layout: l }) }
-                // the same test light as in the layout editor: one part green, all else dark
+                // the same test light as in the layout editor: one part green, its first LED white, all else dark
                 onLight: function (z, s) {
                     var at = z ? z.id.match(/^(.*)\/z(\d+)$/) : null
-                    backend.call("count_test", at ? { key: at[1], zone: parseInt(at[2]), parts: segsOf(z), only: Math.max(0, s), white: [] } : {})
+                    var parts = z ? segsOf(z) : [], part = Math.max(0, s)
+                    var first = parts.slice(0, part).reduce(function (a, n) { return a + n }, 0)
+                    backend.call("count_test", at ? { key: at[1], zone: parseInt(at[2]), parts: parts, only: part, white: [first] } : {})
                 }
             }
             Text {

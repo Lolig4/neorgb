@@ -396,6 +396,10 @@ Flickable {
                     NSlider { visible: page.has("saturation"); Layout.fillWidth: true; from: 1; to: 2.5; stepSize: 0.1; decimals: 1; suffix: "×"
                         set: 1 + 1.5 * (page.spec.saturation === undefined ? 40 : page.spec.saturation) / 100
                         onPressedChanged: if (!pressed) page.apply({ saturation: Math.round((value - 1) / 1.5 * 100) }) }
+                    // what is darker on the screen turns the LEDs off (effects.rs screen())
+                    Text { visible: page.has("black"); text: qsTr("Off when darker than"); color: Theme.muted; font.pixelSize: 13 }
+                    NSlider { visible: page.has("black"); Layout.fillWidth: true; from: 0; to: 50; stepSize: 1; suffix: " %"; set: page.spec.black || 0
+                        onPressedChanged: if (!pressed) page.apply({ black: Math.round(value) }) }
                     RowLayout { visible: page.has("screen_area"); Layout.columnSpan: 2; Layout.fillWidth: true; spacing: 12
                         Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
                             readonly property var sc: st.screen || ({})
@@ -447,8 +451,12 @@ Flickable {
                     Text { visible: page.has("temp_high"); text: qsTr("Hot from"); color: Theme.muted; font.pixelSize: 13 }
                     NSlider { visible: page.has("temp_high"); Layout.fillWidth: true; from: 25; to: 100; suffix: " °C"; set: page.spec.temp_high || 80
                         onPressedChanged: if (!pressed) page.apply({ temp_high: Math.round(value) }) }
-                    Text { visible: page.has("reverse"); text: qsTr("Reverse direction"); color: Theme.muted; font.pixelSize: 13 }
-                    NSwitch { visible: page.has("reverse"); checked: !!page.spec.reverse; onToggled: page.apply({ reverse: checked }) }
+                    Text { visible: page.has("invert"); text: qsTr("Invert colours"); color: Theme.muted; font.pixelSize: 13 }
+                    NSwitch { visible: page.has("invert"); checked: !!page.spec.invert; onToggled: page.apply({ invert: checked }) }
+                    // on the screen only round its edge: placed parts are turned round where they are
+                    // placed or in the layout editor, and the whole picture has no direction
+                    Text { visible: reverseSw.visible; text: qsTr("Reverse direction"); color: Theme.muted; font.pixelSize: 13 }
+                    NSwitch { id: reverseSw; visible: page.has("reverse") && (!page.has("screen_area") || (page.spec.screen_area || "edges") === "edges"); checked: !!page.spec.reverse; onToggled: page.apply({ reverse: checked }) }
                 }
                 SectionLabel { visible: common.visible; text: qsTr("General") }
                 GridLayout {

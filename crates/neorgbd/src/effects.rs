@@ -267,8 +267,8 @@ pub fn on_screen(zone: &Zone, s: usize) -> bool {
 }
 
 /// Screen point and half the height of the spot to sample (fractions of the height) for
-/// every LED of the zone.
-pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f64, f64)> {
+/// every LED of the zone.  A part turned or mirrored in the layout editor is so here too.
+pub fn layout_points(zone: &Zone, items: &[Value]) -> Vec<(f64, f64, f64)> {
     let get = |it: Option<&Value>, k: &str, d: f64| it.and_then(|i| i.get(k)).and_then(Value::as_f64).unwrap_or(d);
     let mut pts = vec![];
     if zone.kind == "matrix" {
@@ -310,18 +310,19 @@ pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f
             let ry = get(it, "ry", r).max(0.01); // pulled out of round: the height on its own
             let rot = get(it, "rot", 0.0).to_radians();
             let h = (r.min(ry) * 0.45).max(0.03);
-            let sign = if reverse { -1.0 } else { 1.0 };
             for i in 0..size {
-                let a = rot + (i as f64 / size as f64) * 2.0 * PI * sign;
+                let own = zone.parts.get(s).and_then(|p| p.points.get(i));
+                let a = rot + own.map_or(i as f64 / size as f64 * 2.0 * PI, |p| (p[0] - 0.5).atan2(0.5 - p[1]));
                 pts.push((x + r * a.sin() / ASPECT, y - ry * a.cos(), h));
             }
         } else {
             let (x0, y0, x1, y1) = (get(it, "x0", 0.1), get(it, "y0", 0.5), get(it, "x1", 0.9), get(it, "y1", 0.5));
             let length = ((x1 - x0) * ASPECT).hypot(y1 - y0);
             let h = (length / size.max(1) as f64 * 0.6).max(0.03);
+            let upright = zone.parts.get(s).is_some_and(|p| p.size[1] > p.size[0]);
             for i in 0..size {
-                let f = (i as f64 + 0.5) / size as f64;
-                let f = if reverse { 1.0 - f } else { f };
+                let own = zone.parts.get(s).and_then(|p| p.points.get(i));
+                let f = own.map_or((i as f64 + 0.5) / size as f64, |p| p[usize::from(upright)]);
                 pts.push((x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, h));
             }
         }
@@ -484,12 +485,14 @@ impl Engine {
             self.samples = Samples { frame: Some(frame.clone()), memo: HashMap::new() };
         }
         let memo = &mut self.samples.memo;
+        let invert = flag(spec, "invert"); // as if the picture were a negative; the samples are shared
         let mut smp = |r: [f64; 4]| {
             let key = r.map(|v| (v * 1e4).round_ties_even() as i64);
-            *memo.entry(key).or_insert_with(|| {
+            let c = *memo.entry(key).or_insert_with(|| {
                 let [x0, y0, x1, y1] = key.map(|k| k as f64 / 1e4);
                 screen::sample(&frame, x0, y0, x1, y1)
-            })
+            });
+            if invert { c.map(|v| 255.0 - v) } else { c }
         };
         let spec_str = |k, d| spec.get(k).and_then(Value::as_str).unwrap_or(d);
         let area = spec_str("screen_area", "edges");
@@ -499,7 +502,7 @@ impl Engine {
             // only what has a place on the screen takes colours from it, the rest stays dark
             let Some(own) = self.layout.get(&zone.id) else { return vec![[0.0; 3]; n] };
             let items = own.as_array().map_or(&[][..], Vec::as_slice);
-            let mut v: Vec<Rgb> = layout_points(zone, items, flag(spec, "reverse"))
+            let mut v: Vec<Rgb> = layout_points(zone, items)
                 .into_iter()
                 .map(|(x, y, h)| {
                     let hx = h / ASPECT;
@@ -539,6 +542,16 @@ impl Engine {
                 })
                 .collect()
         };
+        // "black": what is darker on the screen counts as black; from there to twice as
+        // bright it fades in, so nothing flickers at the edge, and above it nothing changes
+        let black = num(spec, "black", 0.0).clamp(0.0, 50.0) * 2.55;
+        if black > 0.0 {
+            for c in &mut target {
+                let level = c.iter().fold(0.0_f64, |a, v| a.max(*v));
+                let f = ((level - black) / black).clamp(0.0, 1.0);
+                *c = c.map(|v| v * f);
+            }
+        }
         let sat = num(spec, "saturation", 40.0) / 100.0;
         if sat != 0.0 {
             let f = 1.0 + 1.5 * sat;
@@ -649,6 +662,46 @@ mod tests {
         let f: Frame =
             Arc::new((0..W * H).flat_map(|i| if i % W < W / 2 { [255, 0, 0] } else { [0, 0, 255] }).collect());
         Engine { frames: Box::new(move || Some(f.clone())), ..Default::default() }
+    }
+
+    #[test]
+    fn dark_grey_on_the_screen_counts_as_black() {
+        let shown = |grey: u8, black: Value| {
+            let f: Frame = Arc::new(vec![grey; W * H * 3]);
+            let mut e = Engine { frames: Box::new(move || Some(f.clone())), ..Default::default() };
+            let spec =
+                json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "full", "black": black});
+            settled(&mut e, &zone(1, vec![1], "linear"), &spec)[0]
+        };
+        assert_eq!([shown(30, json!(0)), shown(30, Value::Null)], [30, 30], "off unless set");
+        assert_eq!([shown(20, json!(10)), shown(25, json!(10))], [0, 0]);
+        assert!((1..38).contains(&shown(38, json!(10))), "fades in");
+        assert_eq!(
+            [shown(52, json!(10)), shown(255, json!(10)), shown(255, json!(50))],
+            [52, 255, 255],
+            "bright stays"
+        );
+    }
+
+    #[test]
+    fn the_screen_as_a_negative() {
+        let mut e = halves(); // red on the left, blue on the right
+        let two = zone(2, vec![2], "linear");
+        let spec = |more: Value| {
+            let mut s = json!({"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "edges"});
+            s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            s
+        };
+        assert_eq!(settled(&mut e, &two, &spec(json!({"invert": true}))), [0, 255, 255, 255, 255, 0]);
+        let mut e = halves(); // the same samples, not inverted for another zone
+        settled(&mut e, &Zone { id: "other".into(), ..two.clone() }, &spec(json!({"invert": true})));
+        assert_eq!(settled(&mut e, &two, &spec(json!({}))), [255, 0, 0, 0, 0, 255]);
+        e.layout = Default::default();
+        assert_eq!(
+            settled(&mut e, &two, &spec(json!({"invert": true, "screen_area": "layout"}))),
+            [0; 6],
+            "no place: dark"
+        );
     }
 
     /// Run the screen effect long enough to follow the picture fully.
@@ -796,9 +849,39 @@ mod tests {
     }
 
     #[test]
+    fn parts_lie_on_the_screen_as_the_layout_editor_turned_them() {
+        let pts = |shape: Value, place: Value| {
+            let parts = crate::components::chain(&json!([{"shape": shape}]), &json!({})).unwrap();
+            let n = parts[0].points.len();
+            layout_points(&Zone { segments: vec![n], parts, ..zone(n, vec![], "linear") }, &[place])
+        };
+        let fan = |more: Value, rot: f64| {
+            let mut s = json!({"type": "ring", "leds": 4});
+            s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            pts(s, json!({"x": 0.5, "y": 0.5, "r": 0.1, "rot": rot}))
+        };
+        let near = |p: (f64, f64, f64), x: f64, y: f64| {
+            (p.0 - 0.5 - x * 0.1 / ASPECT).abs() < 1e-9 && (p.1 - 0.5 - y * 0.1).abs() < 1e-9
+        };
+        let plain = fan(json!({}), 0.0);
+        assert!(near(plain[0], 0.0, -1.0) && near(plain[1], 1.0, 0.0), "from the top clockwise");
+        let mirrored = fan(json!({"mirror": true}), 0.0);
+        assert!(near(mirrored[0], 0.0, -1.0) && near(mirrored[1], -1.0, 0.0), "the other way round");
+        assert!(near(fan(json!({"turn": 90}), 0.0)[0], 1.0, 0.0));
+        assert!(near(fan(json!({"turn": 90}), 90.0)[0], 0.0, 1.0), "turned on the screen as well");
+        let line = |mirror: bool| {
+            pts(
+                json!({"type": "line", "leds": 5, "mirror": mirror}),
+                json!({"x0": 0.0, "y0": 0.5, "x1": 1.0, "y1": 0.5}),
+            )
+        };
+        assert!((line(false)[0].0 - 0.1).abs() < 1e-9 && (line(true)[0].0 - 0.9).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_fan_pulled_into_an_oval() {
         let fan = zone(4, vec![4], "ring");
-        let pts = layout_points(&fan, &[json!({"x": 0.5, "y": 0.5, "r": 0.1, "ry": 0.3, "rot": 0})], false);
+        let pts = layout_points(&fan, &[json!({"x": 0.5, "y": 0.5, "r": 0.1, "ry": 0.3, "rot": 0})]);
         assert!((pts[0].1 - 0.2).abs() < 1e-9 && (pts[2].1 - 0.8).abs() < 1e-9, "LED 1 and 3 0.3 above and below");
         assert!((pts[1].0 - (0.5 + 0.1 / ASPECT)).abs() < 1e-9, "LED 2 still 0.1 to the side");
     }
@@ -845,7 +928,7 @@ mod tests {
         let old = json!({"z": [{"x0": 0.3, "y0": 0.5, "x1": 0.7, "y1": 0.5}]});
         let lay = resolve_screen_layout(std::slice::from_ref(&z), &old);
         assert_eq!(lay["z"][0], json!({"x": 0.5, "y": 0.5, "w": 0.4}));
-        let pts = layout_points(&z, lay["z"].as_array().unwrap(), false);
+        let pts = layout_points(&z, lay["z"].as_array().unwrap());
         assert!(pts[2].1 < pts[1].1 && pts[1].1 < pts[0].1, "the middle on top");
         assert!((pts[0].1 - pts[4].1).abs() < 1e-9 && pts[0].0 < pts[4].0, "both ends below, left to right");
         // round, not squeezed: as high as half its width

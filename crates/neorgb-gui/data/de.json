@@ -109,6 +109,8 @@
  "Color": "Farbe",
  "Colour": "Farbe",
  "Colour boost": "Farbverstärkung",
+ "Invert colours": "Farben umkehren",
+ "Off when darker than": "Aus, wenn dunkler als",
  "Colour cycle": "Farbwechsel",
  "Colour shift": "Farbwechsel",
  "Colour transition": "Farbübergang",
