@@ -143,9 +143,12 @@ Flickable {
 
         // ----------------------------------------------------------- targets
         Card {
+            id: zonesCard
             Layout.fillWidth: true
             title: qsTr("Zones")
             subtitle: qsTr("Click a zone to give it its own effect. The pencil sets what physically hangs on the device.")
+            // a click beside the tiles goes back to all zones; behind everything else on the card
+            MouseArea { parent: zonesCard; anchors.fill: parent; z: -1; onClicked: page.target = "" }
             Column {
                 width: parent.width
                 spacing: 12
