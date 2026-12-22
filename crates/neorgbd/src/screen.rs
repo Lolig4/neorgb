@@ -57,6 +57,14 @@ struct Inner {
     watched: Option<Instant>,
 }
 
+impl Inner {
+    /// Neither an effect nor the app has asked for the picture of late.
+    fn idle(&self) -> bool {
+        let old = |t: Option<Instant>, max| t.is_none_or(|t| t.elapsed() > max);
+        old(self.last_use, IDLE_STOP) && old(self.watched, WATCH)
+    }
+}
+
 pub struct Capture {
     token_file: PathBuf,
     inner: Arc<Mutex<Inner>>,
@@ -82,7 +90,8 @@ impl Capture {
     }
 
     /// The app shows the screen live: hand out the picture with every frame for a few
-    /// seconds.  Does not start the capture: that runs only while an effect uses it.
+    /// seconds.  Does not start the capture, that takes an effect; but one that runs goes on,
+    /// also while the test light of a picked part holds the effects.
     pub fn watch(&self) {
         self.inner.lock().unwrap().watched = Some(Instant::now());
     }
@@ -119,7 +128,7 @@ impl Capture {
     }
 
     fn idle(&self) -> bool {
-        self.inner.lock().unwrap().last_use.is_none_or(|t| t.elapsed() > IDLE_STOP)
+        self.inner.lock().unwrap().idle()
     }
 
     fn run(&self) {
@@ -241,7 +250,7 @@ impl Capture {
             let this = self.inner.clone();
             move |_| {
                 let g = this.lock().unwrap();
-                if g.again || g.last_use.is_none_or(|t| t.elapsed() > IDLE_STOP) {
+                if g.again || g.idle() {
                     l.quit();
                 }
             }
@@ -425,6 +434,15 @@ pub fn sample(frame: &[u8], x0: f64, y0: f64, x1: f64, y1: f64) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_watched_screen_goes_on_without_an_effect() {
+        let ago = |s| Instant::now().checked_sub(Duration::from_secs(s));
+        let idle = |last_use, watched| Inner { last_use, watched, ..Default::default() }.idle();
+        assert!(!idle(ago(0), None), "an effect runs");
+        assert!(!idle(ago(20), ago(2)), "the app watches");
+        assert!(idle(ago(20), ago(5)) && idle(None, None));
+    }
 
     #[test]
     fn sample_means_a_rectangle() {

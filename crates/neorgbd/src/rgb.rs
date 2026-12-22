@@ -2,7 +2,7 @@
 
 use crate::battery::{self, Charge};
 use crate::components;
-use crate::effects::{Engine, Zone, num, resolve_screen_layout, screen_zones};
+use crate::effects::{Engine, Zone, num, resolve_screen_layout};
 use crate::keyboard::{self, Grid};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
@@ -467,12 +467,7 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let test = counting(shared);
     let view = shared.view.lock().unwrap();
     if on_screen(&light, &view.zones) {
-        // only what the user put on the screen; the rest stays dark there (effects.rs)
-        let placed = screen_zones(&light);
-        let mut layout = resolve_screen_layout(&view.zones, &light["screen_layout"], &placed);
-        layout.retain(|id, _| placed.iter().any(|p| p == id || p.starts_with(&format!("{id}#"))));
-        engine.layout = layout;
-        engine.placed = placed;
+        engine.layout = resolve_screen_layout(&view.zones, &light["screen_layout"]);
     }
     drop(view);
     for d in devs.iter_mut().filter(|d| d.direct) {

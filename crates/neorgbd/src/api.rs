@@ -3,7 +3,7 @@
 
 use crate::config::BUILTIN;
 use crate::cooling::default_cfg;
-use crate::effects::{self, resolve_screen_layout};
+use crate::effects::resolve_screen_layout;
 use crate::homeassistant::{Client, parse_entities, test_connection};
 use crate::{CountTest, Shared, components, conflicts, keyboard, lighting, screen, sensors, wled};
 use serde_json::{Map, Value, json};
@@ -125,7 +125,6 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         "watch_screen" => s.screen.watch(),
         "set_screen_layout" => s.change(|c| {
             screen_layout(entry(&mut c["lighting"], "screen_layout", json!({})), p);
-            screen_zones(entry(&mut c["lighting"], "screen_zones", json!([])), p);
         }),
         "count_test" => {
             // "count": the first n LEDs light green; "parts": each part in its own colour;
@@ -445,19 +444,6 @@ fn screen_layout(lay: &mut Value, p: &Value) {
     }
 }
 
-/// `set_screen_layout` with `"add"` / `"remove"`: which zones the user put on the screen.  A
-/// zone taken off keeps its place, for when it comes back.
-fn screen_zones(list: &mut Value, p: &Value) {
-    let Some(list) = list.as_array_mut() else { return };
-    for id in p["add"].as_array().into_iter().flatten().filter(|v| v.is_string()) {
-        if !list.contains(id) {
-            list.push(id.clone());
-        }
-    }
-    let gone = p["remove"].as_array().cloned().unwrap_or_default();
-    list.retain(|id| !gone.contains(id));
-}
-
 fn profiles(l: &mut Value, method: &str, p: &Value) -> Result<()> {
     entry(l, "profiles", json!([]));
     if method == "save_profile" {
@@ -602,8 +588,7 @@ fn state(s: &Shared) -> Value {
         "effects": effects, "effect_order": effects.as_object().unwrap().keys().collect::<Vec<_>>(),
         "screen": {"running": screen.running, "live": screen.live, "error": screen.error,
                    "thumb": thumb, "w": screen::W, "h": screen::H},
-        "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"],
-                                               &effects::screen_zones(&config["lighting"])),
+        "screen_layout": resolve_screen_layout(&view.zones, &config["lighting"]["screen_layout"]),
         "kb_layouts": BUILTIN["kb_layouts"], "components": components::library(&config["lighting"]),
         "ha": s.ha.lock().unwrap().describe(&screen.error),
         "active_profile": lighting::active_profile(&config["lighting"]), "presets": BUILTIN["presets"],
@@ -839,10 +824,6 @@ mod tests {
         run("set_screen_layout", json!({"reset": ["a"]})).unwrap();
         let lay = s.cfg.lock().unwrap().data["lighting"]["screen_layout"].clone();
         assert!(lay["a"].is_null() && lay["b"].is_array(), "other zones keep their place");
-        run("set_screen_layout", json!({"add": ["a", "b", "a"]})).unwrap();
-        run("set_screen_layout", json!({"remove": ["a"]})).unwrap();
-        let l = s.cfg.lock().unwrap().data["lighting"].clone();
-        assert_eq!((l["screen_zones"].clone(), l["screen_layout"]["b"].is_array()), (json!(["b"]), true));
         assert_eq!(run("state", json!({})).unwrap()["kb_layouts"]["iso"], "ISO (Europe)");
     }
 
