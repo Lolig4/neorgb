@@ -153,9 +153,5 @@ Column {
 
     Text { visible: ds.shared.length > 0; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: ds.shared.map(function (t) { return qsTr(t) }).join(" ") }
 
-    RowLayout {
-        width: parent.width; spacing: 12
-        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: qsTr(ds.device.note || "") }
-        NButton { text: qsTr("Read again"); onClicked: backend.call("set_setting", { key: ds.key, reload: true }) }
-    }
+    Text { visible: !!ds.device.note; width: parent.width; wrapMode: Text.WordWrap; color: Theme.faint; font.pixelSize: 12; text: qsTr(ds.device.note || "") }
 }

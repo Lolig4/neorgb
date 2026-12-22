@@ -49,6 +49,14 @@ impl Dev<'_> {
         self.dev.info().device_type == DeviceType::Dram
     }
 
+    /// The device's zones with LEDs, if one zone of ours covers them all: a mouse is one light
+    /// here, though OpenRGB lists its wheel and its sides apart.
+    fn joined(&self) -> Option<Vec<&openrgb_sys::Zone>> {
+        let i = self.dev.info();
+        let used: Vec<_> = i.zones.iter().filter(|z| z.leds_count > 0).collect();
+        joins(i.device_type, &used).then_some(used)
+    }
+
     fn min_interval(&self) -> Duration {
         Duration::from_millis(if self.is_ram() { 15 } else { 0 })
     }
@@ -83,6 +91,15 @@ impl Dev<'_> {
         }
         d
     }
+}
+
+/// Whether the zones of a device become one: those of a mouse, one after the other in length
+/// that never changes.
+fn joins(kind: DeviceType, used: &[&openrgb_sys::Zone]) -> bool {
+    kind == DeviceType::Mouse
+        && used.len() > 1
+        && used.iter().all(|z| !z.resizable() && z.zone_type != ZoneType::Matrix)
+        && used.windows(2).all(|p| p[0].start_index + p[0].leds_count == p[1].start_index)
 }
 
 /// `(usb path, interface)` of a sysfs device path: `.../1-10.3:1.1/0003:...` -> `1-10.3`, 1.
@@ -368,6 +385,19 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
 fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
     let mut out = vec![];
     let info = d.dev.info();
+    if let Some(all) = d.joined() {
+        let leds = all.iter().map(|z| z.leds_count as usize).sum();
+        let zone = Zone {
+            id: format!("{}/z{}", d.key, all[0].index),
+            device: d.key.clone(),
+            name: d.label.clone(),
+            leds,
+            segments: vec![leds],
+            kind: "linear",
+            ..Default::default()
+        };
+        return vec![(all[0].index, zone)];
+    }
     let used: Vec<_> = info.zones.iter().filter(|z| d.count(z) > 0).collect();
     for z in &used {
         let name = if used.len() == 1 { d.label.clone() } else { format!("{} · {}", d.label, z.name) };
@@ -500,7 +530,21 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
             };
             if due && d.sent.get(index) != Some(&rgb) {
                 let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
-                match d.dev.set_zone_colors(*index, &colors) {
+                if d.joined().is_some() {
+                    d.sent.clear(); // what a test sent to them one by one
+                }
+                let sent = match d.joined() {
+                    None => d.dev.set_zone_colors(*index, &colors),
+                    Some(all) => {
+                        let mut left = colors.as_slice();
+                        all.iter().try_for_each(|z| {
+                            let (own, rest) = left.split_at(left.len().min(z.leds_count as usize));
+                            left = rest;
+                            d.dev.set_zone_colors(z.index, own)
+                        })
+                    }
+                };
+                match sent {
                     Ok(()) => changed = true,
                     Err(Error::StaleDevice) => shared.rescan.store(true, Ordering::Relaxed),
                     Err(e) => eprintln!("WARNING {}: {e}", zone.name),
@@ -598,6 +642,7 @@ fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>
         }
     }
     let mut changed = false;
+    let whole = d.joined().and_then(|_| d.zones.first()).map(|(_, z)| z.id.clone());
     for z in d.dev.info().zones.clone().iter().filter(|z| z.leds_count > 0) {
         let ours = d.key == *key && z.index == *zone;
         let lit = if ours { t.parts.as_slice() } else { &[] };
@@ -610,7 +655,8 @@ fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>
             }
             d.sent.insert(z.index, rgb.clone());
         }
-        preview.insert(format!("{}/z{}", d.key, z.index), rgb);
+        let id = whole.clone().unwrap_or_else(|| format!("{}/z{}", d.key, z.index));
+        preview.entry(id).or_default().extend(rgb);
     }
     if changed || d.last_write.elapsed() > Duration::from_secs(1) {
         if let Err(e) = d.dev.update_leds() {
@@ -729,6 +775,29 @@ mod tests {
         assert_eq!(renamed(&cfg, &present), []);
         // the old name is still around: not a rename
         assert_eq!(renamed(&json!({"devices": {"orgb:A:1": {}}}), &["orgb:A:1".into(), "orgb:B:1".into()]), []);
+    }
+
+    #[test]
+    fn the_lights_of_a_mouse_are_one_zone() {
+        let zone = |index, start_index, leds_count| openrgb_sys::Zone {
+            index,
+            name: String::new(),
+            zone_type: ZoneType::Linear,
+            leds_count,
+            leds_min: leds_count,
+            leds_max: leds_count,
+            start_index,
+            flags: 0,
+            matrix_height: 0,
+            matrix_width: 0,
+            matrix: vec![],
+        };
+        let (wheel, sides) = (zone(0, 0, 1), zone(1, 1, 4));
+        assert!(joins(DeviceType::Mouse, &[&wheel, &sides]));
+        assert!(!joins(DeviceType::Mouse, &[&wheel]) && !joins(DeviceType::Motherboard, &[&wheel, &sides]));
+        assert!(!joins(DeviceType::Mouse, &[&sides, &wheel]), "not in the order of the LEDs");
+        let header = openrgb_sys::Zone { leds_max: 9, flags: openrgb_sys::Zone::FLAG_RESIZABLE, ..zone(1, 1, 4) };
+        assert!(!joins(DeviceType::Mouse, &[&wheel, &header]));
     }
 
     #[test]

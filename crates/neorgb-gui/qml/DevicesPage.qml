@@ -227,12 +227,17 @@ Flickable {
                                   : dc.dev.kind === "amdgpu_fan" || dc.dev.kind === "nvidia_fan" ? qsTr("Off: the graphics card controls itself. Speeds stay visible under “Cooling”.")
                                   : qsTr("Off: the BIOS is in control. Speeds stay visible under “Cooling”.") }
                     }
-                    RowLayout {
-                        visible: !dc.off && (dc.dev.zones || []).length > 0
-                        width: Math.min(parent.width, 720); spacing: 24
-                        Text { text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13 }
-                        NSlider { Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.devCfg(dc.dev.key).min_brightness || 0
+                    RowLayout {        // the last row, with "Read again" in the corner of the card
+                        id: foot
+                        readonly property bool dims: (dc.dev.zones || []).length > 0
+                        readonly property bool reads: !!page.settingsOf(dc.dev, dc.charge)
+                        visible: !dc.off && (dims || reads)
+                        width: parent.width; spacing: 24
+                        Text { visible: foot.dims; text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13 }
+                        NSlider { visible: foot.dims; Layout.fillWidth: true; Layout.maximumWidth: 560; from: 0; to: 100; suffix: " %"; set: page.devCfg(dc.dev.key).min_brightness || 0
                             onPressedChanged: if (!pressed) backend.call("set_device", { key: dc.dev.key, min_brightness: Math.round(value), restart: false }) }
+                        Item { Layout.fillWidth: true }
+                        NButton { visible: foot.reads; text: qsTr("Read again"); onClicked: backend.call("set_setting", { key: dc.dev.key, reload: true }) }
                     }
                 }
             }
