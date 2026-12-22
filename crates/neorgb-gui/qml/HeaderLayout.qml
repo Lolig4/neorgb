@@ -40,7 +40,7 @@ Popup {
     background: Rectangle { radius: 16; color: Theme.card; border.color: Theme.line }
 
     function openFor(id) { work = null; zoneId = id; white = []; sel = -1; open(); light() }
-    onClosed: { flush(); work = null; sel = -1; backend.call("count_test", {}) }
+    onClosed: { flush(); dropEmpty(); work = null; sel = -1; backend.call("count_test", {}) }
     // send what is still being typed: the shape (it waits for a pause) and the name
     function flush() {
         shapeEd.flush()
@@ -72,8 +72,12 @@ Popup {
         var c = comp(it.component), n = itemName(it)
         return /\d+ LED/.test(n) && (!it.shape || shapeLeds(it.shape) === shapeLeds(c ? c.shape : null)) ? n : n + " · " + itemLeds(it) + " LEDs"
     }
+    // a part without LEDs (set freely, none set yet) is only here, while it is picked: the
+    // service keeps the chain it has until the part has some, or goes with dropEmpty()
+    readonly property bool empty: !!picked && itemLeds(picked) === 0
+    function dropEmpty() { if (empty) move(sel, -1) }
     function save(c) {
-        backend.call("set_chain", { key: devKey, zone: index, chain: c })
+        if (c.every(function (it) { return itemLeds(it) > 0 })) backend.call("set_chain", { key: devKey, zone: index, chain: c })
         if (!c.length) c = preset
         work = c
         light(c)   // the test goes on with the new parts
@@ -111,6 +115,7 @@ Popup {
     // a saved part, or (c null) a new one to shape in the editor
     function add(c) {
         flush()
+        dropEmpty()
         if (c ? shapeLeds(c.shape) > free : free < 1) { full.restart(); return }
         var it = c ? { component: c.id } : { shape: { type: "line", leds: Math.min(20, free) } }
         var c2 = chain.concat([it])
@@ -131,7 +136,12 @@ Popup {
     readonly property var origin: picked ? comp(picked.component) : null
     // shape: given when the chain does not have the new part yet
     // pick part i (-1: none) and light only it, its first LED white unless one of it is already
-    function select(i) { pick(i, chain); light() }
+    function select(i) {
+        flush()
+        if (empty && i !== sel) { if (i > sel) i--; dropEmpty() }
+        pick(i, chain)
+        light()
+    }
     function pick(i, c, shape) {
         if (i !== sel) flush()     // what was typed belongs to the part picked so far
         sel = i
@@ -306,9 +316,9 @@ Popup {
                             Item { Layout.fillWidth: true }
                             // an own part saved before: change it everywhere, or keep it and save a copy
                             NButton { visible: !!pop.origin && !!pop.origin.own; text: qsTr("Save")
-                                enabled: !!pop.picked && (!!pop.picked.shape || !!pop.picked.name)
+                                enabled: !!pop.picked && !pop.empty && (!!pop.picked.shape || !!pop.picked.name)
                                 onClicked: pop.store(false) }
-                            NButton { text: qsTr("Save as new"); onClicked: pop.store(true) }
+                            NButton { text: qsTr("Save as new"); enabled: !pop.empty; onClicked: pop.store(true) }
                             // changes count already: this only closes the editor (saving is for templates)
                             NButton { text: qsTr("Done"); primary: true; onClicked: pop.select(-1) }
                         }

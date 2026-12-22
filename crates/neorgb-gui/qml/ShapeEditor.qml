@@ -37,6 +37,7 @@ ColumnLayout {
         points = s.type === "free" ? s.points.slice() : []
         turn = s.turn || 0; mirror = !!s.mirror; mirrorSw.checked = mirror
         loading = false
+        had = leds_() || had
         sent = JSON.stringify(shape())
     }
     // what the part has: a part that is only looked at is not sent again
@@ -69,9 +70,11 @@ ColumnLayout {
     }
     // another kind keeps about as many LEDs as before, never more than may be: a grid of 8 x 4
     // behind other parts would overrun the header at once
+    property int had: 8             // the last count above none: "Set freely" starts with none
     function switchTo(t) {
         if (t === type) return
-        var n = Math.max(1, Math.min(leds_() || 8, limit))
+        had = leds_() || had
+        var n = Math.max(1, Math.min(had, limit))
         loading = true
         type = t
         if (t === "ring" || t === "line" || t === "arc") leds.value = n
@@ -82,7 +85,8 @@ ColumnLayout {
         loading = false
         if (fitsNow()) settle.restart()
     }
-    function fitsNow() { var n = leds_(); return n > 0 && n <= limit }
+    // set freely it may be none for now: whoever holds it shows that too
+    function fitsNow() { var n = leds_(); return (n > 0 || type === "free") && n <= limit }
     readonly property int count: { var _ = look; return leds_() }
     onLookChanged: {
         if (loading) return
