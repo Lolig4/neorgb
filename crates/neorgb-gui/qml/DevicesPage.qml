@@ -540,10 +540,8 @@ Flickable {
                     onEditingFinished: if (text.trim() !== dev.name) backend.call("rename_wled", { key: dev.key, name: text.trim() })
                 }
                 NButton {
-                    readonly property var zone: (page.st.zones || []).find(function (z) { return z.id === (dev.zones || [])[0] }) || null
-                    readonly property var chain: (page.devCfg(dev.key).chains || {})["0"] || (zone && zone.preset) || []
                     visible: (dev.zones || []).length > 0
-                    text: chain.length > 1 ? qsTr("%1 parts · edit layout").arg(chain.length) : qsTr("Edit layout")
+                    text: qsTr("Edit layout")
                     onClicked: page.win.openHeaderLayout(dev.zones[0])
                 }
                 NButton { text: qsTr("Open WLED interface"); onClicked: Qt.openUrlExternally(dev.path) }
@@ -614,26 +612,18 @@ Flickable {
             spacing: 10
             Text { text: qsTr("Connected through OpenRGB · %1").arg(page.shownPath(dev.path)); color: Theme.muted; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
             Repeater {
-                model: (page.st.zones || []).filter(function (z) { return z.device === dev.key && !!z.keyboard })
-                Row {
-                    spacing: 12
-                    NButton { text: qsTr("Set up keyboard …"); primary: true; onClicked: page.win.openKeyboard(modelData.id, 3) }
-                    Text { anchors.verticalCenter: parent.verticalCenter; color: Theme.faint; font.pixelSize: 12
-                        text: qsTr("Arranges the LEDs like the real keys, for the screen effect and gradients.")
-                        width: Math.max(0, parent.parent.width - x); wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                }
-            }
-            Repeater {
                 model: dev.orgb_zones || []
                 Row {
                     id: zrow
                     spacing: 12
-                    // the parts set up under Lighting may use at most this count
                     readonly property var zone: (page.st.zones || []).find(function (z) { return z.id === dev.key + "/z" + modelData.index }) || null
-                    readonly property var chain: ((page.devCfg(dev.key).chains || {})[String(modelData.index)]) || (zone && zone.preset) || []
                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: 220; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                     Text { text: modelData.count + " LEDs"; color: modelData.count ? Theme.muted : Theme.faint; font.pixelSize: 13; width: 80; anchors.verticalCenter: parent.verticalCenter }
-                    NButton { visible: zrow.chain.length > 0; text: zrow.chain.length === 1 ? qsTr("Edit layout") : qsTr("%1 parts · edit layout").arg(zrow.chain.length); onClicked: page.win.openHeaderLayout(dev.key + "/z" + modelData.index) }
+                    Item {          // keeps its place without the button, so that the counts stand below each other
+                        width: edit.width; height: edit.height
+                        NButton { id: edit; visible: !!zrow.zone && zrow.zone.leds > 1; text: zrow.zone && zrow.zone.keyboard ? qsTr("Set up keyboard …") : qsTr("Edit layout")
+                            onClicked: if (zrow.zone.keyboard) page.win.openKeyboard(zrow.zone.id, 3); else page.win.openHeaderLayout(zrow.zone.id) }
+                    }
                     SpinBox {
                         id: zs
                         visible: modelData.max > modelData.min

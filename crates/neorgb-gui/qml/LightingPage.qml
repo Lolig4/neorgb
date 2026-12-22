@@ -157,16 +157,45 @@ Flickable {
                 width: parent.width
                 spacing: 12
                 Chip { text: qsTr("All (global effect)"); selected: page.target === ""; onClicked: page.target = "" }
-                Flow {
-                    width: parent.width; spacing: 12
+                Item {
+                    id: tiles
+                    width: parent.width; height: Math.max(0, grid.rows * (cellH + gap) - gap)
+                    // A grid without holes: a tile is 1, 2 or 4 cells wide and 1 or 2 high, and goes
+                    // to the first free place, so that later ones fill what earlier ones left.
+                    readonly property int gap: 12
+                    readonly property int cellH: 60
+                    readonly property int cols: 2 * Math.max(1, Math.floor((width + gap) / 312))
+                    readonly property real cellW: (width - gap * (cols - 1)) / cols
+                    function wide(z) { return z.kind === "ring" ? 1 : z.kind === "linear" && z.leds > 40 ? Math.min(4, cols) : 2 }
+                    function high(z) {      // more than a bar to draw
+                        return z.kind === "ring" || z.kind === "matrix" || (z.parts || []).some(function (p) { return p.kind !== "linear" || p.size[1] > 1 }) ? 2 : 1 }
+                    readonly property var grid: {
+                        var taken = {}, spots = [], rows = 0
+                        ;(st.zones || []).forEach(function (z) {
+                            if (z.cfg.dark) { spots.push(null); return }     // light switched off under Devices
+                            var w = wide(z), h = high(z), step = Math.min(w, 2)     // short ones stay in pairs
+                            for (var y = 0, spot = null; !spot; y++)
+                                for (var x = 0; x + w <= cols && !spot; x += step) {
+                                    var free = true
+                                    for (var i = 0; i < w * h && free; i++) free = !taken[(y + Math.floor(i / w)) * cols + x + i % w]
+                                    if (free) spot = { x: x, y: y, w: w, h: h }
+                                }
+                            for (var k = 0; k < w * h; k++) taken[(spot.y + Math.floor(k / w)) * cols + spot.x + k % w] = true
+                            rows = Math.max(rows, spot.y + h)
+                            spots.push(spot)
+                        })
+                        return { spots: spots, rows: rows }
+                    }
                     Repeater {
                         model: st.zones || []
                         Rectangle {
+                            readonly property var spot: tiles.grid.spots[index] || null
                             property bool sel: page.target === modelData.id
-                            visible: !modelData.cfg.dark     // light switched off under Devices
-                            width: modelData.kind === "ring" ? 150 : 300
-                            // as much room below the LEDs as on their left (the drawing keeps 3 px itself)
-                            height: tileCol.y + tileCol.implicitHeight + 9
+                            visible: !!spot
+                            x: spot ? spot.x * (tiles.cellW + tiles.gap) : 0
+                            y: spot ? spot.y * (tiles.cellH + tiles.gap) : 0
+                            width: spot ? spot.w * (tiles.cellW + tiles.gap) - tiles.gap : 0
+                            height: spot ? spot.h * (tiles.cellH + tiles.gap) - tiles.gap : 0
                             radius: 12
                             color: sel ? Theme.cardHi : Theme.panel
                             border.color: sel ? Theme.accent : Theme.line
@@ -174,17 +203,17 @@ Flickable {
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.target = modelData.id }
                             Column {
                                 id: tileCol
-                                x: 12; y: 10; width: parent.width - 24; spacing: 6
+                                x: 12; y: 9; width: parent.width - 24; spacing: 3
                                 Row {
                                     id: tileHead
-                                    width: parent.width
+                                    width: parent.width; height: 18
                                     readonly property bool editable: page.layoutKind(modelData) !== ""
                                     readonly property bool open: editable && page.noLayout(modelData)
-                                    Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50 - (tileHead.editable ? 26 : 0); elide: Text.ElideRight }
-                                    Text { text: modelData.cfg.follow === false ? qsTr("own") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
+                                    Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - ownText.width - (tileHead.editable ? 24 : 0); elide: Text.ElideRight }
+                                    Text { id: ownText; text: modelData.cfg.follow === false ? qsTr("own") : ""; color: Theme.accent2; font.pixelSize: 11; width: text ? implicitWidth + 8 : 0; horizontalAlignment: Text.AlignRight }
                                     Rectangle {
                                         visible: tileHead.editable
-                                        width: 22; height: 22; radius: 6; y: -3; x: 4
+                                        width: 22; height: 22; radius: 6; y: -3
                                         color: editMa.containsMouse ? Theme.cardHi : "transparent"
                                         Image { anchors.centerIn: parent; source: tileHead.open ? "../icons/edit-open.svg" : "../icons/edit.svg"; sourceSize: Qt.size(14, 14); opacity: editMa.containsMouse || tileHead.open ? 1 : 0.6 }
                                         MouseArea { id: editMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -193,7 +222,7 @@ Flickable {
                                         ToolTip.text: tileHead.open ? qsTr("No layout set up yet") : page.layoutKind(modelData) === "keys" ? qsTr("Keyboard setup") : qsTr("Edit layout")
                                     }
                                 }
-                                LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
+                                LedPreview { width: parent.width; height: Math.max(22, tileCol.parent.height - 38); hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
                                         keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1]; parts: modelData.parts || null }
                             }
                         }

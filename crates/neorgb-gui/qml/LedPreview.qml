@@ -23,6 +23,7 @@ Canvas {
     // hidden pages stay alive in the StackLayout: only paint what is on screen
     onHexChanged: if (visible) requestPaint()
     onWidthChanged: if (visible) requestPaint()
+    onHeightChanged: if (visible) requestPaint()
     onVisibleChanged: if (visible) requestPaint()
     onKeysChanged: if (visible) requestPaint()
     onPartsChanged: if (visible) requestPaint()
@@ -44,7 +45,7 @@ Canvas {
     onPaint: {
         var c = getContext("2d"), h = hex; c.reset()
         var n = leds, segs = (segments && segments.length) ? segments : [n]
-        if (!n) return
+        if (!n || width <= 0 || height <= 0) return
         if (mixed) {
             // natural widths: rings and shapes as boxes of their proportions, strips by their length
             var gap = 10, hh = height - 6, widths = parts.map(function (p) {
@@ -91,12 +92,12 @@ Canvas {
                 x0 += pw + gap * f; first += pt.leds
             }
         } else if (keyboard) {
-            var u = Math.min(width / kbsize[0], height / kbsize[1])
+            var u = Math.min(width / kbsize[0], (height - 4) / kbsize[1])     // 4 px below the name
             for (var k = 0; k < keys.length; k++) {
                 var kk = keys[k]
                 if (!kk) continue
                 c.fillStyle = col(h, k)
-                c.fillRect(kk[0] * u + 0.5, kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
+                c.fillRect(kk[0] * u + 0.5, 4 + kk[1] * u + 0.5, Math.max(1, kk[2] * u - 1), Math.max(1, kk[3] * u - 1))
             }
         } else if (kind === "ring") {
             var size = height - 6, gap = 10, idx = 0
