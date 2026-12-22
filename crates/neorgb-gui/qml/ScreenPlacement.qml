@@ -125,6 +125,7 @@ Popup {
                 screen: pop.st.screen || ({})
                 reversed: pop.reversed
                 onCommit: function (l) { backend.call("set_screen_layout", { layout: l }) }
+                onMark: function (z, l) { backend.call("identify", { zone: z, leds: l, mark: true, seconds: 10 }) }
             }
             Text {
                 visible: !pop.zones.length

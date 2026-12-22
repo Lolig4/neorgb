@@ -30,12 +30,14 @@ pub const MAX_LEDS: usize = 600;
 pub struct Part {
     pub name: String,
     pub component: String,
-    /// "ring", "linear" or "custom".
+    /// "ring", "linear" (a straight strip), "arc" or "custom".
     pub kind: &'static str,
     /// Position of each LED in the part's box, 0..1 across and down.
     pub points: Vec<[f64; 2]>,
     /// The box's proportions.
     pub size: [f64; 2],
+    /// An arc: the bow from its first LED to its last, to draw it round; else empty.
+    pub path: Vec<[f64; 2]>,
 }
 
 impl Part {
@@ -43,11 +45,23 @@ impl Part {
         self.points.len()
     }
 
+    /// From one LED to the next, in units of `size`: the closest pair of neighbours on the wire,
+    /// at most 1 (the cell of a grid).
+    pub fn gap(&self) -> f64 {
+        let [w, h] = self.size;
+        let apart = |p: &[[f64; 2]]| ((p[1][0] - p[0][0]) * w).hypot((p[1][1] - p[0][1]) * h);
+        self.points.windows(2).map(apart).filter(|d| *d > 1e-6).fold(1.0, f64::min)
+    }
+
     pub fn describe(&self) -> Value {
         let round = |v: f64| (v * 1e4).round() / 1e4;
-        let points: Vec<[f64; 2]> = self.points.iter().map(|p| p.map(round)).collect();
-        json!({"name": self.name, "component": self.component, "kind": self.kind, "leds": self.leds(),
-               "points": points, "size": self.size})
+        let rounded = |l: &[[f64; 2]]| l.iter().map(|p| p.map(round)).collect::<Vec<_>>();
+        let mut d = json!({"name": self.name, "component": self.component, "kind": self.kind, "leds": self.leds(),
+               "points": rounded(&self.points), "size": self.size});
+        if !self.path.is_empty() {
+            d["path"] = json!(rounded(&self.path));
+        }
+        d
     }
 }
 
@@ -58,19 +72,20 @@ fn count(v: &Value, key: &str) -> Option<usize> {
 /// An arc of `span` degrees, open at the bottom: LED 1 at its left end, then clockwise, each
 /// the angle runs from the first LED to the last.  Mirrored it runs from the right end; turned it turns on
 /// its circle like a ring, by any angle.  The box fits the arc as it then lies.
-fn arc(n: usize, span: f64, turn: f64, mirror: bool) -> (Vec<[f64; 2]>, [f64; 2]) {
-    let at = |i: usize| {
-        let f = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.5 };
+fn arc(n: usize, span: f64, turn: f64, mirror: bool) -> Part {
+    let at = |f: f64| {
         let a = -span / 2.0 + span * f;
         let a = (if mirror { -a } else { a } + turn).to_radians();
         [a.sin(), -a.cos()]
     };
-    let pts: Vec<[f64; 2]> = (0..n).map(at).collect();
+    let pts: Vec<[f64; 2]> = (0..n).map(|i| at(if n > 1 { i as f64 / (n - 1) as f64 } else { 0.5 })).collect();
+    let bow: Vec<[f64; 2]> = (0..=48).map(|i| at(i as f64 / 48.0)).collect();
     let pad = 0.15;
     let lo = |k: usize| pts.iter().map(|p| p[k]).fold(f64::MAX, f64::min) - pad;
     let hi = |k: usize| pts.iter().map(|p| p[k]).fold(f64::MIN, f64::max) + pad;
     let (x0, y0, w, h) = (lo(0), lo(1), hi(0) - lo(0), hi(1) - lo(1));
-    (pts.iter().map(|p| [(p[0] - x0) / w, (p[1] - y0) / h]).collect(), [w, h])
+    let norm = |l: &[[f64; 2]]| l.iter().map(|p| [(p[0] - x0) / w, (p[1] - y0) / h]).collect();
+    Part { kind: "arc", points: norm(&pts), path: norm(&bow), size: [w, h], ..Default::default() }
 }
 
 fn ring(n: usize, r: f64) -> impl Iterator<Item = [f64; 2]> {
@@ -130,8 +145,7 @@ fn unturned(s: &Value, leds: Option<usize>) -> Result<Part, String> {
         "arc" => {
             let k = leds.map_or_else(|| n("leds"), Ok)?;
             let span = s["span"].as_f64().unwrap_or(180.0).clamp(10.0, 360.0);
-            let (points, size) = arc(k, span, s["turn"].as_f64().unwrap_or(0.0), s["mirror"] == true);
-            part("linear", points, size)
+            Ok(arc(k, span, s["turn"].as_f64().unwrap_or(0.0), s["mirror"] == true))
         }
         "line" => {
             let k = leds.map_or_else(|| n("leds"), Ok)?;
@@ -358,10 +372,13 @@ mod tests {
     #[test]
     fn arcs() {
         let p = shape(&json!({"type": "arc", "leds": 3, "span": 180}), None).unwrap();
-        assert_eq!((p.kind, p.leds()), ("linear", 3));
+        assert_eq!((p.kind, p.leds()), ("arc", 3));
         assert!(p.points[0][0] < 0.2 && p.points[2][0] > 0.8, "from the left end to the right");
         assert!((p.points[1][0] - 0.5).abs() < 1e-9 && p.points[1][1] < p.points[0][1], "the middle on top");
         assert!(p.size[0] > p.size[1], "a half circle is wider than high");
+        assert_eq!((p.path[0], p.path[24], p.path[48]), (p.points[0], p.points[1], p.points[2]), "the bow");
+        assert_eq!(p.describe()["path"].as_array().unwrap().len(), 49);
+        assert!(shape(&json!({"type": "ring", "leds": 3}), None).unwrap().describe()["path"].is_null());
         let p = shape(&json!({"type": "arc", "leds": 3, "span": 180, "turn": 90}), None).unwrap();
         assert!(p.points[0][1] < 0.2 && p.points[2][1] > 0.8 && p.size[1] > p.size[0], "a quarter on: top to bottom");
         let p = shape(&json!({"type": "arc", "leds": 3, "span": 180, "mirror": true}), None).unwrap();

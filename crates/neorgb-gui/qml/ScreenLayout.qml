@@ -21,6 +21,21 @@ Item {
     property var reversed: ({})     // {zone id: bool}
     property string selected: ""
     signal commit(var layout)
+    // the one being dragged lights green, here and on the PC: these LEDs of the zone, none: over
+    signal mark(string zone, var leds)
+    property string marked: ""
+    function markDragged() {
+        var z = drag ? zoneOf(drag.zone) : null
+        if (marked && (!z || z.id !== marked)) mark(marked, [])
+        marked = z ? z.id : ""
+        if (!z) return
+        var segs = segsOf(z), whole = z.kind === "matrix", from = 0, leds = []
+        for (var s = 0; !whole && s < drag.seg; s++) from += segs[s]
+        for (var i = 0; i < (whole ? z.leds : segs[drag.seg]); i++) leds.push(from + i)
+        mark(z.id, leds)
+    }
+    onDragChanged: markDragged()
+    Timer { interval: 5000; repeat: true; running: !!ed.drag; onTriggered: ed.markDragged() }   // it ends by itself after a while
     property string hot: ""         // last one touched, drawn highlighted
     property var over: null         // under the mouse: {zone, seg}
     property var act: null          // last one pressed: {zone, seg}; its tools float beside it
@@ -131,8 +146,9 @@ Item {
     Timer { id: wheelDone; interval: 350; onTriggered: ed.send() }
 
     // how segment s is placed: "ring", "linear", "matrix" (a keyboard) or "custom" (an own part
-    // in its box); a header set up part by part has the kind of each part
-    function segKind(z, s) { return z.parts && z.parts[s] ? z.parts[s].kind : (z.kind === "ring" || z.kind === "matrix" ? z.kind : "linear") }
+    // or an arc in its box); a header set up part by part has the kind of each part
+    function isArc(z, s) { return !!z.parts && !!z.parts[s] && z.parts[s].kind === "arc" }
+    function segKind(z, s) { return isArc(z, s) ? "custom" : z.parts && z.parts[s] ? z.parts[s].kind : (z.kind === "ring" || z.kind === "matrix" ? z.kind : "linear") }
     function boxy(z, s) { var k = segKind(z, s); return k === "matrix" || k === "custom" }
     // box of a keyboard or own part in pixels: [left, top, width, height, px per unit across, down];
     // "h" is only set once it was stretched, without it the proportions hold
@@ -305,7 +321,7 @@ Item {
                     for (var k = 0; k < z.keys.length; k++) {
                         var kk = z.keys[k]
                         if (!kk) continue
-                        c.fillStyle = ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u, kr[1] + (kk[1] + kk[3] / 2) * v, hex, k)
+                        c.fillStyle = mine ? "#00ff00" : ed.shot(kr[0] + (kk[0] + kk[2] / 2) * u, kr[1] + (kk[1] + kk[3] / 2) * v, hex, k)
                         c.fillRect(kr[0] + kk[0] * u + 1, kr[1] + kk[1] * v + 1, kk[2] * u - 2, kk[3] * v - 2)
                     }
                     c.globalAlpha = 1
@@ -329,7 +345,22 @@ Item {
                         for (var pc = 0; pc < 4; pc++)
                             c.fillRect(pr[0] - 4 + (pc % 2) * (pr[2] + 8) - 5, pr[1] - 4 + (pc >> 1) * (pr[3] + 8) - 5, 10, 10)
                         lx = pr[0] + pr[2] / 2; ly = pr[1] - 9; room = Math.max(60, pr[2])
-                        dot = Math.max(2, Math.min(5, Math.min(pr[4], pr[5]) * 0.35))
+                        // no wider than the way to the next LED; an arc also has its bow
+                        var near = Math.min(pr[4], pr[5])
+                        for (var pn = 1; pn < pts.length; pn++) {
+                            var way = Math.hypot(pts[pn][0] - pts[pn - 1][0], pts[pn][1] - pts[pn - 1][1])
+                            if (way > 0) near = Math.min(near, way)
+                        }
+                        dot = Math.max(2, Math.min(5, near * 0.35))
+                        if (ed.isArc(z, s) && pts.length > 1) {
+                            var bow = z.parts[s].path || z.parts[s].points
+                            c.beginPath()
+                            for (var pl = 0; pl < bow.length; pl++) {
+                                var bx = pr[0] + bow[pl][0] * pr[2], by = pr[1] + bow[pl][1] * pr[3]
+                                if (pl) c.lineTo(bx, by); else c.moveTo(bx, by)
+                            }
+                            c.stroke()
+                        }
                     } else if (kind === "ring") {
                         var rb = ed.ringRect(it)
                         c.beginPath(); c.ellipse(rb[0], rb[1], rb[2], rb[3]); c.stroke()
@@ -346,7 +377,7 @@ Item {
                         room = Math.max(60, Math.hypot((it.x1 - it.x0) * width, (it.y1 - it.y0) * height) + 20)
                     }
                     for (var i = 0; i < pts.length; i++) {
-                        c.fillStyle = ed.shot(pts[i][0], pts[i][1], hex, idx + i)
+                        c.fillStyle = mine ? "#00ff00" : ed.shot(pts[i][0], pts[i][1], hex, idx + i)
                         c.beginPath(); c.arc(pts[i][0], pts[i][1], dot, 0, Math.PI * 2); c.fill()
                         c.strokeStyle = ed.rim(pts[i][0], pts[i][1]); c.lineWidth = 2; c.stroke()   // apart from the picture
                     }

@@ -100,7 +100,8 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.change(|c| saved_effects(&mut c["lighting"], method, p))?
         }
         "identify" => {
-            // with "leds" those shine white and the rest stays dark; an empty list ends it
+            // with "leds" those shine white and the rest stays dark, or with "mark": true they shine
+            // green and the rest goes on with its effect; an empty list ends it
             let until = Instant::now() + Duration::from_secs_f64(p["seconds"].as_f64().unwrap_or(4.0).clamp(0.0, 60.0));
             let zone = text(p, "zone")?.to_string();
             let leds: Option<Vec<usize>> =
@@ -109,7 +110,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             if leds.as_ref().is_some_and(Vec::is_empty) {
                 g.remove(&zone);
             } else {
-                g.insert(zone, (until, leds));
+                g.insert(zone, (until, leds, p["mark"] == true));
             }
         }
         "set_keymap" => {
@@ -817,6 +818,9 @@ mod tests {
         let run = |m: &str, p: Value| call(&s, m, &p);
         run("identify", json!({"zone": "k", "leds": [3], "seconds": 30})).unwrap();
         assert_eq!(s.identify.lock().unwrap()["k"].1, Some(vec![3]));
+        assert!(!s.identify.lock().unwrap()["k"].2);
+        run("identify", json!({"zone": "k", "leds": [3], "mark": true})).unwrap();
+        assert!(s.identify.lock().unwrap()["k"].2);
         run("identify", json!({"zone": "k", "leds": []})).unwrap();
         assert!(s.identify.lock().unwrap().is_empty(), "an empty list ends it");
         assert!(run("set_keymap", json!({"zone": "k", "layout": "dvorak"})).is_err());

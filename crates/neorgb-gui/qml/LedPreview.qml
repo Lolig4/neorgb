@@ -68,11 +68,12 @@ Canvas {
                         c.beginPath(); c.arc(x0 + pw / 2, py + ph / 2, Math.min(pw, ph) * 0.42, 0, Math.PI * 2); c.stroke()
                     }
                     // strips and arcs: the line through their LEDs, from the first to the last
-                    if (pt.kind === "linear" && pt.points.length > 1) {
+                    if ((pt.kind === "linear" || pt.kind === "arc") && pt.points.length > 1) {
                         c.strokeStyle = "#353c4e"; c.lineWidth = 2     // a bit lighter than in the editor: the tile is lighter
                         c.beginPath()
-                        for (var qi = 0; qi < pt.points.length; qi++) {
-                            var qx = x0 + pt.points[qi][0] * pw, qy = py + pt.points[qi][1] * ph
+                        var way = pt.path || pt.points      // an arc: round, not from LED to LED
+                        for (var qi = 0; qi < way.length; qi++) {
+                            var qx = x0 + way[qi][0] * pw, qy = py + way[qi][1] * ph
                             if (qi) c.lineTo(qx, qy); else c.moveTo(qx, qy)
                         }
                         c.stroke()

@@ -42,8 +42,8 @@ pub struct View {
 }
 
 /// Until when a zone lights up, and which LEDs: None makes all of them blink, a list
-/// lets those shine white while the rest stays dark.
-pub type Identify = (Instant, Option<Vec<usize>>);
+/// lets those shine white while the rest stays dark, or (true) green while the rest goes on.
+pub type Identify = (Instant, Option<Vec<usize>>, bool);
 
 /// Device key, zone index, LEDs per part, until when.  The parts light up one after the
 /// other in their own colour, the first one green; everything else stays dark.

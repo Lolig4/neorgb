@@ -182,9 +182,10 @@ fn round4(v: f64) -> Value {
 
 impl Zone {
     /// How segment `s` is placed: "ring", "linear", "matrix" (the whole keyboard) or
-    /// "custom" (an own part in its box).
+    /// "custom" (an own part or an arc in its box).
     pub fn seg_kind(&self, s: usize) -> &'static str {
         match self.parts.get(s) {
+            Some(p) if p.kind == "arc" => "custom",
             Some(p) => p.kind,
             None if self.kind == "ring" || self.kind == "matrix" => self.kind,
             None => "linear",
@@ -243,8 +244,19 @@ pub fn resolve_screen_layout(zones: &[Zone], stored: &Value, placed: &[String]) 
         let mine = stored[&z.id].as_array();
         let items = dflt.remove(&z.id).unwrap_or_default();
         let items = items.as_array().into_iter().flatten().enumerate().map(|(i, d)| {
-            let own = mine.and_then(|m| m.get(i)).filter(|it| it.get(want(i)).is_some_and(Value::is_number));
-            own.unwrap_or(d).clone()
+            let Some(own) = mine.and_then(|m| m.get(i)) else { return d.clone() };
+            if own.get(want(i)).is_some_and(Value::is_number) {
+                return own.clone();
+            }
+            // placed as a strip before (arcs were): the box goes there, as wide as it was long
+            let at = |k: &str| own.get(k).and_then(Value::as_f64);
+            match (want(i), at("x0"), at("y0"), at("x1"), at("y1")) {
+                ("w", Some(x0), Some(y0), Some(x1), Some(y1)) => {
+                    let w = (x1 - x0).hypot((y1 - y0) / ASPECT).max(0.05);
+                    json!({"x": round4((x0 + x1) / 2.0), "y": round4((y0 + y1) / 2.0), "w": round4(w)})
+                }
+                _ => d.clone(),
+            }
         });
         out.insert(z.id.clone(), items.collect());
     }
@@ -293,7 +305,8 @@ pub fn layout_points(zone: &Zone, items: &[Value], reverse: bool) -> Vec<(f64, f
             let w = get(it, "w", 0.3);
             let h = Some(get(it, "h", 0.0)).filter(|h| *h > 0.0).unwrap_or(w * ASPECT * ph / pw);
             let (x0, y0) = (get(it, "x", 0.5) - w / 2.0, get(it, "y", 0.5) - h / 2.0);
-            let spot = (h / ph).min(w * ASPECT / pw) * 0.5; // half an LED's cell, of the height
+            // half the way to the next LED, of the height
+            let spot = (h / ph).min(w * ASPECT / pw) * zone.parts[s].gap() * 0.5;
             for p in &zone.parts[s].points {
                 pts.push((x0 + p[0] * w, y0 + p[1] * h, spot.max(0.015)));
             }
@@ -831,6 +844,24 @@ mod tests {
         let out = settled(&mut e, &z, &spec);
         let dark = |i: usize| out[i * 3..i * 3 + 3] == [0, 0, 0];
         assert!((0..8).all(dark) && (8..12).all(blue) && (12..14).all(dark), "only part 2 lights");
+    }
+
+    #[test]
+    fn an_arc_keeps_its_shape_on_the_screen() {
+        let items = json!([{"shape": {"type": "arc", "leds": 5, "span": 180}}]);
+        let parts = crate::components::chain(&items, &json!({})).unwrap();
+        let z = Zone { segments: vec![5], parts, ..zone(5, vec![], "linear") };
+        // it was placed as a strip before: the box sits there, as wide
+        let old = json!({"z": [{"x0": 0.3, "y0": 0.5, "x1": 0.7, "y1": 0.5}]});
+        let lay = resolve_screen_layout(std::slice::from_ref(&z), &old, &[]);
+        assert_eq!(lay["z"][0], json!({"x": 0.5, "y": 0.5, "w": 0.4}));
+        let pts = layout_points(&z, lay["z"].as_array().unwrap(), false);
+        assert!(pts[2].1 < pts[1].1 && pts[1].1 < pts[0].1, "the middle on top");
+        assert!((pts[0].1 - pts[4].1).abs() < 1e-9 && pts[0].0 < pts[4].0, "both ends below, left to right");
+        // round, not squeezed: as high as half its width
+        assert!(((pts[4].0 - pts[0].0) * ASPECT / 2.0 - (pts[0].1 - pts[2].1)).abs() < 1e-3);
+        let next = ((pts[1].0 - pts[0].0) * ASPECT).hypot(pts[1].1 - pts[0].1);
+        assert!((pts[0].2 - next / 2.0).abs() < 1e-3, "each LED looks half the way to the next");
     }
 
     #[test]
