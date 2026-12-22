@@ -28,7 +28,7 @@ Popup {
     readonly property var preset: zone && zone.preset ? zone.preset : []
     readonly property var chain: work !== null ? work : (stored || preset)
     // the LED count set up under Devices: the parts may use no more than that
-    readonly property int budget: oz ? oz.count : 0
+    readonly property int budget: zone ? zone.leds : oz ? oz.count : 0
     readonly property int free: budget - total
     readonly property int total: chain.reduce(function (a, it) { return a + itemLeds(it) }, 0)
     modal: true
@@ -81,7 +81,7 @@ Popup {
     // light the header, the rest dark; c: the chain if it is about to change
     function light(c) {
         c = c || chain
-        var parts = c.length ? c.map(itemLeds) : [oz ? oz.count : 0]
+        var parts = c.length ? c.map(itemLeds) : [budget]
         var p = { key: devKey, zone: index, parts: parts }
         {
             // nothing picked: the first LED of every part white, to see where each one starts

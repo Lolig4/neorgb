@@ -192,12 +192,14 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             // {key, zone, chain: [{component?, shape?, leds?, name?}]}: what hangs on a header, at
             // most as many LEDs as it is set up for; empty clears it
             let (key, zone) = (text(p, "key")?, number(p, "zone")? as u32);
-            // the LED count set up for the header, as the service reports it
+            // the LED count of the zone, else the one set up for the header, as the service reports it
             let now = {
                 let view = s.view.lock().unwrap();
                 let dev = view.devices.iter().find(|d| d["key"] == key).ok_or("Device not found")?;
                 let z = dev["orgb_zones"].as_array().into_iter().flatten().find(|z| z["index"] == zone);
-                z.and_then(|z| z["count"].as_u64()).unwrap_or(0) as usize
+                let id = format!("{key}/z{zone}");
+                let zone = view.zones.iter().find(|z| z.id == id);
+                zone.map_or_else(|| z.and_then(|z| z["count"].as_u64()).unwrap_or(0) as usize, |z| z.leds)
             };
             let light = s.cfg.lock().unwrap().data["lighting"].clone();
             let (chain, total) = components::clean_chain(&p["chain"], &light)?;

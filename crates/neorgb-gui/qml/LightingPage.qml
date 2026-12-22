@@ -54,13 +54,17 @@ Flickable {
         var ids = tabEffects(tab)
         if (ids.length && layoutEffect(spec.effect) !== (tab === "layout")) apply({ effect: ids[0] })
     }
-    // what the pencil on a zone sets up: the parts on an ARGB header, or a keyboard's keys
+    // what the pencil on a zone sets up: how its LEDs lie, or a keyboard's keys
     function layoutKind(z) {
         if (z.keyboard) return "keys"
         if (z.preset) return "header"       // a pump head and the like: its grid is there as a part
         var d = (st.devices || []).find(function (x) { return x.key === z.device }), m = z.id.match(/\/z(\d+)$/)
         var oz = d && m ? (d.orgb_zones || []).find(function (o) { return o.index === parseInt(m[1]) }) : null
-        return oz && (oz.max > oz.min || d.kind === "wled") ? "header" : ""   // WLED: its strip, laid out in parts
+        return oz && (oz.max > oz.min || z.leds > 1 || d.kind === "wled") ? "header" : ""
+    }
+    // nobody has said yet how its LEDs lie, and the device does not either
+    function noLayout(z) {
+        return layoutKind(z) === "keys" ? !(z.keys || []).some(function (k) { return !!k }) : !(z.parts || []).length
     }
     function editLayout(z) {
         if (layoutKind(z) === "keys") win.openKeyboard(z.id, 2)
@@ -146,7 +150,7 @@ Flickable {
             id: zonesCard
             Layout.fillWidth: true
             title: qsTr("Zones")
-            subtitle: qsTr("Click a zone to give it its own effect. The pencil sets what physically hangs on the device.")
+            subtitle: qsTr("Click a zone to give it its own effect. The pencil sets how its LEDs lie, yellow: not set up yet.")
             // a click beside the tiles goes back to all zones; behind everything else on the card
             MouseArea { parent: zonesCard; anchors.fill: parent; z: -1; onClicked: page.target = "" }
             Column {
@@ -175,17 +179,18 @@ Flickable {
                                     id: tileHead
                                     width: parent.width
                                     readonly property bool editable: page.layoutKind(modelData) !== ""
+                                    readonly property bool open: editable && page.noLayout(modelData)
                                     Text { text: qsTr(modelData.name); color: Theme.text; font.pixelSize: 13; width: parent.width - 50 - (tileHead.editable ? 26 : 0); elide: Text.ElideRight }
                                     Text { text: modelData.cfg.follow === false ? qsTr("own") : ""; color: Theme.accent2; font.pixelSize: 11; width: 50; horizontalAlignment: Text.AlignRight }
                                     Rectangle {
                                         visible: tileHead.editable
                                         width: 22; height: 22; radius: 6; y: -3; x: 4
                                         color: editMa.containsMouse ? Theme.cardHi : "transparent"
-                                        Image { anchors.centerIn: parent; source: "../icons/edit.svg"; sourceSize: Qt.size(14, 14); opacity: editMa.containsMouse ? 1 : 0.6 }
+                                        Image { anchors.centerIn: parent; source: tileHead.open ? "../icons/edit-open.svg" : "../icons/edit.svg"; sourceSize: Qt.size(14, 14); opacity: editMa.containsMouse || tileHead.open ? 1 : 0.6 }
                                         MouseArea { id: editMa; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             onClicked: page.editLayout(modelData) }
                                         ToolTip.visible: editMa.containsMouse; ToolTip.delay: 500
-                                        ToolTip.text: page.layoutKind(modelData) === "keys" ? qsTr("Keyboard setup") : qsTr("Edit layout")
+                                        ToolTip.text: tileHead.open ? qsTr("No layout set up yet") : page.layoutKind(modelData) === "keys" ? qsTr("Keyboard setup") : qsTr("Edit layout")
                                     }
                                 }
                                 LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds

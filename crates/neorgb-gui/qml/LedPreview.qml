@@ -14,10 +14,10 @@ Canvas {
     property var kbsize: [1, 1]
     readonly property bool keyboard: kind === "matrix" && !!keys && keys.some(function (k) { return !!k })
     property var parts: null         // what hangs on a header: [{kind, points, size, leds}]
-    // set up part by part: drawn so, each part as its LEDs; the LEDs left over (the "rest"
-    // strip the service adds) as a bar, to tell them apart
+    // set up part by part: drawn so, strips as a bar like a zone without parts, the rest LED by LED
     readonly property bool mixed: !!parts && parts.length > 0
-    function flat(p) { return p.component === "rest" || (p.kind === "linear" && p.size[1] <= 1) }
+    function flat(p) { return p.kind === "linear" && p.size[1] <= 1 }
+    function upright(p) { return p.kind === "linear" && p.size[1] > 1 }
     readonly property bool tallParts: mixed && parts.some(function (p) { return !flat(p) })
     implicitHeight: kind === "ring" || keyboard || tallParts ? 64 : 22
     // hidden pages stay alive in the StackLayout: only paint what is on screen
@@ -36,6 +36,11 @@ Canvas {
         // lift very dark LEDs a bit so "off" still shows the shape
         return Pic.css(Math.max(r, 22) << 16 | Math.max(g, 26) << 8 | Math.max(b, 34))
     }
+    function bar(c, x, y, w, h) {
+        c.beginPath()
+        if (c.roundedRect) c.roundedRect(x, y, w, h, 2, 2); else c.rect(x, y, w, h)
+        c.fill()
+    }
     onPaint: {
         var c = getContext("2d"), h = hex; c.reset()
         var n = leds, segs = (segments && segments.length) ? segments : [n]
@@ -43,7 +48,7 @@ Canvas {
         if (mixed) {
             // natural widths: rings and shapes as boxes of their proportions, strips by their length
             var gap = 10, hh = height - 6, widths = parts.map(function (p) {
-                return flat(p) ? Math.max(40, p.leds * 6) : hh * p.size[0] / p.size[1] })
+                return flat(p) ? Math.max(40, p.leds * 6) : upright(p) ? 14 : hh * p.size[0] / p.size[1] })
             var total = widths.reduce(function (a, b) { return a + b }, 0) + gap * (parts.length - 1)
             var f = Math.min(1, width / total), x0 = 0, first = 0
             // strips share what is left of the width, as on a header without parts
@@ -51,24 +56,23 @@ Canvas {
             for (var si = 0; si < parts.length; si++) if (flat(parts[si])) strips += widths[si]
             if (f === 1 && strips) widths = widths.map(function (w, i) { return flat(parts[i]) ? w * (1 + (width - total) / strips) : w })
             for (var pi = 0; pi < parts.length; pi++) {
-                var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 * Math.max(f, 0.6) : hh * f
+                var pt = parts[pi], pw = widths[pi] * f, ph = flat(pt) ? 14 : upright(pt) ? hh : hh * f
                 var py = (height - ph) / 2
-                if (pt.component === "rest") {      // drawn as a strip without parts
-                    var lw = pw / pt.leds
+                if (pt.kind === "linear") {
+                    // each LED where it lies: a strip may be turned round or stand upright
+                    var up = upright(pt), lw = (up ? ph : pw) / pt.leds, rw = Math.max(1, lw - (lw > 4 ? 2 : 0))
                     for (var li = 0; li < pt.leds; li++) {
                         c.fillStyle = col(h, first + li)
-                        var rw = Math.max(1, lw - (lw > 4 ? 2 : 0))
-                        c.beginPath()
-                        if (c.roundedRect) c.roundedRect(x0 + li * lw, py, rw, ph, 2, 2); else c.rect(x0 + li * lw, py, rw, ph)
-                        c.fill()
+                        var lat = pt.points[li][up ? 1 : 0] * (up ? ph : pw) - lw / 2
+                        if (up) bar(c, x0, py + lat, pw, rw); else bar(c, x0 + lat, py, rw, ph)
                     }
                 } else {
                     if (pt.kind === "ring") {
                         c.strokeStyle = "#1f2431"; c.lineWidth = Math.max(2, 5 * f)
                         c.beginPath(); c.arc(x0 + pw / 2, py + ph / 2, Math.min(pw, ph) * 0.42, 0, Math.PI * 2); c.stroke()
                     }
-                    // strips and arcs: the line through their LEDs, from the first to the last
-                    if ((pt.kind === "linear" || pt.kind === "arc") && pt.points.length > 1) {
+                    // an arc: the line through its LEDs, from the first to the last
+                    if (pt.kind === "arc" && pt.points.length > 1) {
                         c.strokeStyle = "#353c4e"; c.lineWidth = 2     // a bit lighter than in the editor: the tile is lighter
                         c.beginPath()
                         var way = pt.path || pt.points      // an arc: round, not from LED to LED
@@ -78,7 +82,7 @@ Canvas {
                         }
                         c.stroke()
                     }
-                    var dot = Math.max(1.5, Math.min(4, flat(pt) ? pw / pt.leds / 3 : Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
+                    var dot = Math.max(1.5, Math.min(4, Math.min(pw, ph) / Math.sqrt(pt.leds) / 3))
                     for (var di = 0; di < pt.points.length; di++) {
                         c.fillStyle = col(h, first + di)
                         c.beginPath(); c.arc(x0 + pt.points[di][0] * pw, py + pt.points[di][1] * ph, dot, 0, Math.PI * 2); c.fill()
@@ -116,9 +120,7 @@ Canvas {
             for (var j = 0; j < n; j++) {
                 c.fillStyle = col(h, j)
                 var bw = Math.max(1, w - (w > 4 ? 2 : 0))
-                c.beginPath()
-                if (c.roundedRect) c.roundedRect(j * w, 4, bw, height - 8, 2, 2); else c.rect(j * w, 4, bw, height - 8)
-                c.fill()
+                bar(c, j * w, 4, bw, height - 8)
             }
         }
     }

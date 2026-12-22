@@ -257,6 +257,11 @@ pub fn of_grid(name: &str, grid: &Grid, leds: usize) -> Value {
     json!([{"name": name, "shape": s}])
 }
 
+/// A device that is one strip by itself, as a chain of that strip.
+pub fn of_strip(name: &str, leds: usize) -> Value {
+    json!([{"name": name, "shape": {"type": "line", "leds": leds}}])
+}
+
 /// The segments of a strip (WLED's own, or a split by address) as a chain of one strip each,
 /// so that the editor starts from them.  Null for a strip in one piece.
 pub fn of_segments(segments: &[usize]) -> Value {

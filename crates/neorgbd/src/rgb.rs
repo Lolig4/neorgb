@@ -387,7 +387,7 @@ fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
     let info = d.dev.info();
     if let Some(all) = d.joined() {
         let leds = all.iter().map(|z| z.leds_count as usize).sum();
-        let zone = Zone {
+        let mut zone = Zone {
             id: format!("{}/z{}", d.key, all[0].index),
             device: d.key.clone(),
             name: d.label.clone(),
@@ -396,6 +396,7 @@ fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
             kind: "linear",
             ..Default::default()
         };
+        hang(&mut zone, &cfg["chains"][all[0].index.to_string()], light);
         return vec![(all[0].index, zone)];
     }
     let used: Vec<_> = info.zones.iter().filter(|z| d.count(z) > 0).collect();
@@ -434,26 +435,31 @@ fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
         if d.wled.is_some() && zone.preset.is_null() {
             zone.preset = components::of_segments(&zone.segments); // a strip per segment to start from
         }
-        let own = &cfg["chains"][z.index.to_string()];
-        let chain = if own.is_null() { &zone.preset } else { own };
-        if let Some(parts) = components::chain(chain, light).filter(|_| !zone.keyboard) {
-            // what hangs on the header, if it fits in the LED count; LEDs left over run as a strip
-            let used = parts.iter().map(components::Part::leds).sum::<usize>();
-            if used <= leds {
-                let mut parts = parts;
-                if used < leds {
-                    // marked, so the app can show it as what was not set up
-                    let rest = components::shape(&json!({"type": "line", "leds": leds - used}), None).ok();
-                    parts.extend(rest.map(|p| components::Part { component: "rest".into(), ..p }));
-                }
-                apply_parts(&mut zone, parts);
-            } else {
-                eprintln!("WARNING {}: the parts need {used} of {leds} LEDs, left out", zone.name);
-            }
+        if info.device_type == DeviceType::Dram && zone.preset.is_null() {
+            zone.preset = components::of_strip(&z.name, leds); // memory is a bar of LEDs, whichever it is
         }
+        hang(&mut zone, &cfg["chains"][z.index.to_string()], light);
         out.push((z.index, zone));
     }
     out
+}
+
+/// Put the parts set up for a zone (or those its device gives) on it, if they fit in the LED
+/// count; LEDs left over run as a strip.
+fn hang(zone: &mut Zone, own: &Value, light: &Value) {
+    let chain = if own.is_null() { &zone.preset } else { own };
+    let Some(mut parts) = components::chain(chain, light).filter(|_| !zone.keyboard) else { return };
+    let (used, leds) = (parts.iter().map(components::Part::leds).sum::<usize>(), zone.leds);
+    if used > leds {
+        eprintln!("WARNING {}: the parts need {used} of {leds} LEDs, left out", zone.name);
+        return;
+    }
+    if used < leds {
+        // marked, so the app can show it as what was not set up
+        let rest = components::shape(&json!({"type": "line", "leds": leds - used}), None).ok();
+        parts.extend(rest.map(|p| components::Part { component: "rest".into(), ..p }));
+    }
+    apply_parts(zone, parts);
 }
 
 /// Switch all lights off and wait for the PC to wake up again.  The clock stands still in
@@ -642,11 +648,17 @@ fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>
         }
     }
     let mut changed = false;
-    let whole = d.joined().and_then(|_| d.zones.first()).map(|(_, z)| z.id.clone());
+    // several zones that are one here are tested as one
+    let whole = d.joined().and_then(|_| d.zones.first()).map(|(i, z)| (*i, z.id.clone(), z.leds as u32));
+    let mut at = 0;
     for z in d.dev.info().zones.clone().iter().filter(|z| z.leds_count > 0) {
-        let ours = d.key == *key && z.index == *zone;
+        let (first, id, leds) =
+            whole.clone().unwrap_or_else(|| (z.index, format!("{}/z{}", d.key, z.index), z.leds_count));
+        let ours = d.key == *key && first == *zone;
         let lit = if ours { t.parts.as_slice() } else { &[] };
-        let rgb = test_colors(z.leds_count, lit, t.white.as_deref().filter(|_| ours), t.only);
+        let all = test_colors(leds, lit, t.white.as_deref().filter(|_| ours), t.only);
+        let rgb: Vec<u8> = all.into_iter().skip(at).take(z.leds_count as usize * 3).collect();
+        at += if whole.is_some() { rgb.len() } else { 0 };
         if d.sent.get(&z.index) != Some(&rgb) {
             let colors: Vec<Color> = rgb.as_chunks().0.iter().map(|[r, g, b]| Color::new(*r, *g, *b)).collect();
             match d.dev.set_zone_colors(z.index, &colors) {
@@ -655,7 +667,6 @@ fn test_frame(d: &mut Dev, t: &CountTest, preview: &mut HashMap<String, Vec<u8>>
             }
             d.sent.insert(z.index, rgb.clone());
         }
-        let id = whole.clone().unwrap_or_else(|| format!("{}/z{}", d.key, z.index));
         preview.entry(id).or_default().extend(rgb);
     }
     if changed || d.last_write.elapsed() > Duration::from_secs(1) {
