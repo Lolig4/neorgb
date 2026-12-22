@@ -560,6 +560,10 @@ struct Known {
     driven: bool,
     /// Whether the headset uses its own equalizer, where it can be switched.
     own_eq: Option<bool>,
+    /// It was out of reach, where it forgets that its equalizer is off: look, and set it again.
+    renew_eq: bool,
+    /// The own equalizer was turned on by choosing a preset: to be remembered as the user's choice.
+    chose_eq: bool,
     /// The firmware of the dongle, where it can be read (once: it only changes with an update).
     dongle: Option<openrazer_sys::DongleVersions>,
     /// The microphone, kept on for the sidetone.
@@ -755,6 +759,8 @@ impl OpenRazer {
             mode_for: None,
             driven: false,
             own_eq: None,
+            renew_eq: true,
+            chose_eq: false,
             dongle: None,
             mic: None,
             writes: 0,
@@ -914,7 +920,10 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
     if what == Round::All && stopped.is_none() && k.dev.has_own_equalizer_switch() {
         let place = k.place.clone();
         if let Ok(on) = with_lock(usb, &place, || k.dev.own_equalizer_on()) {
-            k.own_eq = Some(on);
+            // "off" is kept: `renew_equalizer` sets it again
+            if !(k.renew_eq && k.own_eq == Some(false)) {
+                k.own_eq = Some(on);
+            }
         }
         if k.dongle.is_none() {
             k.dongle = with_lock(usb, &place, || k.dev.dongle_versions()).ok();
@@ -925,6 +934,11 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
     }
     k.live_read = Some(Instant::now());
     k.live_wait = if bad > 0 || stopped.is_some() { LIVE_SILENT } else { LIVE_EVERY };
+    if bad > 0 || stopped.is_some() {
+        k.renew_eq = true;
+    } else {
+        renew_equalizer(k, usb);
+    }
     // another preset was chosen on the headset: whoever presses the button wants to hear it
     if what == Round::Live && stopped.is_none() && k.raw.get("equalizer_preset") != preset.as_ref() {
         own_equalizer_on(k, usb);
@@ -963,6 +977,24 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
     }
 }
 
+/// Turn the headset's own equalizer off again after it was out of reach.
+fn renew_equalizer(k: &mut Known, usb: Usb) {
+    if !k.renew_eq || k.own_eq.is_none() {
+        return;
+    }
+    if k.own_eq == Some(false) {
+        let place = k.place.clone();
+        match with_lock(usb, &place, || k.dev.own_equalizer_on()) {
+            Ok(false) => {}
+            Ok(true) if with_lock(usb, &place, || k.dev.own_equalizer(false)).is_ok() => {
+                eprintln!("INFO {}: equalizer in the headset turned off again", k.model.name);
+            }
+            _ => return, // next time
+        }
+    }
+    k.renew_eq = false;
+}
+
 /// Turn the headset's own equalizer on if it is off: a preset was chosen.
 fn own_equalizer_on(k: &mut Known, usb: Usb) {
     if k.own_eq != Some(false) {
@@ -970,7 +1002,7 @@ fn own_equalizer_on(k: &mut Known, usb: Usb) {
     }
     let place = k.place.clone();
     match with_lock(usb, &place, || k.dev.own_equalizer(true)) {
-        Ok(()) => k.own_eq = Some(true),
+        Ok(()) => (k.own_eq, k.chose_eq) = (Some(true), true),
         Err(e) => eprintln!("WARNING {}: equalizer stays off: {e}", k.model.name),
     }
 }
@@ -1285,7 +1317,7 @@ impl Known {
             // the switch first, the preset next to it
             let at = out.iter().position(|s| s["id"] == "eq_preset").unwrap_or(out.len());
             let s = json!({"id": "own_equalizer", "name": text("Equalizer in the headset"), "type": "switch",
-                "value": on, "group": EQUALIZER,
+                "value": on, "group": EQUALIZER, "keep": true,
                 "hint": text("It makes the sound tinny. Off, the presets and the curve do nothing and are hidden.")});
             out.insert(at, s);
         }
@@ -1371,9 +1403,15 @@ impl Source for OpenRazer {
         read
     }
 
+    fn chosen(&mut self, node: &str) -> Vec<(&'static str, Value)> {
+        let chose = self.known_mut(node).is_some_and(|k| std::mem::take(&mut k.chose_eq));
+        if chose { vec![("own_equalizer", json!(true))] } else { vec![] }
+    }
+
     fn woke(&mut self) {
         for k in &mut self.devices {
             k.mode_for = None;
+            k.renew_eq = true; // its dongle had no power
             // it did not answer because the computer slept
             if let Some(t) = &mut k.trouble {
                 t.next = Instant::now();

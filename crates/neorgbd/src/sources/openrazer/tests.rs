@@ -2,6 +2,7 @@ use super::*;
 use openrazer_sys::{Behavior, Call, FakeTransport, models, set_delay_percent};
 use std::io;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 /// Answers a read with what the last write to the same command said: most commands read back
 /// in the layout they were written.
@@ -845,4 +846,62 @@ fn the_curve_goes_with_the_headsets_own_equalizer() {
     let custom = after["eq_preset"]["255"].as_array().unwrap();
     assert_eq!(by_id(custom, "own_equalizer").unwrap()["value"], true);
     assert!(by_id(custom, "equalizer").is_some());
+}
+
+/// A headset that answers every question and forgets "off" when its dongle has no power.
+#[test]
+fn the_headsets_equalizer_stays_off_after_standby() {
+    quiet();
+    let (own, preset) = (Arc::new(Mutex::new(0u8)), Arc::new(Mutex::new(255u8)));
+    let on_air = Arc::new(Mutex::new(true));
+    let fake = FakeTransport::new();
+    let (o, p, air) = (own.clone(), preset.clone(), on_air.clone());
+    fake.respond(move |f| {
+        if !*air.lock().unwrap() {
+            return vec![];
+        }
+        let value = match f[10] {
+            0x1e => *o.lock().unwrap(),
+            0x9e => std::mem::replace(&mut *o.lock().unwrap(), f[13]),
+            0x13 => *p.lock().unwrap(),
+            _ => 0,
+        };
+        let mut r = vec![0; 64];
+        r[..4].copy_from_slice(&[2, 0x0e, b'P', b'I']);
+        r[12..16].copy_from_slice(&[f[10], 1, 1, value]);
+        vec![r]
+    });
+    let mut s = OpenRazer::new(Box::new(|_, _| unreachable!()));
+    let m = model(0x1532, 0x0555).unwrap();
+    let mut k = s.add(m, "hidraw1", PLACE, Box::new(fake.clone())).unwrap();
+    round(&mut k, NOLOCK, Round::All);
+    assert_eq!((k.own_eq, k.renew_eq), (Some(false), false), "{:?}", k.trouble.as_ref().map(|t| &t.fail));
+    s.devices.push(k);
+    let count = |cmd: u8| {
+        let is = |c: &&Call| matches!(c, Call::WriteInterrupt { data, .. } if data[10] == cmd);
+        fake.calls().iter().filter(is).count()
+    };
+    let before = (count(0x9e), count(0x93));
+    round(&mut s.devices[0], NOLOCK, Round::Live);
+    assert_eq!((count(0x9e), count(0x93)), before, "nothing is written while nothing happened");
+    // standby; the headset is not back at once
+    *own.lock().unwrap() = 1;
+    s.woke();
+    *on_air.lock().unwrap() = false;
+    round(&mut s.devices[0], NOLOCK, Round::Live);
+    assert!(s.devices[0].renew_eq);
+    *on_air.lock().unwrap() = true;
+    round(&mut s.devices[0], NOLOCK, Round::All);
+    assert_eq!((count(0x9e), *own.lock().unwrap()), (before.0 + 1, 0), "at once");
+    round(&mut s.devices[0], NOLOCK, Round::Live);
+    assert_eq!(count(0x9e), before.0 + 1, "once");
+    assert_eq!((*own.lock().unwrap(), s.devices[0].own_eq), (0, Some(false)));
+    assert!(count(0x93) > before.1, "the preset is chosen again, only then it is heard");
+    assert!(s.chosen("hidraw1").is_empty());
+    // another preset chosen on the headset turns it on, and that is remembered
+    *preset.lock().unwrap() = 8;
+    round(&mut s.devices[0], NOLOCK, Round::Live);
+    assert_eq!((*own.lock().unwrap(), s.devices[0].own_eq), (1, Some(true)));
+    assert_eq!(s.chosen("hidraw1"), [("own_equalizer", json!(true))]);
+    assert!(s.chosen("hidraw1").is_empty());
 }

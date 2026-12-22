@@ -78,6 +78,12 @@ pub trait Source {
     fn follow(&mut self, _usb: Usb) -> bool {
         false
     }
+    /// `keep` settings that changed along with something else, on the device say, and are now what
+    /// the user wants.  Said once.
+    fn chosen(&mut self, _node: &str) -> Vec<(&'static str, Value)> {
+        vec![]
+    }
+
     /// Whether the device lost what it does not store, which is then set again at once.  Said once.
     fn lost(&mut self, _node: &str) -> Lost {
         Lost::Nothing
@@ -536,6 +542,7 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
         if src.follow(&|place, f| locked(shared, place, f)) {
             news(shared, rank, src.as_mut(), &known);
             for d in &known {
+                remember(shared, src.as_mut(), d);
                 if hub.queued(rank, &d.key) {
                     continue;
                 }
@@ -611,6 +618,13 @@ fn look(shared: &Shared, rank: usize, src: &mut dyn Source, known: &mut Vec<Know
     }
 }
 
+/// Remember what was chosen along with something else.
+fn remember(shared: &Shared, src: &mut dyn Source, d: &Known) {
+    for (id, value) in src.chosen(&d.found.node) {
+        shared.change(|c| c["devices"][&d.key]["settings"][id] = value);
+    }
+}
+
 /// Publish what a read brought; what the user just changed stays as shown.
 fn news(shared: &Shared, rank: usize, src: &mut dyn Source, known: &[Known]) {
     for d in known.iter().filter(|d| shared.settings.has(rank, &d.key)) {
@@ -663,6 +677,7 @@ fn change(shared: &Shared, rank: usize, src: &mut dyn Source, d: &Known, id: &st
         Err(e) => Err(e.to_string()),
     };
     let error = done.err();
+    remember(shared, src, d);
     if let Some(e) = &error {
         eprintln!("WARNING {}: {e}", d.found.name);
     }

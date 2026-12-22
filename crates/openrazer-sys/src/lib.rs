@@ -234,9 +234,15 @@ struct Ctx {
 }
 
 /// Whether an input report is the BlackShark telling of a change (its preset or mute button, the
-/// charging cable) and not an answer: 2 where an answer has its ACK of 1 (see the driver's header).
+/// charging cable, switched on or off) and not an answer: 2 where an answer has its ACK of 1 (see
+/// the driver's header).  A report can hold several messages; what follows its length is old.
 fn is_news(report: &[u8]) -> bool {
-    report.len() > 15 && report[0] == 2 && report[2..4] == *b"PI" && report[13] == 2
+    if report.len() < 16 || report[0] != 2 {
+        return false;
+    }
+    let end = report.len().min(2 + usize::from(report[1]));
+    let messages = report.get(2..end).unwrap_or_default();
+    messages.windows(12).any(|m| m[..2] == *b"PI" && m[11] == 2)
 }
 
 impl Ctx {
@@ -927,6 +933,14 @@ mod news_tests {
         assert!(is_news(&hex("020e504908c066c51a00040013020109")));
         assert!(!is_news(&hex("020e504908f9de6d1a00040013010107")));
         assert!(!is_news(&hex("020d504901c0f2a68f0003000e800007")));
+        // switched on: the third message in the report; then a report with an old end; switched off
+        assert!(is_news(&hex(
+            "022850490ec5000000000200e301504911c681aa1e03040004010032504908c781aa1e0304002002010132"
+        )));
+        assert!(!is_news(&hex(
+            "021b504901c0afd61e03030011e51c504911c8b0d61e030400040102324908c781aa1e030400200201"
+        )));
+        assert!(is_news(&hex("021c504908c35e8f1e030400200201005049")));
 
         let fake = FakeTransport::new();
         fake.respond(move |_| vec![hex("020e504908c066c51a00040013020109")]);
