@@ -1,3 +1,24 @@
+neorgb (1.5.0-1) unstable; urgency=medium
+
+  [ Lighting ]
+  * Zones as tiles on a grid without gaps: strips as bars, shapes in the middle, a yellow pencil where no layout is set up yet.
+  * Every zone can be laid out, also a mouse, a dock and a mainboard; memory is a strip by itself.
+  * Screen effect: turns LEDs off below a darkness you set, and can invert the colours.
+  * Screen layout: larger picture, arcs keep their round shape, the picked part lights green with a white first LED and all else dark.
+  * Screen layout: a click takes strips before the boxes over them; fans turned or mirrored in the layout editor are so on the screen too.
+  * Layout editor: changing a part no longer makes the LEDs flash, a part without LEDs stays dark.
+  * A zone with its own effect offers no layout effects; a click beside the zones selects all of them.
+
+  [ Devices ]
+  * Razer BlackShark V2 Pro 2.4: battery, presets, equalizer, microphone, sidetone and firmware versions.
+  * Battery levels of wireless devices in the tray.
+  * Battery and firmware in the same place on every device.
+  * Fixed-band equalizers are drawn as a curve too.
+  * A mouse is one zone.
+  * The real firmware version of a Zotac graphics card.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Tue, 22 Dec 2026 15:45:00 +0100
+
 neorgb (1.4.0-1) unstable; urgency=medium
 
   [ Devices ]

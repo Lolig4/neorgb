@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.4.0
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,21 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Tue Dec 22 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.0-1
+- Lighting: Zones as tiles on a grid without gaps: strips as bars, shapes in the middle, a yellow pencil where no layout is set up yet
+- Lighting: Every zone can be laid out, also a mouse, a dock and a mainboard; memory is a strip by itself
+- Lighting: Screen effect: turns LEDs off below a darkness you set, and can invert the colours
+- Lighting: Screen layout: larger picture, arcs keep their round shape, the picked part lights green with a white first LED and all else dark
+- Lighting: Screen layout: a click takes strips before the boxes over them; fans turned or mirrored in the layout editor are so on the screen too
+- Lighting: Layout editor: changing a part no longer makes the LEDs flash, a part without LEDs stays dark
+- Lighting: A zone with its own effect offers no layout effects; a click beside the zones selects all of them
+- Devices: Razer BlackShark V2 Pro 2.4: battery, presets, equalizer, microphone, sidetone and firmware versions
+- Devices: Battery levels of wireless devices in the tray
+- Devices: Battery and firmware in the same place on every device
+- Devices: Fixed-band equalizers are drawn as a curve too
+- Devices: A mouse is one zone
+- Devices: The real firmware version of a Zotac graphics card
+
 * Mon Dec 21 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.4.0-1
 - Devices: Headsets through HeadsetControl: battery, chat mix, sidetone, volume, equalizer, microphone and light settings
 - Devices: Parametric equalizer editor: drag the bands, wheel for Q, fields with plus and minus
