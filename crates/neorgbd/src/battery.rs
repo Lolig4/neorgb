@@ -48,7 +48,7 @@ pub type Reading = Option<(Charge, bool)>;
 pub struct Battery {
     pub charge: Charge,
     pub charging: bool,
-    /// When the device last said so; `None`: in an earlier run.
+    /// When the device last said so; `None`: in an earlier run, or it is known to be silent now.
     pub read: Option<Instant>,
     /// For a device that is not in the list of devices.
     pub name: Option<String>,
@@ -82,6 +82,8 @@ pub struct Charged {
     /// As in [`Battery`].
     pub name: Option<String>,
     pub reading: Reading,
+    /// It is known to be switched off or out of reach: not just one answer that got lost.
+    pub silent: bool,
 }
 
 /// A battery of a device the kernel knows.
@@ -144,6 +146,7 @@ struct Ours {
     key: String,
     places: Vec<String>,
     reading: Reading,
+    silent: bool,
 }
 
 /// Give every device its battery.  What the kernel knows and we do not comes last.
@@ -163,18 +166,22 @@ fn join(ours: Vec<Ours>, kernel: &[Supply]) -> Vec<Charged> {
         let mine = kernel.iter().find(|s| belongs(o, s));
         left.retain(|s| !belongs(o, s));
         let reading = o.reading.or_else(|| mine?.reading);
-        out.push(Charged { key: o.key.clone(), name: None, reading });
+        out.push(Charged { key: o.key.clone(), name: None, reading, silent: o.silent });
     }
     out.extend(left.into_iter().map(|s| Charged {
         key: format!("battery:{}", s.place),
         name: Some(s.name.clone()),
         reading: s.reading,
+        silent: false,
     }));
     out
 }
 
-/// What a source lists among the settings of a device.
+/// What a source lists among the settings of a device: of a silent one only the last known.
 fn from_settings(entry: &Value) -> Reading {
+    if entry["silent"] == true {
+        return None;
+    }
     let value = |id: &str| entry["settings"].as_array()?.iter().find(|s| s["id"] == id).map(|s| &s["value"]);
     let percent = value("battery")?.as_u64().filter(|p| *p <= 100)?;
     Some((Charge::Percent(percent as u8), value("charging").is_some_and(|v| v == "Yes")))
@@ -200,16 +207,19 @@ impl Kernel {
                 key,
                 places: node.and_then(|n| place(&n)).into_iter().collect(),
                 reading,
+                silent: false,
             })
             .collect();
         for (key, e) in shared.settings.view() {
             let (reading, place) = (from_settings(&e), e["node"].as_str().and_then(place));
+            let silent = e["silent"] == true;
             match ours.iter_mut().find(|o| o.key == key) {
                 Some(o) => {
                     o.reading = o.reading.or(reading);
+                    o.silent = silent;
                     o.places.extend(place);
                 }
-                None => ours.push(Ours { key, places: place.into_iter().collect(), reading }),
+                None => ours.push(Ours { key, places: place.into_iter().collect(), reading, silent }),
             }
         }
         join(ours, &self.list)
@@ -222,7 +232,7 @@ impl Shared {
     pub fn charges(&self, now: Vec<Charged>) {
         let mut all = self.batteries.lock().unwrap();
         all.retain(|k, _| now.iter().any(|n| n.key == *k));
-        for Charged { key, name, reading } in now {
+        for Charged { key, name, reading, silent } in now {
             let known = all.get(&key).map(|b| b.charge);
             let battery = match reading {
                 Some((charge, charging)) => {
@@ -231,7 +241,12 @@ impl Shared {
                     }
                     Battery { charge, charging, read: Some(Instant::now()), name }
                 }
-                None if known.is_some() => continue,
+                None if known.is_some() => {
+                    if let Some(b) = all.get_mut(&key).filter(|_| silent) {
+                        b.read = None;
+                    }
+                    continue;
+                }
                 None => {
                     let last = Charge::load(&self.cfg.lock().unwrap().device(&key)["battery"]);
                     let Some(charge) = last else { continue };
@@ -269,7 +284,7 @@ mod tests {
     }
 
     fn ours(key: &str, place: &str, reading: Reading) -> Ours {
-        Ours { key: key.into(), places: vec![place.into()], reading }
+        Ours { key: key.into(), places: vec![place.into()], reading, silent: false }
     }
 
     fn kernel(place: &str, percent: u8) -> Supply {
@@ -300,6 +315,9 @@ mod tests {
     fn sources_list_it_among_the_settings() {
         let e = json!({"settings": [{"id": "battery", "value": 81}, {"id": "charging", "value": "Yes"}]});
         assert_eq!(from_settings(&e), Some((Charge::Percent(81), true)));
+        let mut off = e.clone();
+        off["silent"] = json!(true);
+        assert_eq!(from_settings(&off), None);
         assert_eq!(from_settings(&json!({"settings": []})), None);
     }
 }

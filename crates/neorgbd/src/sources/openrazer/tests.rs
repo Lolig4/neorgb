@@ -890,8 +890,13 @@ fn the_headsets_equalizer_stays_off_after_standby() {
     *on_air.lock().unwrap() = false;
     round(&mut s.devices[0], NOLOCK, Round::Live);
     assert!(s.devices[0].renew_eq);
+    assert!(!s.silent("hidraw1"), "one answer may get lost");
+    s.describe("hidraw1");
+    round(&mut s.devices[0], NOLOCK, Round::Live);
+    assert!(s.silent("hidraw1") && s.updated("hidraw1"));
     *on_air.lock().unwrap() = true;
     round(&mut s.devices[0], NOLOCK, Round::All);
+    assert!(!s.silent("hidraw1"));
     assert_eq!((count(0x9e), *own.lock().unwrap()), (before.0 + 1, 0), "at once");
     round(&mut s.devices[0], NOLOCK, Round::Live);
     assert_eq!(count(0x9e), before.0 + 1, "once");

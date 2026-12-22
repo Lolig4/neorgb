@@ -560,6 +560,8 @@ struct Known {
     driven: bool,
     /// Whether the headset uses its own equalizer, where it can be switched.
     own_eq: Option<bool>,
+    /// How often in a row it did not say what its buttons change: from 2 on it is switched off.
+    misses: u8,
     /// It was out of reach, where it forgets that its equalizer is off: look, and set it again.
     renew_eq: bool,
     /// The own equalizer was turned on by choosing a preset: to be remembered as the user's choice.
@@ -759,6 +761,7 @@ impl OpenRazer {
             mode_for: None,
             driven: false,
             own_eq: None,
+            misses: 0,
             renew_eq: true,
             chose_eq: false,
             dongle: None,
@@ -933,8 +936,16 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
         k.battery_read = Some(Instant::now());
     }
     k.live_read = Some(Instant::now());
-    k.live_wait = if bad > 0 || stopped.is_some() { LIVE_SILENT } else { LIVE_EVERY };
-    if bad > 0 || stopped.is_some() {
+    let failed = bad > 0 || stopped.is_some();
+    match what {
+        Round::Live if failed => k.misses = (k.misses + 1).min(2),
+        Round::Live | Round::All if !failed => k.misses = 0,
+        _ => {}
+    }
+    // a single answer may get lost
+    let lost = what == Round::Live && k.misses < 2;
+    k.live_wait = if failed && !lost { LIVE_SILENT } else { LIVE_EVERY };
+    if failed {
         k.renew_eq = true;
     } else {
         renew_equalizer(k, usb);
@@ -1391,6 +1402,9 @@ impl Source for OpenRazer {
         for k in &mut self.devices {
             let Some(last) = k.live_read.filter(|_| !k.live_files().is_empty()) else { continue };
             let told = k.dev.told();
+            if told {
+                k.misses = k.misses.max(1); // no answer now means that it was switched off
+            }
             let what = match k.trouble {
                 Some(_) if told => Round::All, // it is back
                 None if told || last.elapsed() >= k.live_wait => Round::Live,
@@ -1401,6 +1415,10 @@ impl Source for OpenRazer {
             read = true;
         }
         read
+    }
+
+    fn silent(&self, node: &str) -> bool {
+        self.known(node).is_some_and(|k| k.misses >= 2)
     }
 
     fn chosen(&mut self, node: &str) -> Vec<(&'static str, Value)> {
@@ -1447,7 +1465,9 @@ impl Source for OpenRazer {
     fn describe(&self, node: &str) -> Vec<Value> {
         let Some(k) = self.known(node) else { return vec![] };
         let settings = k.settings();
-        self.shown.borrow_mut().insert(node.to_string(), json!([settings, self.error(node)]).to_string());
+        self.shown
+            .borrow_mut()
+            .insert(node.to_string(), json!([settings, self.error(node), self.silent(node)]).to_string());
         settings
     }
 
@@ -1461,7 +1481,7 @@ impl Source for OpenRazer {
 
     fn updated(&mut self, node: &str) -> bool {
         let Some(k) = self.known(node) else { return false };
-        let now = json!([k.settings(), self.error(node)]).to_string();
+        let now = json!([k.settings(), self.error(node), self.silent(node)]).to_string();
         self.shown.borrow().get(node).is_none_or(|s| *s != now)
     }
 

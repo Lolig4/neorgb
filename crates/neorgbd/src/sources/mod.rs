@@ -78,6 +78,11 @@ pub trait Source {
     fn follow(&mut self, _usb: Usb) -> bool {
         false
     }
+    /// Whether the device is switched off or out of reach; what `describe` says is then the last known.
+    fn silent(&self, _node: &str) -> bool {
+        false
+    }
+
     /// `keep` settings that changed along with something else, on the device say, and are now what
     /// the user wants.  Said once.
     fn chosen(&mut self, _node: &str) -> Vec<(&'static str, Value)> {
@@ -516,6 +521,7 @@ fn shown(shared: &Shared, src: &dyn Source, d: &Known, error: Option<&str>) -> V
         shared.change(|c| c["devices"][&d.key]["learned"] = learned.clone());
     }
     e["learned"] = learned;
+    e["silent"] = json!(src.silent(&d.found.node));
     e
 }
 

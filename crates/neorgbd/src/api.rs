@@ -615,11 +615,16 @@ mod tests {
         let s = shared();
         assert_eq!(call(&s, "state", &json!({})).unwrap()["batteries"], json!({}));
         let shown = |s: &Shared| call(s, "state", &json!({})).unwrap()["batteries"].clone();
-        let say = |key: &str, reading| Charged { key: key.into(), name: None, reading };
+        let say = |key: &str, reading| Charged { key: key.into(), name: None, reading, silent: false };
         s.charges(vec![say("mouse", Some((Charge::Percent(80), true))), say("keyboard", None)]);
         assert_eq!(shown(&s), json!({"mouse": {"percent": 80, "charging": true, "old": false}}));
         // one answer that got lost changes nothing, silence does
         s.charges(vec![say("mouse", None)]);
+        assert_eq!(shown(&s)["mouse"]["old"], false);
+        // known to be switched off: at once
+        s.charges(vec![Charged { silent: true, ..say("mouse", None) }]);
+        assert_eq!(shown(&s)["mouse"]["old"], true);
+        s.charges(vec![say("mouse", Some((Charge::Percent(80), true)))]);
         assert_eq!(shown(&s)["mouse"]["old"], false);
         s.batteries.lock().unwrap().get_mut("mouse").unwrap().read =
             Instant::now().checked_sub(Duration::from_secs(20));
@@ -633,7 +638,7 @@ mod tests {
         let full = Some((Charge::Level("Full"), false));
         s.charges(vec![
             say("mouse", full),
-            Charged { key: "battery:x".into(), name: Some("Pad".into()), reading: full },
+            Charged { key: "battery:x".into(), name: Some("Pad".into()), reading: full, silent: false },
         ]);
         assert_eq!(shown(&s)["mouse"], json!({"level": "Full", "charging": false, "old": false}));
         assert_eq!(shown(&s)["battery:x"]["name"], "Pad");
