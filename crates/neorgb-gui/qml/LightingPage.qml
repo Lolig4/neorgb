@@ -253,7 +253,13 @@ Flickable {
                     visible: page.tzone !== null
                     text: qsTr("Own effect for this zone")
                     checked: page.own
-                    onToggled: backend.call("set_zone", { zone: page.target, follow: !checked })
+                    // a layout effect is for all zones together: an own one starts with an ordinary effect
+                    onToggled: {
+                        var now = page.tzone.cfg.spec || page.lighting.global || {}, p = { zone: page.target, follow: !checked }
+                        if (checked && page.layoutEffect(now.effect)) p.spec = { effect: page.tabEffects("normal")[0] }
+                        page.effTab = ""
+                        backend.call("set_zone", p)
+                    }
                 }
                 Item { visible: page.tzone !== null; width: 1; height: 6 }
                 SectionLabel { text: qsTr("Saved effects") }
@@ -305,10 +311,12 @@ Flickable {
                             spacing: 6
                             property string text: modelData[1]
                             signal clicked()
-                            onClicked: page.showTab(modelData[0])
+                            readonly property bool usable: modelData[0] !== "layout" || !page.own
+                            opacity: usable ? 1 : 0.35
+                            onClicked: if (usable) page.showTab(modelData[0])
                             readonly property bool on: page.shownTab === modelData[0]
                             Text { text: tab.text; color: tab.on ? Theme.text : Theme.muted; font.pixelSize: 14; font.weight: tab.on ? Font.DemiBold : Font.Normal
-                                MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() } }
+                                MouseArea { anchors.fill: parent; anchors.margins: -6; enabled: tab.usable; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() } }
                             Rectangle { width: parent.width; height: 2; radius: 1; color: tab.on ? Theme.accent : "transparent" }
                         }
                     }
