@@ -809,6 +809,24 @@ int orgb_update_leds(orgb_dev d)
     ORGB_GUARD_BEGIN
     REQUIRE_RUNNING()
     WITH_DEVICE(d, c)
+    /* A mode with colours of its own ignores the LEDs' ones: hand them over, and send only a
+       change, as such devices store what they get. */
+    int mode = c->GetActiveMode();
+    if(mode >= 0 && c->GetModeColorMode(mode) == MODE_COLORS_MODE_SPECIFIC && c->GetLEDCount() > 0)
+    {
+        bool changed = false;
+        for(unsigned i = 0; i < c->GetModeColorsCount(mode); i++)
+        {
+            RGBColor want = c->GetColor(std::min(i, c->GetLEDCount() - 1));
+            if(c->GetModeColor(mode, i) != want)
+            {
+                c->SetModeColor(mode, i, want);
+                changed = true;
+            }
+        }
+        if(changed) c->UpdateMode();
+        return ORGB_OK;
+    }
     c->UpdateLEDs();
     return ORGB_OK;
     ORGB_GUARD_END
