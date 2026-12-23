@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.5.0
+Version:        1.5.1
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,15 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.1-1
+- Lighting: Graphics cards that store their colours run their own effects, on both zones together or on each with a tab of its own
+- Lighting: Such a card gets a new colour only when it changes, instead of all the time
+- Devices: ZOTAC RTX 4070 Ti AMP AIRO: all effects of FireStorm, also the one that follows the sound; the colour goes to the right zone
+- Devices: Logitech settings from Solaar: scroll wheel, keyboards, headsets; the scroll wheel keeps them when the mouse connects again
+- Devices: Roccat Kone XP Air: lights up again after it was switched off
+- Devices: Razer BlackShark V2 Pro: the equalizer stays off after switching the headset off and on, standby and a restart
+- Devices: A headset or mouse that is switched off turns grey at once
+
 * Tue Dec 22 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.0-1
 - Lighting: Zones as tiles on a grid without gaps: strips as bars, shapes in the middle, a yellow pencil where no layout is set up yet
 - Lighting: Every zone can be laid out, also a mouse, a dock and a mainboard; memory is a strip by itself

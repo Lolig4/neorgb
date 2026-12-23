@@ -1,3 +1,18 @@
+neorgb (1.5.1-1) unstable; urgency=medium
+
+  [ Lighting ]
+  * Graphics cards that store their colours run their own effects, on both zones together or on each with a tab of its own.
+  * Such a card gets a new colour only when it changes, instead of all the time.
+
+  [ Devices ]
+  * ZOTAC RTX 4070 Ti AMP AIRO: all effects of FireStorm, also the one that follows the sound; the colour goes to the right zone.
+  * Logitech settings from Solaar: scroll wheel, keyboards, headsets; the scroll wheel keeps them when the mouse connects again.
+  * Roccat Kone XP Air: lights up again after it was switched off.
+  * Razer BlackShark V2 Pro: the equalizer stays off after switching the headset off and on, standby and a restart.
+  * A headset or mouse that is switched off turns grey at once.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Wed, 23 Dec 2026 17:07:55 +0100
+
 neorgb (1.5.0-1) unstable; urgency=medium
 
   [ Lighting ]
