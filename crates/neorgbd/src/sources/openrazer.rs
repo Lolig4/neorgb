@@ -27,7 +27,7 @@
 
 mod module;
 
-use super::{Found, Source, Usb, text, usb_device};
+use super::{Found, Lost, Source, Usb, text, usb_device};
 use crate::watch;
 use openrazer_sys::{Device, Error, Fault, HidrawTransport, Kind, Model, Transport, UsbDevice, model};
 use serde_json::{Value, json};
@@ -47,6 +47,13 @@ const LIVE: &[&str] = &["mic_mute", "equalizer_preset"];
 /// A device that does not answer is tried again after this, then twice as long, up to the limit.
 const RETRY_FIRST: Duration = Duration::from_secs(60);
 const RETRY_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// A headset needs some seconds to find its dongle after that was plugged in: so often it is asked
+/// again almost without a pause first (one try alone takes the driver most of a second).
+const LINK_TRIES: u32 = 20;
+const LINK_EVERY: Duration = Duration::from_millis(100);
+/// A headset that just connected may name another preset before its real one: only later a new
+/// preset means that somebody pressed the button.
+const PRESET_SETTLED: Duration = Duration::from_secs(10);
 
 const RAZER: u16 = 0x1532;
 /// What the driver takes for the DPI of the stages.
@@ -569,6 +576,10 @@ struct Known {
     misses: u8,
     /// It was out of reach, where it forgets that its equalizer is off: look, and set it again.
     renew_eq: bool,
+    /// Since when it answers without a gap.
+    back: Option<Instant>,
+    /// It answers again and may have lost what it does not store.
+    lost: bool,
     /// The own equalizer was turned on by choosing a preset: to be remembered as the user's choice.
     chose_eq: bool,
     /// The firmware of the dongle, where it can be read (once: it only changes with an update).
@@ -768,6 +779,8 @@ impl OpenRazer {
             own_eq: None,
             misses: 0,
             renew_eq: true,
+            back: None,
+            lost: false,
             chose_eq: false,
             dongle: None,
             mic: None,
@@ -956,11 +969,16 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
     k.live_wait = if failed && !lost { LIVE_SILENT } else { LIVE_EVERY };
     if failed {
         k.renew_eq = true;
+        k.back = None;
     } else {
+        k.back.get_or_insert_with(Instant::now);
+        k.lost |= k.trouble.is_some();
         renew_equalizer(k, usb);
     }
+    let settled = k.back.is_some_and(|b| b.elapsed() >= PRESET_SETTLED);
     // another preset was chosen on the headset: whoever presses the button wants to hear it
-    if what == Round::Live && stopped.is_none() && k.raw.get("equalizer_preset") != preset.as_ref() {
+    if what == Round::Live && settled && stopped.is_none() && k.raw.get("equalizer_preset") != preset.as_ref() {
+        eprintln!("INFO {}: another preset was chosen on the headset", k.model.name);
         own_equalizer_on(k, usb);
     }
     // and its curve comes with it
@@ -1414,8 +1432,9 @@ impl Source for OpenRazer {
             if told {
                 k.misses = k.misses.max(1); // no answer now means that it was switched off
             }
-            let what = match k.trouble {
+            let what = match &k.trouble {
                 Some(_) if told => Round::All, // it is back
+                Some(t) if t.fail == Fail::Silent && t.tries < LINK_TRIES && last.elapsed() >= LINK_EVERY => Round::All,
                 None if told || last.elapsed() >= k.live_wait => Round::Live,
                 _ => continue,
             };
@@ -1435,10 +1454,18 @@ impl Source for OpenRazer {
         if chose { vec![("own_equalizer", json!(true))] } else { vec![] }
     }
 
+    fn lost(&mut self, node: &str) -> Lost {
+        match self.known_mut(node).is_some_and(|k| std::mem::take(&mut k.lost)) {
+            true => Lost::Different,
+            false => Lost::Nothing,
+        }
+    }
+
     fn woke(&mut self) {
         for k in &mut self.devices {
             k.mode_for = None;
             k.renew_eq = true; // its dongle had no power
+            k.back = None;
             // it did not answer because the computer slept
             if let Some(t) = &mut k.trouble {
                 t.next = Instant::now();

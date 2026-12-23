@@ -601,3 +601,16 @@ fn a_device_that_was_away_gets_what_the_user_chose_again() {
         assert_eq!(logged("fake-forgets")[2], ("wheel".to_string(), json!(true)));
     });
 }
+
+#[test]
+fn a_plugged_in_device_is_noticed_once_it_is_complete() {
+    let mut p = Plugs::new(vec![1]);
+    assert!(!p.changed(vec![1]));
+    assert!(!p.changed(vec![1, 2]), "more may follow");
+    assert!(!p.changed(vec![1, 2, 3]));
+    assert!(p.changed(vec![1, 2, 3]));
+    assert!(!p.changed(vec![1, 2, 3]), "once");
+    // out and in again between two looks is nothing to miss: the numbers differ
+    assert!(!p.changed(vec![1, 4]));
+    assert!(p.changed(vec![1, 4]));
+}

@@ -880,7 +880,7 @@ fn the_headsets_equalizer_stays_off_after_standby() {
     assert!(k.raw.is_empty() && k.trouble.is_some(), "{:?}", k.raw);
     *on_air.lock().unwrap() = true;
     round(&mut k, NOLOCK, Round::All);
-    assert!(k.trouble.is_none());
+    assert!(k.trouble.is_none() && k.lost, "what it forgot is set again");
     assert_eq!((k.own_eq, k.renew_eq), (Some(false), false), "{:?}", k.trouble.as_ref().map(|t| &t.fail));
     s.devices.push(k);
     let count = |cmd: u8| {
@@ -909,7 +909,16 @@ fn the_headsets_equalizer_stays_off_after_standby() {
     assert_eq!((*own.lock().unwrap(), s.devices[0].own_eq), (0, Some(false)));
     assert!(count(0x93) > before.1, "the preset is chosen again, only then it is heard");
     assert!(s.chosen("hidraw1").is_empty());
+    // just connected it names another preset for a moment: nobody chose that
+    s.devices[0].back = Some(Instant::now());
+    for p in [7, 255] {
+        *preset.lock().unwrap() = p;
+        round(&mut s.devices[0], NOLOCK, Round::Live);
+        assert_eq!((*own.lock().unwrap(), s.devices[0].own_eq), (0, Some(false)));
+    }
+    assert!(s.chosen("hidraw1").is_empty());
     // another preset chosen on the headset turns it on, and that is remembered
+    s.devices[0].back = Instant::now().checked_sub(PRESET_SETTLED);
     *preset.lock().unwrap() = 8;
     round(&mut s.devices[0], NOLOCK, Round::Live);
     assert_eq!((*own.lock().unwrap(), s.devices[0].own_eq), (1, Some(true)));

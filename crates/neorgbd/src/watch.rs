@@ -50,12 +50,22 @@ pub fn nodes() -> Nodes {
 /// Nodes we may not read and write.  Access to them comes with the login at the screen
 /// (udev's uaccess), so a service started earlier, say by an SSH login, sees none.
 pub fn locked(nodes: &Nodes) -> HashSet<String> {
-    let denied = |n: &&String| {
-        let Ok(path) = std::ffi::CString::new(format!("/dev/{n}")) else { return false };
-        // SAFETY: a valid C string; access() only looks at the permissions
-        unsafe { libc::access(path.as_ptr(), libc::R_OK | libc::W_OK) != 0 }
-    };
-    nodes.keys().filter(denied).cloned().collect()
+    nodes.keys().filter(|n| denied(n)).cloned().collect()
+}
+
+/// The nodes there are, with the number of [`births`], and whether we may open them.  Different as
+/// soon as something is plugged in or out; cheap enough to look several times a second.
+pub fn present() -> BTreeMap<String, (u64, bool)> {
+    use std::os::unix::fs::DirEntryExt;
+    let dir = std::fs::read_dir("/sys/class/hidraw").into_iter().flatten().flatten();
+    let nodes = dir.map(|e| (e.file_name().to_string_lossy().into_owned(), e.ino()));
+    nodes.map(|(n, born)| (n.clone(), (born, !denied(&n)))).collect()
+}
+
+fn denied(node: &str) -> bool {
+    let Ok(path) = std::ffi::CString::new(format!("/dev/{node}")) else { return false };
+    // SAFETY: a valid C string; access() only looks at the permissions
+    unsafe { libc::access(path.as_ptr(), libc::R_OK | libc::W_OK) != 0 }
 }
 
 pub fn uptime() -> Option<f64> {

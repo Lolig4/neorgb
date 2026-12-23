@@ -19,8 +19,33 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// For a device that was asleep or is plugged in later.
+/// For a device that was asleep.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// How often it is checked whether something was plugged in or out.
+const PLUG_EVERY: Duration = Duration::from_millis(200);
+
+/// Says once when something was plugged in or out and all of it is there: a device gets its nodes
+/// one after the other, and the permission to open them a moment later.
+struct Plugs<T> {
+    settled: T,
+    last: T,
+}
+
+impl<T: PartialEq + Clone> Plugs<T> {
+    fn new(now: T) -> Self {
+        Plugs { settled: now.clone(), last: now }
+    }
+
+    fn changed(&mut self, now: T) -> bool {
+        let still = now == self.last;
+        self.last = now;
+        let changed = still && self.last != self.settled;
+        if changed {
+            self.settled = self.last.clone();
+        }
+        changed
+    }
+}
 
 /// Marks an English text the app shows, so a test can check that it has a German one.
 pub const fn text(s: &'static str) -> &'static str {
@@ -533,6 +558,7 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
     let mut known: Vec<Known> = vec![];
     let mut again: Vec<String> = vec![];
     let (mut seen, mut woken, mut looked) = (0, hub.woken.load(Ordering::Relaxed), Instant::now());
+    let (mut plugs, mut plugs_seen) = (Plugs::new(watch::present()), Instant::now());
     while !shared.stopping() {
         let wakes = hub.woken.load(Ordering::Relaxed);
         if wakes != woken {
@@ -540,7 +566,12 @@ pub fn run(shared: &Shared, rank: usize, make: Make) {
             src.woke();
         }
         let asked = hub.scan.load(Ordering::Relaxed);
-        if asked != seen || looked.elapsed() >= LOOK_AGAIN {
+        let mut plugged = false;
+        if plugs_seen.elapsed() >= PLUG_EVERY {
+            plugged = plugs.changed(watch::present());
+            plugs_seen = Instant::now();
+        }
+        if plugged || asked != seen || looked.elapsed() >= LOOK_AGAIN {
             seen = asked;
             look(shared, rank, src.as_mut(), &mut known, &mut again);
             looked = Instant::now();
