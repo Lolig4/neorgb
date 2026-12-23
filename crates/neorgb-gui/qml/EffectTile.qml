@@ -29,6 +29,8 @@ Rectangle {
             NumberAnimation { from: 0.25; to: 1; duration: 1400; easing.type: Easing.InOutSine }
         }
     }
+    // "hw:Dance (sound)" looks like "dance"
+    readonly property string look: effectId.replace("hw:", "").replace(/ \(.*/, "").toLowerCase()
     property var stops: ({
         "static": ["#22d3ee", "#22d3ee", "#22d3ee"],
         "breathing": ["#a78bfa", "#a78bfa", "#a78bfa"],
@@ -41,7 +43,13 @@ Rectangle {
         "temperature": ["#3b82f6", "#fbbf24", "#ef4444"],
         "screen": ["#f97316", "#7c3aed", "#0ea5e9"],
         "off": ["#000000", "#000000", "#000000"]
-    })[effectId] || ["#444", "#666", "#888"]
+    })[look] || ({  // effects that run on a device, by their usual names
+        "slide": ["#0c0e13", "#22d3ee", "#22d3ee"],
+        "marquee": ["#22d3ee", "#0c0e13", "#22d3ee"], "drip": ["#1e3a8a", "#0c0e13", "#22d3ee"],
+        "duet": ["#32cfa7", "#6382b4", "#9334c2"], "path": ["#f472b6", "#a78bfa", "#0c0e13"],
+        "parade": ["#fbbf24", "#0c0e13", "#fbbf24"], "aurora": ["#065f46", "#34d399", "#22d3ee"],
+        "dance": ["#34d399", "#ffd60a", "#ff2d55"]
+    })[look] || ["#444", "#666", "#888"]
     Text { x: 12; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; width: tile.width - 20; elide: Text.ElideRight; text: tile.label; color: tile.selected ? Theme.text : Theme.muted; font.pixelSize: 13 }
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tile.clicked() }
 }

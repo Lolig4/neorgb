@@ -18,14 +18,31 @@ Flickable {
     readonly property var tzone: target ? zoneById(target) : null
     readonly property bool own: tzone !== null && tzone.cfg && tzone.cfg.follow === false
     readonly property var spec: own && tzone.cfg.spec ? tzone.cfg.spec : (lighting.global || ({}))
-    readonly property var effects: st.effects || ({})
+    // some devices store what they get and run effects of their own: those are offered instead
+    readonly property bool onDevice: tzone !== null && !!tzone.effects && own
+    readonly property var effects: (onDevice ? tzone.effects : st.effects) || ({})
+    readonly property var tdevice: tzone ? (st.devices || []).find(function (d) { return d.key === tzone.device }) || null : null
+    // a device whose zones run one effect together, or one each with a tab per zone
+    readonly property bool separable: tdevice !== null && tdevice.apart !== undefined && (own || tdevice.apart)
+    readonly property bool zoneTabs: separable && tdevice.apart
+    // both zones start with the effect shown, whichever way it is switched
+    function workTogether(on) {
+        var same = Object.assign({}, spec), d = tdevice
+        delete same.by_effect
+        if (!tzone.effects[same.effect]) same = { effect: "static" }     // it followed one of the others
+        d.orgb_zones.forEach(function (z) {
+            backend.call("set_zone", { zone: d.key + "/z" + z.index, follow: false, spec: same })
+        })
+        target = d.zones[0]             // the one that stays when they become one
+        backend.call("set_device", { key: d.key, apart: !on })
+    }
     readonly property var params: (effects[spec.effect] || { params: [] }).params
     readonly property bool editable: target === "" || own
 
     // zones whose effect (their own or the global one) takes its colours from a placed spot
     function effSpec(z) { return z.cfg && z.cfg.follow === false && z.cfg.spec ? z.cfg.spec : (lighting.global || ({})) }
     readonly property var layoutZones: (st.zones || []).filter(function (z) {
-        var s = effSpec(z); return s.effect === "screen" && s.screen_area === "layout" })
+        var s = effSpec(z); return !z.effects && s.effect === "screen" && s.screen_area === "layout" })
 
     function sameSpec(a, b) {
         var ka = Object.keys(a).filter(function (k) { return k !== "by_effect" }).sort()
@@ -46,7 +63,7 @@ Flickable {
     readonly property string shownTab: effTab || (layoutEffect(spec.effect) ? "layout" : "normal")
     onTargetChanged: effTab = ""
     function tabEffects(tab) {
-        return (st.effect_order || Object.keys(effects)).filter(function (id) { return layoutEffect(id) === (tab === "layout") })
+        return ((onDevice ? tzone : st).effect_order || Object.keys(effects)).filter(function (id) { return layoutEffect(id) === (tab === "layout") })
     }
     // another tab runs its first effect at once: no settings of the other tab left showing
     function showTab(tab) {
@@ -57,6 +74,7 @@ Flickable {
     // what the pencil on a zone sets up: how its LEDs lie, or a keyboard's keys
     function layoutKind(z) {
         if (z.keyboard) return "keys"
+        if (z.effects) return ""            // its effects know where the LEDs are
         if (z.preset) return "header"       // a pump head and the like: its grid is there as a part
         var d = (st.devices || []).find(function (x) { return x.key === z.device }), m = z.id.match(/\/z(\d+)$/)
         var oz = d && m ? (d.orgb_zones || []).find(function (o) { return o.index === parseInt(m[1]) }) : null
@@ -256,10 +274,16 @@ Flickable {
                     // a layout effect is for all zones together: an own one starts with an ordinary effect
                     onToggled: {
                         var now = page.tzone.cfg.spec || page.lighting.global || {}, p = { zone: page.target, follow: !checked }
-                        if (checked && page.layoutEffect(now.effect)) p.spec = { effect: page.tabEffects("normal")[0] }
+                        if (checked && (page.tzone.effects ? !page.tzone.effects[now.effect] : page.layoutEffect(now.effect))) p.spec = { effect: "static" }
                         page.effTab = ""
                         backend.call("set_zone", p)
                     }
+                }
+                NSwitch {
+                    visible: page.separable
+                    text: qsTr("Zones work together")
+                    checked: visible && !page.tdevice.apart
+                    onToggled: page.workTogether(checked)
                 }
                 Item { visible: page.tzone !== null; width: 1; height: 6 }
                 SectionLabel { text: qsTr("Saved effects") }
@@ -295,26 +319,27 @@ Flickable {
         Card {
             Layout.fillWidth: true
             opacity: page.editable ? 1 : 0.45
-            enabled: page.editable
+            enabled: page.editable || page.zoneTabs     // the other tab may have its own
             title: page.target === "" ? qsTr("Effect for all zones") : qsTr("Effect for %1").arg(page.tzone ? qsTr(page.tzone.name) : "")
-            subtitle: page.editable ? "" : qsTr("This zone follows the global effect")
+            subtitle: page.onDevice ? qsTr("These effects run on the device itself") : page.editable ? "" : qsTr("This zone follows the global effect")
             Column {
                 width: parent.width
                 spacing: 18
-                // ordinary effects, and those that use where the LEDs sit
+                // ordinary effects (for each zone of the device) and those that use where the LEDs sit
                 Row {
                     spacing: 22
                     Repeater {
-                        model: [["normal", qsTr("Effects")], ["layout", qsTr("Layout effects")]]
+                        model: (page.zoneTabs ? page.tdevice.orgb_zones.map(function (z, i) { return [page.tdevice.zones[i], qsTr(z.name)] })
+                                              : [["normal", qsTr("Effects")]]).concat([["layout", qsTr("Layout effects")]])
                         Column {
                             id: tab
                             spacing: 6
                             property string text: modelData[1]
                             signal clicked()
-                            readonly property bool usable: modelData[0] !== "layout" || !page.own
+                            readonly property bool usable: modelData[0] !== "layout" || !page.own && !page.zoneTabs
                             opacity: usable ? 1 : 0.35
-                            onClicked: if (usable) page.showTab(modelData[0])
-                            readonly property bool on: page.shownTab === modelData[0]
+                            onClicked: if (!usable) return; else if (page.zoneTabs) page.target = modelData[0]; else page.showTab(modelData[0])
+                            readonly property bool on: (page.zoneTabs ? page.target : page.shownTab) === modelData[0]
                             Text { text: tab.text; color: tab.on ? Theme.text : Theme.muted; font.pixelSize: 14; font.weight: tab.on ? Font.DemiBold : Font.Normal
                                 MouseArea { anchors.fill: parent; anchors.margins: -6; enabled: tab.usable; cursorShape: Qt.PointingHandCursor; onClicked: tab.clicked() } }
                             Rectangle { width: parent.width; height: 2; radius: 1; color: tab.on ? Theme.accent : "transparent" }
@@ -330,6 +355,7 @@ Flickable {
                                                       : qsTr("Applies to the screen effect with “Own layout”") }
                 }
                 Flow {
+                    enabled: page.editable
                     width: parent.width; spacing: 10
                     Repeater {
                         model: page.tabEffects(page.shownTab)
@@ -340,9 +366,10 @@ Flickable {
 
                 // colours
                 Column {
+                    enabled: page.editable
                     visible: page.colorsWanted() > 0
                     spacing: 8
-                    SectionLabel { text: page.has("colors2") ? (page.spec.effect === "temperature" ? qsTr("Colours: cold · hot") : qsTr("Colours: foreground · background")) : qsTr("Colours") }
+                    SectionLabel { text: page.has("colors2") ? (page.spec.effect === "temperature" ? qsTr("Colours: cold · hot") : page.onDevice ? qsTr("Colours") : qsTr("Colours: foreground · background")) : qsTr("Colours") }
                     Row {
                         spacing: 10
                         Repeater {
@@ -375,6 +402,7 @@ Flickable {
                 // what only this effect has, then what every effect has
                 SectionLabel { visible: ownSettings.visible; text: qsTr("Settings for %1").arg(qsTr((page.effects[page.spec.effect] || { name: "" }).name)) }
                 GridLayout {
+                    enabled: page.editable
                     id: ownSettings
                     visible: page.params.some(function (p) { return p.indexOf("colors") !== 0 })
                     width: Math.min(parent.width, 720)
@@ -460,15 +488,17 @@ Flickable {
                 }
                 SectionLabel { visible: common.visible; text: qsTr("General") }
                 GridLayout {
+                    enabled: page.editable
                     id: common
-                    visible: page.spec.effect !== "off"
+                    // a mode with colours but no brightness gets darker colours
+                    visible: page.spec.effect !== "off" && (!page.onDevice || (page.effects[page.spec.effect] || {}).brightness !== false || page.colorsWanted() > 0)
                     width: Math.min(parent.width, 720)
                     columns: 2; columnSpacing: 24; rowSpacing: 10
                     Text { text: qsTr("Brightness of this effect"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
                     NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.brightness === undefined ? 100 : page.spec.brightness
                         onPressedChanged: if (!pressed) page.apply({ brightness: Math.round(value) }) }
-                    Text { text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" }
-                    NSlider { visible: page.spec.effect !== "off"; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.min_brightness || 0
+                    Text { text: qsTr("Minimum brightness"); color: Theme.muted; font.pixelSize: 13; visible: page.spec.effect !== "off" && !page.onDevice }
+                    NSlider { visible: page.spec.effect !== "off" && !page.onDevice; Layout.fillWidth: true; from: 0; to: 100; suffix: " %"; set: page.spec.min_brightness || 0
                         onPressedChanged: if (!pressed) page.apply({ min_brightness: Math.round(value) }) }
                 }
             }
