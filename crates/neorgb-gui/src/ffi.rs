@@ -3,7 +3,6 @@
 
 use crate::core::{Core, Event, params};
 use crate::lang::Language;
-use crate::update::Updater;
 use crate::{i18n, proto, tray, update};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 
@@ -146,38 +145,10 @@ pub extern "C" fn neorgb_gui_socket_path() -> *mut c_char {
     out(proto::gui_socket_path().into_os_string().into_encoded_bytes())
 }
 
-/// Texts for the tray menu, in German source form (the caller translates).
+/// What the grey tray icon says, in English (the caller translates).
 #[unsafe(no_mangle)]
-pub extern "C" fn neorgb_tray_status(connected: c_int, mode: *const c_char) -> *mut c_char {
-    out(tray::status(connected != 0, s(mode)).0)
-}
-
-/// The battery lines of the state (JSON), in `lang`, separated by newlines.
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_tray_batteries(state: *const c_char, lang: *const c_char) -> *mut c_char {
-    out(tray::battery_lines(s(state), s(lang)).join("\n"))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_tray_power(connected: c_int, mode: *const c_char) -> *mut c_char {
-    out(tray::status(connected != 0, s(mode)).1)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_tray_power_stops(connected: c_int, mode: *const c_char) -> c_int {
-    tray::power_stops(connected != 0, s(mode)) as c_int
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_updater_new() -> *mut Updater {
-    Box::into_raw(Box::new(Updater::new()))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_updater_free(u: *mut Updater) {
-    if !u.is_null() {
-        drop(unsafe { Box::from_raw(u) });
-    }
+pub extern "C" fn neorgb_tray_status(mode: *const c_char) -> *mut c_char {
+    out(tray::status(s(mode)))
 }
 
 fn now() -> f64 {
@@ -188,24 +159,6 @@ fn now() -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn neorgb_service_outdated(c: *mut Core) -> c_int {
     update::installed_service_outdated(now(), core(c).uptime()) as c_int
-}
-
-/// 0: nothing new.  1: our files were replaced.  3: also the service is older than them.
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_updater_check(u: *mut Updater, c: *mut Core, connected: c_int) -> c_int {
-    let v = unsafe { &*u }.check(now(), core(c).uptime(), connected != 0);
-    v.restart as c_int | (v.restart_service as c_int) << 1
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_updater_accept(u: *mut Updater) {
-    unsafe { &mut *u }.accept();
-}
-
-/// Replace this process with the installed executable.  Returns only when that failed.
-#[unsafe(no_mangle)]
-pub extern "C" fn neorgb_exec_self() {
-    let _ = update::exec_self();
 }
 
 /// The `neorgbd` next to this executable, or "" (then the caller looks in PATH).

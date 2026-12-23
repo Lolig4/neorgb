@@ -7,7 +7,6 @@ extern "C" {
 #endif
 
 typedef struct NeoCore NeoCore;
-typedef struct NeoUpdater NeoUpdater;
 
 enum { NEO_EV_STORE, NEO_EV_STATE, NEO_EV_FRAME, NEO_EV_HISTORY, NEO_EV_MUTATED, NEO_EV_TOAST };
 typedef void (*NeoEventFn)(void *ctx, int kind, const char *a, const char *b);
@@ -29,16 +28,8 @@ char *neorgb_key_names_json(void);  // Linux key code -> what it types
 char *neorgb_version(void);
 char *neorgb_socket_path(void);
 char *neorgb_gui_socket_path(void);
-char *neorgb_tray_status(int connected, const char *mode);
-char *neorgb_tray_batteries(const char *state, const char *lang);  // lines, newline separated
-char *neorgb_tray_power(int connected, const char *mode);
-int neorgb_tray_power_stops(int connected, const char *mode);
-NeoUpdater *neorgb_updater_new(void);
-void neorgb_updater_free(NeoUpdater *);
-int neorgb_updater_check(NeoUpdater *, NeoCore *, int connected);  // bit 0 restart, bit 1 service outdated
+char *neorgb_tray_status(const char *mode);
 int neorgb_service_outdated(NeoCore *);
-void neorgb_updater_accept(NeoUpdater *);
-void neorgb_exec_self(void);
 char *neorgb_daemon_path(void);
 
 #ifdef __cplusplus

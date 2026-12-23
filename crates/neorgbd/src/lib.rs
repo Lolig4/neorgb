@@ -27,6 +27,8 @@ pub mod sensors;
 pub mod sleep;
 pub mod sources;
 pub mod stored;
+pub mod texts;
+pub mod tray;
 pub mod watch;
 pub mod wled;
 

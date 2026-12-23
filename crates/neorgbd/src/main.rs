@@ -1,6 +1,6 @@
 //! neorgbd: lighting effects for everything the OpenRGB drivers know.
 
-use neorgbd::{Shared, config, conflicts, cooling, dbus, homeassistant, ipc, rgb, sensors, sleep, sources, wled};
+use neorgbd::{Shared, config, conflicts, cooling, dbus, homeassistant, ipc, rgb, sensors, sleep, sources, tray, wled};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -78,6 +78,10 @@ fn main() -> ExitCode {
         let first = conflicts::first(&shared);
         let s = shared.clone();
         std::thread::spawn(move || conflicts::run(&s, first));
+    }
+    // a trial run beside the app shows none
+    if only.is_empty() {
+        tray::start(&shared);
     }
     let _dbus = dbus::start(&shared); // ends with the service; nothing to wait for
     let s = shared.clone();

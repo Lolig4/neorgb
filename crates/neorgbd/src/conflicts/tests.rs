@@ -1,6 +1,7 @@
 use super::*;
 use crate::config::Config;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 
 struct Dir(PathBuf);
 impl Dir {
@@ -190,9 +191,9 @@ fn razer_devices_are_left_to_openrazer_only_while_it_runs() {
 fn the_language_is_the_apps() {
     let dir = Dir::new("lang");
     std::fs::write(dir.0.join("NeoRGB.conf"), "[General]\nlanguage=de\n").unwrap();
-    assert!(german(&dir.0));
+    assert!(crate::texts::german(&dir.0));
     std::fs::write(dir.0.join("NeoRGB.conf"), "[General]\nlanguage=en\n").unwrap();
-    assert!(!german(&dir.0));
+    assert!(!crate::texts::german(&dir.0));
 }
 
 #[test]

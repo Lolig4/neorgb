@@ -7,14 +7,15 @@
 //! `Conflicts=` in neorgb-cooling.service keeps them apart, always.
 
 use crate::sources::text;
+use crate::texts::{german, say};
 use crate::{Shared, config};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zbus::blocking::{Connection, Proxy};
 
@@ -332,19 +333,6 @@ pub fn stop_system(s: &Shared, name: &str) -> Result<(), String> {
 
 // ---- notifications -----------------------------------------------------------------------------
 
-/// The app's German texts; the service sends its notifications itself, the app may be closed.
-static DE: LazyLock<HashMap<String, String>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../neorgb-gui/data/de.json")).expect("the German texts"));
-
-/// The language chosen in the app, which keeps its settings next to ours, or the system's.
-fn german(dir: &Path) -> bool {
-    let app = std::fs::read_to_string(dir.join("NeoRGB.conf")).unwrap_or_default();
-    let chosen = app.lines().find_map(|l| l.strip_prefix("language=")).map(str::trim);
-    let system =
-        || ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
-    chosen.map(String::from).or_else(system).is_some_and(|l| l.starts_with("de"))
-}
-
 struct Message {
     title: &'static str,
     body: &'static str,
@@ -387,7 +375,7 @@ fn proxy(bus: &Connection) -> zbus::Result<Proxy<'static>> {
 
 fn notify(s: &Shared, bus: &Connection, m: &Message) -> zbus::Result<()> {
     let de = german(s.cfg.lock().unwrap().dir());
-    let say = |t: &str| if de { DE.get(t).cloned().unwrap_or_else(|| t.into()) } else { t.to_string() };
+    let say = |t: &str| say(t, de);
     let button = say(text("Stop it"));
     let actions: Vec<&str> = if m.button { vec!["stop", &button] } else { vec![] };
     let hints = HashMap::from([("desktop-entry", zbus::zvariant::Value::from("neorgb"))]);

@@ -445,105 +445,63 @@ void Backend::setFanService(bool on)
 }
 
 // ----------------------------------------------------------------- tray
-Tray::Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &ico)
-    : QObject(parent), b(backend), win(win), updater(neorgb_updater_new())
+// The same icon in grey.
+static QIcon grey(const QIcon &icon)
 {
-    aBatterySep = menu.addSeparator();   // battery entries go above it
-    aBatterySep->setVisible(false);
+    QIcon out;
+    for (int size : {16, 22, 24, 32, 48, 64})
+        out.addPixmap(icon.pixmap(QSize(size, size), 1.0, QIcon::Disabled));
+    return out;
+}
+
+Tray::Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &ico)
+    : QObject(parent), b(backend), win(win)
+{
     aStatus = menu.addAction("");
     aStatus->setEnabled(false);
     menu.addSeparator();
-    aShow = menu.addAction("", this, &Tray::showWindow);
-    aRestart = menu.addAction("", b, &Backend::restartDaemon);
-    aPower = menu.addAction("", this, &Tray::togglePower);
+    aStart = menu.addAction("", b, &Backend::startDaemon);
     menu.addSeparator();
     aQuit = menu.addAction("");
     connect(aQuit, &QAction::triggered, qApp, &QCoreApplication::quit);
-    icon = new QSystemTrayIcon(ico, this);
-    icon->setToolTip("NeoRGB");
+    icon = new QSystemTrayIcon(grey(ico), this);
     icon->setContextMenu(&menu);
     connect(icon, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
-        if (r != QSystemTrayIcon::Trigger)
-            return;
-        if (this->win->isVisible() && this->win->isActive())
-            this->win->hide();
-        else
+        if (r == QSystemTrayIcon::Trigger)
             showWindow();
     });
+    // the service takes its icon away first, and the app needs a moment to connect at its start
+    wait.setSingleShot(true);
+    wait.setInterval(1000);
+    connect(&wait, &QTimer::timeout, icon, &QSystemTrayIcon::show);
     connect(b, &Backend::connectedChanged, this, &Tray::refresh);
     connect(b, &Backend::serviceModeChanged, this, &Tray::refresh);
     connect(b, &Backend::languageChanged, this, &Tray::refresh);
-    connect(b, &Backend::stateChanged, this, &Tray::refresh);
     refresh();
-    icon->show();
-}
-
-Tray::~Tray()
-{
-    neorgb_updater_free(updater);
 }
 
 void Tray::refresh()
 {
-    QByteArray mode = b->serviceMode().toUtf8();
-    QString status = b->t(take(neorgb_tray_status(b->connected(), mode.constData())));
-    QString power = b->t(take(neorgb_tray_power(b->connected(), mode.constData())));
-    aShow->setText(b->t("Open window"));
-    aRestart->setText(b->t("Restart service"));
-    aQuit->setText(b->t("Quit (service keeps running)"));
+    QString status = b->t(take(neorgb_tray_status(b->serviceMode().toUtf8().constData())));
     aStatus->setText(status);
-    aPower->setText(power);
-    this->status = status;
-    QByteArray lang = b->language().toUtf8();
-    QString lines = take(neorgb_tray_batteries(b->stateJson().constData(), lang.constData()));
-    setBatteries(lines.isEmpty() ? QStringList() : lines.split('\n'));
-}
-
-// Battery levels: tooltip lines and disabled entries above the status.  The entries are rebuilt only
-// when the text changed (the state arrives every second, and an open menu must not flicker).
-void Tray::setBatteries(const QStringList &lines)
-{
-    if (lines != batteries) {
-        batteries = lines;
-        qDeleteAll(aBatteries);
-        aBatteries.clear();
-        for (const QString &l : lines) {
-            QAction *a = new QAction(l, &menu);
-            a->setEnabled(false);
-            menu.insertAction(aBatterySep, a);
-            aBatteries << a;
-        }
-        aBatterySep->setVisible(!lines.isEmpty());
+    aStart->setText(b->t("Start service"));
+    aStart->setEnabled(b->serviceMode() != "restarting");
+    aQuit->setText(b->t("Quit NeoRGB"));
+    icon->setToolTip("NeoRGB · " + status);
+    if (b->connected()) {
+        wait.stop();
+        icon->hide();
+    } else if (!icon->isVisible() && !wait.isActive()) {
+        wait.start();
     }
-    icon->setToolTip("NeoRGB · " + status + (lines.isEmpty() ? "" : "\n" + lines.join('\n')));
 }
 
-void Tray::togglePower()
+void Tray::showWindow(const QByteArray &token)
 {
-    if (neorgb_tray_power_stops(b->connected(), b->serviceMode().toUtf8().constData()))
-        b->stopDaemon();
-    else
-        b->startDaemon();
-}
-
-// After an update, replace this process with the new version.
-void Tray::restartIfUpdated()
-{
-    int v = neorgb_updater_check(updater, b->core(), b->connected());
-    if (!(v & 1))
-        return;
-    if (v & 2)
-        b->restartOutdatedService();
-    icon->hide();
-    neorgb_exec_self();   // only returns when that failed: keep running the old version
-    neorgb_updater_accept(updater);
-    icon->show();
-}
-
-void Tray::showWindow()
-{
-    if (!win->isVisible())   // opened again after it was closed to the tray
-        restartIfUpdated();
+    if (!token.isEmpty())
+        qputenv("XDG_ACTIVATION_TOKEN", token);   // Qt takes it for the next activation
+    if (win->windowStates() & Qt::WindowMinimized)
+        win->showNormal();
     win->show();
     win->raise();
     win->requestActivate();

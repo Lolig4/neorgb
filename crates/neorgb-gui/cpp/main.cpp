@@ -34,7 +34,7 @@ static bool alreadyRunning(const QString &path)
     s.connectToServer(path);
     if (!s.waitForConnected(300))
         return false;
-    s.write("show\n");
+    s.write("show " + qgetenv("XDG_ACTIVATION_TOKEN") + "\n");
     s.waitForBytesWritten(300);
     s.disconnectFromServer();
     return true;
@@ -163,13 +163,24 @@ extern "C" int neorgb_run(int argc, char **argv)
                 if (neorgb_service_outdated(backend.core()))
                     backend.restartOutdatedService();
             }, Qt::SingleShotConnection);
-            // closing the window keeps NeoRGB in the tray; "Beenden" in the tray menu quits
-            app.setQuitOnLastWindowClosed(!QSystemTrayIcon::isSystemTrayAvailable());
+            // closing the window ends the app: the service goes on, with the tray icon
             QLocalServer::removeServer(guiSocket);
             server.setSocketOptions(QLocalServer::UserAccessOption);
             QObject::connect(&server, &QLocalServer::newConnection, [&] {
-                server.nextPendingConnection()->deleteLater();
-                tray->showWindow();
+                // "show TOKEN" from a second start, "toggle TOKEN" and "quit" from the service's tray icon
+                QLocalSocket *s = server.nextPendingConnection();
+                QObject::connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
+                auto read = [s, win, &tray] {
+                    if (!s->canReadLine())
+                        return;
+                    const QList<QByteArray> words = s->readLine().trimmed().split(' ');
+                    if (words[0] == "quit" || (words[0] == "toggle" && win->isVisible() && win->isActive()))
+                        QCoreApplication::quit();
+                    else
+                        tray->showWindow(words.value(1));
+                };
+                QObject::connect(s, &QLocalSocket::readyRead, s, read);
+                read();
             });
             server.listen(guiSocket);
         }
@@ -184,10 +195,6 @@ extern "C" int neorgb_run(int argc, char **argv)
             win->grabWindow().save(shot);
             app.quit();
         });
-    }
-    if (qEnvironmentVariableIsSet("NEORGB_HIDE")) {   // dev helper: close to the tray after this many ms, tray or not
-        app.setQuitOnLastWindowClosed(false);
-        QTimer::singleShot(qEnvironmentVariableIntValue("NEORGB_HIDE"), [win] { win->hide(); });
     }
     if (qEnvironmentVariableIsSet("NEORGB_CALL")) {   // dev helper: NEORGB_CALL='set_global {"spec":{"effect":"static"}}'
         QString spec = qEnvironmentVariable("NEORGB_CALL");

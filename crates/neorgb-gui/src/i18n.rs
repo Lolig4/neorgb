@@ -223,7 +223,9 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neorgbd/src/sources");
         let (mut missing, mut seen) = (vec![], 0);
         let list = |d: PathBuf| std::fs::read_dir(d).unwrap().flatten().map(|f| f.path());
-        let files = list(dir.clone()).chain(list(dir.join("openrazer"))).chain([dir.join("../conflicts.rs")]);
+        let files = list(dir.clone())
+            .chain(list(dir.join("openrazer")))
+            .chain([dir.join("../conflicts.rs"), dir.join("../tray.rs")]);
         for file in files.filter(|f| f.extension().is_some_and(|e| e == "rs") && !f.ends_with("tests.rs")) {
             let src = std::fs::read_to_string(&file).unwrap();
             // the tests of a source use made-up texts

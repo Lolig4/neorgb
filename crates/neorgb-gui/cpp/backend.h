@@ -211,25 +211,19 @@ private:
     QString m_mode;   // "", "restarting" or "off" (switched off until next login/boot)
 };
 
-// Tray icon: left click shows/hides the window, right click opens the menu.
+// The grey tray icon while the service is off.  While it runs, the icon is the service's own.
 class Tray : public QObject {
     Q_OBJECT
 public:
     Tray(QObject *parent, Backend *backend, QWindow *win, const QIcon &icon);
-    ~Tray() override;
-    void showWindow();
+    // Bring the window to the front; the token (may be empty) is what Wayland wants for that.
+    void showWindow(const QByteArray &token = {});
 private:
     void refresh();
-    void togglePower();
-    void restartIfUpdated();
-    void setBatteries(const QStringList &lines);
     Backend *b;
     QWindow *win;
-    NeoUpdater *updater;
     QMenu menu;
-    QAction *aStatus, *aBatterySep, *aShow, *aRestart, *aPower, *aQuit;
+    QAction *aStatus, *aStart, *aQuit;
     QSystemTrayIcon *icon;
-    QList<QAction *> aBatteries;   // read-only, at the top of the menu
-    QStringList batteries;
-    QString status;
+    QTimer wait;
 };
