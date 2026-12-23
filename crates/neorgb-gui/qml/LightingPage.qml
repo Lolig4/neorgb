@@ -125,7 +125,7 @@ Flickable {
                 Text { text: qsTr("One effect for everything, or separate effects per zone."); color: Theme.muted; font.pixelSize: 13 }
             }
             Text { text: qsTr("Overall brightness"); color: Theme.muted; font.pixelSize: 13 }
-            NSlider { Layout.preferredWidth: 260; from: 0; to: 100; suffix: " %"; set: page.lighting.brightness || 0
+            NSlider { Layout.preferredWidth: 260; from: 0; to: 100; suffix: " %"; set: page.lighting.dark ? 0 : page.lighting.brightness || 0
                 onMoved: backend.call("set_brightness", { value: value }) }
         }
 

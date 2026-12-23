@@ -127,7 +127,8 @@ Flickable {
                     Text { text: qsTr("Brightness"); color: Theme.muted; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter; width: 80 }
                     NSlider {
                         width: Math.min(420, parent.width - 100); from: 0; to: 100; suffix: " %"
-                        set: ((st.config || {}).lighting || {}).brightness || 0
+                        readonly property var lighting: (st.config || {}).lighting || {}
+                        set: lighting.dark ? 0 : lighting.brightness || 0
                         onMoved: backend.call("set_brightness", { value: value })
                     }
                 }

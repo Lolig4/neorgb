@@ -89,7 +89,15 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
         }
         "set_brightness" => {
             let v = number(p, "value")?.clamp(0.0, 100.0);
-            s.change(|c| c["lighting"]["brightness"] = json!(v));
+            s.change(|c| {
+                c["lighting"]["brightness"] = json!(v);
+                c["lighting"]["dark"] = json!(false);
+            });
+        }
+        // every LED off without a change to the effects or the brightness
+        "set_dark" => {
+            let dark = p["on"].as_bool().ok_or("on missing")?;
+            s.change(|c| c["lighting"]["dark"] = json!(dark));
         }
         "set_lighting" => {
             let fps = number(p, "fps")?.clamp(5.0, 60.0) as i64;
@@ -686,7 +694,10 @@ mod tests {
         assert_eq!(st["config"]["lighting"]["zones"]["b"]["spec"]["colors"], json!(["#ff0000"]));
         run("load_profile", json!({"index": 0})).unwrap();
         run("delete_effect", json!({"index": 0})).unwrap();
+        run("set_dark", json!({"on": true})).unwrap();
+        assert_eq!(s.cfg.lock().unwrap().data["lighting"]["dark"], true);
         run("set_brightness", json!({"value": 170})).unwrap();
+        assert_eq!(s.cfg.lock().unwrap().data["lighting"]["dark"], false, "a brightness brings the light back");
         assert_eq!(s.cfg.lock().unwrap().data["lighting"]["brightness"], 100.0);
         assert!(run("load_profile", json!({"index": 5})).is_err());
         assert!(run("set_zone", json!({})).is_err());

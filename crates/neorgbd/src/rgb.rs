@@ -551,13 +551,18 @@ fn standby(shared: &Shared, devs: &mut [Dev]) {
     shared.sleeping.store(false, Ordering::Relaxed);
 }
 
+/// The brightness of everything, 0 to 1.
+fn master(light: &Value) -> f64 {
+    if light["dark"] == true { 0.0 } else { num(light, "brightness", 100.0) / 100.0 }
+}
+
 /// Render one frame, hand it to the devices and wait for the next one.
 fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     let begin = Instant::now();
     let t = shared.started.elapsed().as_secs_f64();
     let light = shared.cfg.lock().unwrap().data["lighting"].clone();
     let fps = num(&light, "fps", 30.0).clamp(5.0, 60.0);
-    let master = num(&light, "brightness", 100.0) / 100.0;
+    let master = master(&light);
     let mut preview = HashMap::new();
     let test = counting(shared);
     let view = shared.view.lock().unwrap();
@@ -588,7 +593,8 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
         for (index, zone) in &d.zones {
             let mut spec = lighting::zone_spec(&light, &zone.id).clone();
             spec["brightness"] = json!(num(&spec, "brightness", 100.0) * master);
-            spec["min_brightness"] = json!(num(&spec, "min_brightness", 0.0).max(dev_min));
+            let floor = if light["dark"] == true { 0.0 } else { num(&spec, "min_brightness", 0.0).max(dev_min) };
+            spec["min_brightness"] = json!(floor);
             let rgb = match identify(shared, &zone.id) {
                 Some(Look::Leds(list)) => lit(zone.leds, &list),
                 Some(Look::Blink(on)) => {
@@ -657,7 +663,7 @@ fn stored_frame(
     test: bool,
     preview: &mut HashMap<String, Vec<u8>>,
 ) {
-    let master = num(light, "brightness", 100.0) / 100.0;
+    let master = master(light);
     // a slider that is being moved must not write all the time
     let due = d.last_write.elapsed() >= Duration::from_millis(200) && !d.dev.is_updating().unwrap_or(false);
     for (index, zone) in d.zones.clone() {
