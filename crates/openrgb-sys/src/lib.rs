@@ -134,6 +134,7 @@ pub mod ffi {
         pub fn orgb_wait_update(d: orgb_dev) -> c_int;
         pub fn orgb_updating(d: orgb_dev, updating: *mut c_int) -> c_int;
         pub fn orgb_battery(d: orgb_dev, percent: *mut c_int, charging: *mut c_int) -> c_int;
+        pub fn orgb_away(d: orgb_dev, away: *mut c_int) -> c_int;
         pub fn orgb_resize_zone(d: orgb_dev, zone: u32, new_size: u32) -> c_int;
     }
 }
@@ -1049,6 +1050,14 @@ impl Device<'_> {
         // SAFETY: handle validated by the shim, both pointers are valid for the call.
         check(unsafe { ffi::orgb_battery(self.handle, &mut percent, &mut charging) })?;
         Ok(u8::try_from(percent).ok().map(|p| (p, charging != 0)))
+    }
+
+    /// Whether the device is known to be switched off, asleep or out of reach.
+    pub fn away(&self) -> Result<bool> {
+        let mut away = 0;
+        // SAFETY: handle validated by the shim, the pointer is valid for the call.
+        check(unsafe { ffi::orgb_away(self.handle, &mut away) })?;
+        Ok(away != 0)
     }
 
     /// Changes the LED count of a resizable zone, within the zone's `leds_min..=leds_max`.

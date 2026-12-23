@@ -122,6 +122,8 @@ int         orgb_updating(orgb_dev d, int *updating);
 
 /* Charge in percent, -1 for a device without a battery or while it is not known. */
 int         orgb_battery(orgb_dev d, int *percent, int *charging);
+/* Whether the device is known to be switched off, asleep or out of reach. */
+int         orgb_away(orgb_dev d, int *away);
 
 int         orgb_resize_zone(orgb_dev d, uint32_t zone, uint32_t new_size);
 

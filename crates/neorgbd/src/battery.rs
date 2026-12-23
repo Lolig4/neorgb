@@ -56,9 +56,9 @@ pub struct Battery {
 
 impl Battery {
     /// Whether the device is silent: asleep, switched off or out of reach.  A single answer may
-    /// get lost, and the driver of the Kone XP Air asks again after five seconds.
+    /// get lost, and the driver of the Kone XP Air asks again after a second.
     pub fn old(&self) -> bool {
-        self.read.is_none_or(|t| t.elapsed().as_secs() >= 12)
+        self.read.is_none_or(|t| t.elapsed().as_secs() >= 4)
     }
 
     /// For the app: `percent` or `level`.
@@ -189,12 +189,12 @@ fn from_settings(entry: &Value) -> Reading {
 
 impl Kernel {
     /// Once a second: all devices with their batteries.  `lights` are the devices with a light:
-    /// key, node and what the driver says.
+    /// key, node, what the driver says and whether it is silent.
     pub fn look(
         &mut self,
         shared: &Shared,
         nodes: &watch::Nodes,
-        lights: Vec<(String, Option<String>, Reading)>,
+        lights: Vec<(String, Option<String>, Reading, bool)>,
     ) -> Vec<Charged> {
         if self.read.is_none_or(|t| t.elapsed() >= EVERY) {
             self.list = supplies(Path::new("/sys/class/power_supply"));
@@ -203,11 +203,11 @@ impl Kernel {
         let place = |node: &str| nodes.get(node).map(|(p, _)| p.clone());
         let mut ours: Vec<Ours> = lights
             .into_iter()
-            .map(|(key, node, reading)| Ours {
+            .map(|(key, node, reading, silent)| Ours {
                 key,
                 places: node.and_then(|n| place(&n)).into_iter().collect(),
                 reading,
-                silent: false,
+                silent,
             })
             .collect();
         for (key, e) in shared.settings.view() {
@@ -216,7 +216,7 @@ impl Kernel {
             match ours.iter_mut().find(|o| o.key == key) {
                 Some(o) => {
                     o.reading = o.reading.or(reading);
-                    o.silent = silent;
+                    o.silent |= silent;
                     o.places.extend(place);
                 }
                 None => ours.push(Ours { key, places: place.into_iter().collect(), reading, silent }),

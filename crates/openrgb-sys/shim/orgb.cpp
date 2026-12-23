@@ -847,6 +847,17 @@ int orgb_battery(orgb_dev d, int *percent, int *charging)
     ORGB_GUARD_END
 }
 
+int orgb_away(orgb_dev d, int *away)
+{
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    auto *mouse = dynamic_cast<RGBController_RoccatKoneXPAir *>(c);
+    *away = mouse && mouse->IsAway();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
 int orgb_resize_zone(orgb_dev d, uint32_t zone, uint32_t new_size)
 {
     ORGB_GUARD_BEGIN

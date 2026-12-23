@@ -171,16 +171,20 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         watch.detected(nodes, locked, devs.iter().map(|d| d.dev.info().location.as_str()));
         let mut looked = Instant::now();
         let mut kernel = battery::Kernel::default();
+        let mut away: Vec<bool> = vec![];
         while !shared.stopping() && !shared.rescan.load(Ordering::Relaxed) {
-            if looked.elapsed() >= Duration::from_secs(1) {
+            // one that is switched off or on is shown at once
+            let now: Vec<bool> = devs.iter().map(|d| d.direct && d.dev.away().unwrap_or(false)).collect();
+            if looked.elapsed() >= Duration::from_secs(1) || now != away {
+                away = now;
                 looked = Instant::now();
                 let nodes = watch::nodes();
-                let charge = |d: &Dev| {
+                let charge = |(d, &away): (&Dev, &bool)| {
                     let node = d.dev.info().location.strip_prefix("HID: /dev/").map(String::from);
                     let own = if d.direct { d.dev.battery().ok().flatten() } else { None };
-                    (d.key.clone(), node, own.map(|(p, charging)| (Charge::Percent(p), charging)))
+                    (d.key.clone(), node, own.map(|(p, charging)| (Charge::Percent(p), charging)), away)
                 };
-                let charges = kernel.look(shared, &nodes, devs.iter().map(charge).collect());
+                let charges = kernel.look(shared, &nodes, devs.iter().zip(&away).map(charge).collect());
                 shared.charges(charges);
                 let locked = watch::locked(&nodes);
                 watch.rebound(watch::births(&nodes), looked);
