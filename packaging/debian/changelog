@@ -1,3 +1,12 @@
+neorgb (1.5.2-1) unstable; urgency=medium
+
+  [ Devices ]
+  * A device plugged in or out is noticed at once instead of after up to 30 seconds.
+  * Razer devices: values the device did not send, such as firmware 1.0 or sidetone 7, are no longer shown as its own.
+  * Razer BlackShark V2 Pro: the equalizer no longer turns itself on after the dongle was plugged in, and the settings are there as soon as the headset has connected.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Wed, 23 Dec 2026 17:38:19 +0100
+
 neorgb (1.5.1-1) unstable; urgency=medium
 
   [ Lighting ]

@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.5.1
+Version:        1.5.2
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,11 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.2-1
+- Devices: A device plugged in or out is noticed at once instead of after up to 30 seconds
+- Devices: Razer devices: values the device did not send, such as firmware 1.0 or sidetone 7, are no longer shown as its own
+- Devices: Razer BlackShark V2 Pro: the equalizer no longer turns itself on after the dongle was plugged in, and the settings are there as soon as the headset has connected
+
 * Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.1-1
 - Lighting: Graphics cards that store their colours run their own effects, on both zones together or on each with a tab of its own
 - Lighting: Such a card gets a new colour only when it changes, instead of all the time
