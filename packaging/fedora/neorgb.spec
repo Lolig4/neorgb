@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.5.2
+Version:        1.5.3
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,14 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.3-1
+- Tray: The icon belongs to the service: it is there from the login on, also without the window
+- Tray: Without the service, an open window shows the icon in grey
+- Tray: A switch turns all LEDs off and on again; effects and brightness stay as they are
+- Tray: Quit NeoRGB ends the window and the service; fan control goes on
+- Tray: Desktops without a tray, such as GNOME, work as before
+- App: Closing the window ends the app and frees its memory; the service goes on
+
 * Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.2-1
 - Devices: A device plugged in or out is noticed at once instead of after up to 30 seconds
 - Devices: Razer devices: values the device did not send, such as firmware 1.0 or sidetone 7, are no longer shown as its own

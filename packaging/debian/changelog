@@ -1,3 +1,17 @@
+neorgb (1.5.3-1) unstable; urgency=medium
+
+  [ Tray ]
+  * The icon belongs to the service: it is there from the login on, also without the window.
+  * Without the service, an open window shows the icon in grey.
+  * A switch turns all LEDs off and on again; effects and brightness stay as they are.
+  * Quit NeoRGB ends the window and the service; fan control goes on.
+  * Desktops without a tray, such as GNOME, work as before.
+
+  [ App ]
+  * Closing the window ends the app and frees its memory; the service goes on.
+
+ -- Lolig4 <Lolig4@users.noreply.github.com>  Wed, 23 Dec 2026 18:16:48 +0100
+
 neorgb (1.5.2-1) unstable; urgency=medium
 
   [ Devices ]
