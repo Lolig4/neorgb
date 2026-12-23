@@ -874,7 +874,13 @@ fn the_headsets_equalizer_stays_off_after_standby() {
     let mut s = OpenRazer::new(Box::new(|_, _| unreachable!()));
     let m = model(0x1532, 0x0555).unwrap();
     let mut k = s.add(m, "hidraw1", PLACE, Box::new(fake.clone())).unwrap();
+    // just plugged in it says nothing yet: nothing is shown as its values, and it is asked again
+    *on_air.lock().unwrap() = false;
     round(&mut k, NOLOCK, Round::All);
+    assert!(k.raw.is_empty() && k.trouble.is_some(), "{:?}", k.raw);
+    *on_air.lock().unwrap() = true;
+    round(&mut k, NOLOCK, Round::All);
+    assert!(k.trouble.is_none());
     assert_eq!((k.own_eq, k.renew_eq), (Some(false), false), "{:?}", k.trouble.as_ref().map(|t| &t.fail));
     s.devices.push(k);
     let count = |cmd: u8| {

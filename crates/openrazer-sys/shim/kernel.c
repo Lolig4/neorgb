@@ -364,6 +364,8 @@ struct neorgb_bound {
 /* The binding whose attribute this thread is reading or writing: what the waiting for an answer
  * reads goes to its driver. */
 static __thread struct neorgb_bound *cur_bound;
+/* the last question a driver waited for got no answer */
+static __thread int no_answer;
 
 static struct usb_interface *hid_intf(struct hid_device *hdev)
 {
@@ -417,6 +419,7 @@ unsigned long wait_for_completion_timeout(struct completion *c, unsigned long ti
         if (n > 0)
             b->driver->raw_event(&b->hid, NULL, buf, n);
     }
+    no_answer = !c->done;
     if (!c->done)
         return 0;
     {
@@ -591,9 +594,12 @@ ssize_t neorgb_razer_show(struct neorgb_bound *b, int i, uint8_t *out, size_t ca
     {
         struct neorgb_bound *was = cur_bound;
         cur_bound = b;
+        no_answer = 0;
         n = a->show(&b->hid.dev, (struct device_attribute *)a, page);
         cur_bound = was;
     }
+    if (n >= 0 && no_answer)
+        n = -ETIMEDOUT; /* what the driver gives instead is its default, not the device's value */
     if (n > PAGE_SIZE)
         n = -EIO; /* it overran the page: the kernel would have corrupted memory */
     if (n > 0)

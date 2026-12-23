@@ -952,4 +952,31 @@ mod news_tests {
         assert!(!d.told(), "told once");
         assert_eq!(fake.calls().len(), sent, "listening sends nothing");
     }
+
+    /// The driver has a default for what the headset did not say; it must not pass for its value.
+    #[test]
+    fn a_default_of_the_driver_is_no_answer() {
+        let fake = FakeTransport::new();
+        fake.respond(|_| vec![]);
+        let mut d = Device::open(model(0x1532, 0x0555).unwrap(), Box::new(fake.clone())).unwrap();
+        for a in [
+            "firmware_version",
+            "sidetone",
+            "equalizer_preset",
+            "charge_level",
+        ] {
+            let r = d.read(a);
+            assert!(
+                matches!(r, Err(Error::Driver { errno: 110, .. })),
+                "{a}: {r:?}"
+            );
+        }
+        fake.respond(|f| {
+            let mut r = vec![0; 64];
+            r[..4].copy_from_slice(&[2, 0x0e, b'P', b'I']);
+            r[12..17].copy_from_slice(&[f[10], 1, 2, 2, 6]);
+            vec![r]
+        });
+        assert_eq!(d.read("firmware_version").unwrap(), b"v2.6\n");
+    }
 }

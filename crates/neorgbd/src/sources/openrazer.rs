@@ -412,6 +412,11 @@ fn fail_of(e: &Error) -> Fail {
     }
 }
 
+/// The driver waited for an answer that did not come.
+fn timed_out(e: &Error) -> bool {
+    matches!(e, Error::Driver { errno: 110, .. })
+}
+
 /// The text the app shows for a device that cannot be talked to.
 fn problem_text(f: &Fail) -> &'static str {
     match f {
@@ -905,10 +910,14 @@ fn round(k: &mut Known, usb: Usb, what: Round) {
                     k.unsupported.insert(attr.to_string());
                     k.raw.remove(attr);
                 }
+                // not ready yet or switched off: read everything again soon
+                Fail::Bad(_) if what == Round::All && timed_out(&e) => {
+                    stopped = Some(Fail::Silent);
+                    break;
+                }
                 Fail::Bad(_) => {
                     bad += 1;
-                    // the first one says whether the headset is on; the driver answers for the
-                    // preset from memory if it is not
+                    // the first one says whether the headset is on
                     if what == Round::Live {
                         break;
                     }
