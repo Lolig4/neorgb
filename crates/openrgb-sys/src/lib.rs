@@ -124,6 +124,18 @@ pub mod ffi {
             n: usize,
         ) -> c_int;
         pub fn orgb_update_mode(d: orgb_dev) -> c_int;
+        pub fn orgb_run_mode(
+            d: orgb_dev,
+            zone: i64,
+            mode: u32,
+            speed: i64,
+            brightness: i64,
+            direction: i64,
+            colors: *const u32,
+            n: usize,
+        ) -> c_int;
+        pub fn orgb_uses_sound(d: orgb_dev, uses: *mut c_int) -> c_int;
+        pub fn orgb_set_sound_level(d: orgb_dev, percent: u32) -> c_int;
         pub fn orgb_set_custom_mode(d: orgb_dev) -> c_int;
         pub fn orgb_set_all_colors(d: orgb_dev, color: u32) -> c_int;
         pub fn orgb_set_zone_color(d: orgb_dev, zone: u32, color: u32) -> c_int;
@@ -383,6 +395,8 @@ pub struct Zone {
     /// LED of each matrix cell, row by row (`matrix_width` per row); empty without a map.
     /// The numbers count from the zone's first LED.
     pub matrix: Vec<Option<u32>>,
+    /// Modes the zone can run on its own; empty if it always does what the device does.
+    pub modes: Vec<Mode>,
 }
 
 impl Zone {
@@ -425,6 +439,7 @@ pub struct Mode {
 
 impl Mode {
     pub const FLAG_HAS_SPEED: u32 = 1 << 0;
+    pub const FLAG_HAS_DIRECTION_LR: u32 = 1 << 1;
     pub const FLAG_HAS_BRIGHTNESS: u32 = 1 << 4;
     pub const FLAG_HAS_PER_LED_COLOR: u32 = 1 << 5;
     pub const FLAG_HAS_MODE_SPECIFIC_COLOR: u32 = 1 << 6;
@@ -434,6 +449,14 @@ impl Mode {
 
     pub fn has_speed(&self) -> bool {
         self.flags & Self::FLAG_HAS_SPEED != 0
+    }
+    /// It moves to the left (direction 0) or to the right (1).
+    pub fn has_left_right(&self) -> bool {
+        self.flags & Self::FLAG_HAS_DIRECTION_LR != 0
+    }
+    /// The device stores every change by itself.
+    pub fn saves(&self) -> bool {
+        self.flags & Self::FLAG_AUTOMATIC_SAVE != 0
     }
     pub fn has_brightness(&self) -> bool {
         self.flags & Self::FLAG_HAS_BRIGHTNESS != 0
@@ -513,7 +536,7 @@ impl DeviceInfo {
 }
 
 /// Mode parameters to change; `None` leaves a value alone.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModeParams {
     pub speed: Option<u32>,
     pub brightness: Option<u32>,
@@ -561,6 +584,32 @@ fn parse_detectors(text: &str) -> Result<Vec<Detector>> {
             })
         })
         .collect()
+}
+
+/// A `mode` or `zone_mode` line.
+fn parse_mode(f: &[&str]) -> Result<Mode> {
+    let colors = field(f, 14, "colors")
+        .unwrap_or("")
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(|s| num::<u32>(s, "mode color").map(Color::from_raw))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Mode {
+        index: num(field(f, 1, "mode idx")?, "mode idx")?,
+        name: field(f, 2, "mode name")?.to_string(),
+        flags: num(field(f, 3, "mode flags")?, "mode flags")?,
+        color_mode: ColorMode::from_raw(num(field(f, 4, "color mode")?, "color mode")?),
+        speed_min: num(field(f, 5, "speed_min")?, "speed_min")?,
+        speed_max: num(field(f, 6, "speed_max")?, "speed_max")?,
+        speed: num(field(f, 7, "speed")?, "speed")?,
+        brightness_min: num(field(f, 8, "brightness_min")?, "brightness_min")?,
+        brightness_max: num(field(f, 9, "brightness_max")?, "brightness_max")?,
+        brightness: num(field(f, 10, "brightness")?, "brightness")?,
+        direction: num(field(f, 11, "direction")?, "direction")?,
+        colors_min: num(field(f, 12, "colors_min")?, "colors_min")?,
+        colors_max: num(field(f, 13, "colors_max")?, "colors_max")?,
+        colors,
+    })
 }
 
 fn parse_devices(text: &str) -> Result<Vec<(ffi::orgb_dev, DeviceInfo)>> {
@@ -641,38 +690,21 @@ fn parse_devices(text: &str) -> Result<Vec<(ffi::orgb_dev, DeviceInfo)>> {
                                 }
                             })
                             .collect::<Result<Vec<_>>>()?,
+                        modes: vec![],
                     }),
                     "led" => d.leds.push(Led {
                         index: num(field(&f, 1, "led idx")?, "led idx")?,
                         name: text(2)?,
                         color: Color::from_raw(num(field(&f, 3, "color")?, "color")?),
                     }),
-                    "mode" => {
-                        let colors = field(&f, 14, "colors")
-                            .unwrap_or("")
-                            .split(',')
-                            .filter(|s| !s.is_empty())
-                            .map(|s| num::<u32>(s, "mode color").map(Color::from_raw))
-                            .collect::<Result<Vec<_>>>()?;
-                        d.modes.push(Mode {
-                            index: num(field(&f, 1, "mode idx")?, "mode idx")?,
-                            name: text(2)?,
-                            flags: num(field(&f, 3, "mode flags")?, "mode flags")?,
-                            color_mode: ColorMode::from_raw(num(
-                                field(&f, 4, "color mode")?,
-                                "color mode",
-                            )?),
-                            speed_min: num(field(&f, 5, "speed_min")?, "speed_min")?,
-                            speed_max: num(field(&f, 6, "speed_max")?, "speed_max")?,
-                            speed: num(field(&f, 7, "speed")?, "speed")?,
-                            brightness_min: num(field(&f, 8, "brightness_min")?, "brightness_min")?,
-                            brightness_max: num(field(&f, 9, "brightness_max")?, "brightness_max")?,
-                            brightness: num(field(&f, 10, "brightness")?, "brightness")?,
-                            direction: num(field(&f, 11, "direction")?, "direction")?,
-                            colors_min: num(field(&f, 12, "colors_min")?, "colors_min")?,
-                            colors_max: num(field(&f, 13, "colors_max")?, "colors_max")?,
-                            colors,
-                        });
+                    "mode" => d.modes.push(parse_mode(&f)?),
+                    "zone_mode" => {
+                        let at: usize = num(field(&f, 15, "mode zone")?, "mode zone")?;
+                        let zone = d
+                            .zones
+                            .get_mut(at)
+                            .ok_or_else(|| Error::Parse("mode of no zone".into()))?;
+                        zone.modes.push(parse_mode(&f)?);
                     }
                     other => return Err(Error::Parse(format!("unknown key {other:?}"))),
                 }
@@ -985,6 +1017,46 @@ impl Device<'_> {
     pub fn update_mode(&self) -> Result<()> {
         // SAFETY: handle validated by the shim.
         check(unsafe { ffi::orgb_update_mode(self.handle) })
+    }
+
+    /// Runs a mode on one zone, with the index of one of its own modes, or with `None` on the
+    /// whole device, so that no zone keeps a mode of its own.  `color_mode` is not used.
+    pub fn run_mode(&self, zone: Option<u32>, mode: u32, p: &ModeParams) -> Result<()> {
+        let colors: Vec<u32> = p
+            .colors
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(|c| c.to_raw())
+            .collect();
+        let opt = |v: Option<u32>| v.map_or(-1, i64::from);
+        // SAFETY: pointer/length of a live Vec; handle validated by the shim.
+        check(unsafe {
+            ffi::orgb_run_mode(
+                self.handle,
+                opt(zone),
+                mode,
+                opt(p.speed),
+                opt(p.brightness),
+                opt(p.direction),
+                colors.as_ptr(),
+                colors.len(),
+            )
+        })
+    }
+
+    /// Whether a mode runs that follows the sound and needs [`Device::set_sound_level`].
+    pub fn uses_sound(&self) -> Result<bool> {
+        let mut uses = 0;
+        // SAFETY: handle validated by the shim, the pointer is valid for the call.
+        check(unsafe { ffi::orgb_uses_sound(self.handle, &mut uses) })?;
+        Ok(uses != 0)
+    }
+
+    /// How loud it is right now, in percent.
+    pub fn set_sound_level(&self, percent: u32) -> Result<()> {
+        // SAFETY: handle validated by the shim.
+        check(unsafe { ffi::orgb_set_sound_level(self.handle, percent) })
     }
 
     /// Switches to the device's per-LED mode (Direct, else Custom, else Static) and queues the

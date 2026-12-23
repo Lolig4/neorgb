@@ -2,8 +2,10 @@
 
 use crate::battery::{self, Charge};
 use crate::components;
+use crate::config::BUILTIN;
 use crate::effects::{Engine, Zone, num, resolve_screen_layout};
 use crate::keyboard::{self, Grid};
+use crate::stored::{self, Run};
 use crate::watch::{self, Watch};
 use crate::wled::{self, Wled};
 use crate::{CountTest, Shared, View, conflicts, lighting};
@@ -31,6 +33,12 @@ struct Dev<'s> {
     /// Another program controls it, and we leave it alone.
     held: bool,
     direct: bool,
+    /// It stores what it gets and runs its own effects; what each zone got last.
+    stores: bool,
+    runs: HashMap<u32, Run>,
+    last_sound: Instant,
+    /// Such a device as a whole, not zone by zone.
+    whole: bool,
     /// Our zones with the index of the device's zone.
     zones: Vec<(u32, Zone)>,
     sent: HashMap<u32, Vec<u8>>,
@@ -54,7 +62,18 @@ impl Dev<'_> {
     fn joined(&self) -> Option<Vec<&openrgb_sys::Zone>> {
         let i = self.dev.info();
         let used: Vec<_> = i.zones.iter().filter(|z| z.leds_count > 0).collect();
-        joins(i.device_type, &used).then_some(used)
+        (joins(i.device_type, &used) || self.whole && used.len() > 1).then_some(used)
+    }
+
+    /// Whether its zones could each run an effect of their own.
+    fn separable(&self) -> bool {
+        let mut used = self.dev.info().zones.iter().filter(|z| z.leds_count > 0).peekable();
+        self.stores && used.clone().count() > 1 && used.all(|z| !z.modes.is_empty())
+    }
+
+    /// Whether they run one together, as set up.
+    fn together(&self, cfg: &Value) -> bool {
+        self.stores && !(self.separable() && cfg["apart"] == json!(true))
     }
 
     fn min_interval(&self) -> Duration {
@@ -80,6 +99,9 @@ impl Dev<'_> {
                "status": if self.disabled { "disabled" } else if self.held { "offline" } else { "ok" },
                "error": if self.held { conflicts::HELD } else { "" }, "path": i.location,
                "zones": self.zones.iter().map(|(_, z)| &z.id).collect::<Vec<_>>(), "fans": [], "orgb_zones": zones});
+        if self.direct && self.separable() {
+            d["apart"] = json!(!self.whole);
+        }
         if let Some(w) = &self.wled {
             d["kind"] = json!("wled");
             d["host"] = json!(w.host);
@@ -266,6 +288,10 @@ fn open<'a>(dev: Device<'a>, wleds: &[Wled]) -> Dev<'a> {
         disabled: false,
         held: false,
         direct: false,
+        stores: false,
+        runs: HashMap::new(),
+        last_sound: last_write,
+        whole: false,
         zones: vec![],
         sent: HashMap::new(),
         last_write,
@@ -302,6 +328,7 @@ fn prepare(shared: &Shared, devs: &mut [Dev]) {
         d.direct = false;
         d.zones.clear();
         d.sent.clear();
+        d.runs.clear();
         if d.disabled || d.held {
             continue; // never touch an excluded device
         }
@@ -342,7 +369,13 @@ fn apply_parts(zone: &mut Zone, parts: Vec<components::Part>) {
 fn place_parts(shared: &Shared, devs: &mut [Dev]) {
     let cfg = shared.cfg.lock().unwrap().data.clone();
     for d in devs.iter_mut().filter(|d| d.direct) {
-        d.zones = zones(d, &cfg["devices"][&d.key], &cfg["lighting"]);
+        let own = &cfg["devices"][&d.key];
+        let whole = d.together(own);
+        if whole != d.whole {
+            d.whole = whole;
+            d.runs.clear();
+        }
+        d.zones = zones(d, own, &cfg["lighting"]);
     }
     publish(shared, devs);
 }
@@ -375,6 +408,13 @@ fn take_over(d: &mut Dev, cfg: &Value, light: &Value) -> Result<(), Error> {
         d.dev.wait_for_update()?;
         d.dev.refresh()?;
     }
+    d.stores = stored::stores(d.dev.info());
+    d.whole = d.together(cfg);
+    if d.stores {
+        d.direct = true; // the first frame says what it runs
+        d.zones = zones(d, cfg, light);
+        return Ok(());
+    }
     match d.dev.set_direct_mode() {
         Ok(()) => d.direct = true,
         Err(Error::Unsupported(_)) => return Ok(()), // shown in the app, but not driven
@@ -400,6 +440,10 @@ fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
             kind: "linear",
             ..Default::default()
         };
+        if d.stores {
+            zone.effects = stored::effects(&info.modes, &BUILTIN["effects"]);
+            return vec![(all[0].index, zone)];
+        }
         hang(&mut zone, &cfg["chains"][all[0].index.to_string()], light);
         return vec![(all[0].index, zone)];
     }
@@ -428,6 +472,11 @@ fn zones(d: &Dev, cfg: &Value, light: &Value) -> Vec<(u32, Zone)> {
             },
             ..Default::default()
         };
+        if d.stores {
+            zone.effects = stored::effects(if d.whole { &info.modes } else { &z.modes }, &BUILTIN["effects"]);
+            out.push((z.index, zone));
+            continue;
+        }
         if grid_like {
             zone.keyboard = keyboard::is_keyboard(info.device_type, &names);
             (zone.names, zone.grid) = (names, grid);
@@ -472,6 +521,12 @@ fn hang(zone: &mut Zone, own: &Value, light: &Value) {
 fn standby(shared: &Shared, devs: &mut [Dev]) {
     let begin = Instant::now();
     for d in devs.iter_mut().filter(|d| d.direct) {
+        if d.stores {
+            for (zone, _) in d.zones.clone() {
+                run_on(d, zone, &json!({"effect": "off"}));
+            }
+            continue;
+        }
         for z in d.dev.info().zones.clone() {
             let black = vec![Color::new(0, 0, 0); z.leds_count as usize];
             if let Err(e) = d.dev.set_zone_colors(z.index, &black) {
@@ -511,6 +566,10 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     }
     drop(view);
     for d in devs.iter_mut().filter(|d| d.direct) {
+        if d.stores {
+            stored_frame(shared, engine, d, &light, t, test.is_some(), &mut preview);
+            continue;
+        }
         if let Some(t) = &test {
             test_frame(d, t, &mut preview);
             continue;
@@ -574,6 +633,56 @@ fn frame(shared: &Shared, engine: &mut Engine, devs: &mut [Dev]) {
     }
     *shared.preview.lock().unwrap() = preview;
     std::thread::sleep(Duration::from_secs_f64(1.0 / fps).saturating_sub(begin.elapsed()));
+}
+
+/// Tell a device that stores its effects what a zone runs, if that is something new.
+fn run_on(d: &mut Dev, zone: u32, spec: &Value) {
+    let info = d.dev.info();
+    let modes = if d.whole { &info.modes } else { &info.zones[zone as usize].modes };
+    let Some(run) = stored::run(modes, spec).filter(|r| d.runs.get(&zone) != Some(r)) else { return };
+    d.last_write = Instant::now();
+    if let Err(e) = d.dev.run_mode((!d.whole).then_some(zone), run.mode, &run.params) {
+        eprintln!("WARNING {}: {e}", d.label);
+    }
+    d.runs.insert(zone, run);
+}
+
+/// A frame of a device that stores its effects: nothing to send unless a setting changed.
+fn stored_frame(
+    shared: &Shared,
+    engine: &mut Engine,
+    d: &mut Dev,
+    light: &Value,
+    t: f64,
+    test: bool,
+    preview: &mut HashMap<String, Vec<u8>>,
+) {
+    let master = num(light, "brightness", 100.0) / 100.0;
+    // a slider that is being moved must not write all the time
+    let due = d.last_write.elapsed() >= Duration::from_millis(200) && !d.dev.is_updating().unwrap_or(false);
+    for (index, zone) in d.zones.clone() {
+        let mut spec = lighting::zone_spec(light, &zone.id).clone();
+        spec["brightness"] = json!(num(&spec, "brightness", 100.0) * master);
+        if test {
+            spec = json!({"effect": "off"}); // another device is being set up
+        }
+        match identify(shared, &zone.id) {
+            Some(Look::Blink(false)) => spec = json!({"effect": "off"}),
+            Some(_) => spec = json!({"effect": "static", "colors": ["#ffffff"]}),
+            None => {}
+        }
+        if due {
+            run_on(d, index, &spec);
+        }
+        let shown = stored::stand_in(&zone.effects, &spec);
+        preview.insert(zone.id.clone(), engine.render(&zone, &shown, t, &|_| None));
+    }
+    if d.last_sound.elapsed() >= Duration::from_millis(200) && d.dev.uses_sound().unwrap_or(false) {
+        d.last_sound = Instant::now();
+        if let Err(e) = d.dev.set_sound_level(shared.loudness.level()) {
+            eprintln!("WARNING {}: {e}", d.label);
+        }
+    }
 }
 
 /// The running count test as (device key, zone index, LEDs per part), if there is one.
@@ -806,6 +915,7 @@ mod tests {
             matrix_height: 0,
             matrix_width: 0,
             matrix: vec![],
+            modes: vec![],
         };
         let (wheel, sides) = (zone(0, 0, 1), zone(1, 1, 4));
         assert!(joins(DeviceType::Mouse, &[&wheel, &sides]));

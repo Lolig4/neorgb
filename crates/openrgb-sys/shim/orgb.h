@@ -91,6 +91,7 @@ int         orgb_detect(void);
  *   mode\t<idx>\t<name>\t<flags>\t<color_mode>\t<speed_min>\t<speed_max>\t<speed>
  *        \t<bright_min>\t<bright_max>\t<bright>\t<direction>\t<colors_min>\t<colors_max>
  *        \t<comma separated colors>
+ *   zone_mode\t<the same for a mode a zone can run on its own>\t<zone>
  *   end
  * Tabs and newlines inside names are replaced by spaces. */
 char*       orgb_devices(void);
@@ -102,6 +103,13 @@ int         orgb_set_mode_params(orgb_dev d, uint32_t mode, int64_t speed, int64
                                  int64_t direction, int64_t color_mode,
                                  const uint32_t* colors, size_t n);
 int         orgb_update_mode(orgb_dev d);                          /* queue send, returns */
+/* Runs a mode on one zone (zone >= 0, with the index of one of its zone_modes; sent before this
+ * returns) or on the whole device (zone -1, queued; no zone keeps a mode of its own). */
+int         orgb_run_mode(orgb_dev d, int64_t zone, uint32_t mode, int64_t speed, int64_t brightness,
+                          int64_t direction, const uint32_t* colors, size_t n);
+/* Whether a mode runs that follows the sound, which wants to know how loud it is (0 to 100). */
+int         orgb_uses_sound(orgb_dev d, int *uses);
+int         orgb_set_sound_level(orgb_dev d, uint32_t percent);
 int         orgb_set_custom_mode(orgb_dev d);                      /* Direct/Custom/Static + send */
 
 /* Colours are 0x00BBGGRR. None of these send; call orgb_update_leds(). */

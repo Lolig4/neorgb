@@ -31,6 +31,7 @@
 
 #define private public
 #include "RGBController_RoccatKoneXPAir.h"
+#include "RGBController_ZotacV2GPU.h"
 #include "DetectionManager.h"
 #undef private
 
@@ -274,6 +275,16 @@ static std::string matrix_cells(const matrix_map_type& m)
     return out;
 }
 
+/* What follows the index and the name of a mode, see orgb_devices(). */
+std::string mode_fields(std::initializer_list<unsigned> values, const std::vector<RGBColor>& colors)
+{
+    std::string out;
+    for(unsigned v : values) out += "\t" + std::to_string(v);
+    out += "\t";
+    for(size_t i = 0; i < colors.size(); i++) out += (i ? "," : "") + std::to_string((unsigned)colors[i]);
+    return out;
+}
+
 void describe(std::string& out, RGBController* c, uint32_t index, uint64_t serial)
 {
     char buf[64];
@@ -310,30 +321,27 @@ void describe(std::string& out, RGBController* c, uint32_t index, uint64_t seria
     }
     for(unsigned m = 0; m < c->GetModeCount(); m++)
     {
-        std::string colors;
-        unsigned    ncol = c->GetModeColorsCount(m);
-        for(unsigned i = 0; i < ncol; i++)
+        std::vector<RGBColor> colors;
+        for(unsigned i = 0; i < c->GetModeColorsCount(m); i++) colors.push_back(c->GetModeColor(m, i));
+        out += "mode\t" + std::to_string(m) + "\t" + clean(c->GetModeName(m))
+            + mode_fields({ c->GetModeFlags(m), c->GetModeColorMode(m),
+                            c->GetModeSpeedMin(m), c->GetModeSpeedMax(m), c->GetModeSpeed(m),
+                            c->GetModeBrightnessMin(m), c->GetModeBrightnessMax(m), c->GetModeBrightness(m),
+                            c->GetModeDirection(m), c->GetModeColorsMin(m), c->GetModeColorsMax(m) }, colors) + "\n";
+    }
+    for(unsigned z = 0; z < c->GetZoneCount(); z++)
+    {
+        for(unsigned m = 0; m < c->GetZoneModeCount(z); m++)
         {
-            if(i)
-            {
-                colors += ",";
-            }
-            colors += std::to_string((unsigned)c->GetModeColor(m, i));
+            std::vector<RGBColor> colors;
+            for(unsigned i = 0; i < c->GetZoneModeColorsCount(z, m); i++) colors.push_back(c->GetZoneModeColor(z, m, i));
+            out += "zone_mode\t" + std::to_string(m) + "\t" + clean(c->GetZoneModeName(z, m))
+                + mode_fields({ c->GetZoneModeFlags(z, m), c->GetZoneModeColorMode(z, m),
+                                c->GetZoneModeSpeedMin(z, m), c->GetZoneModeSpeedMax(z, m), c->GetZoneModeSpeed(z, m),
+                                c->GetZoneModeBrightnessMin(z, m), c->GetZoneModeBrightnessMax(z, m), c->GetZoneModeBrightness(z, m),
+                                c->GetZoneModeDirection(z, m), c->GetZoneModeColorsMin(z, m), c->GetZoneModeColorsMax(z, m) }, colors)
+                + "\t" + std::to_string(z) + "\n";
         }
-        out += "mode\t" + std::to_string(m)
-            + "\t" + clean(c->GetModeName(m))
-            + "\t" + std::to_string(c->GetModeFlags(m))
-            + "\t" + std::to_string(c->GetModeColorMode(m))
-            + "\t" + std::to_string(c->GetModeSpeedMin(m))
-            + "\t" + std::to_string(c->GetModeSpeedMax(m))
-            + "\t" + std::to_string(c->GetModeSpeed(m))
-            + "\t" + std::to_string(c->GetModeBrightnessMin(m))
-            + "\t" + std::to_string(c->GetModeBrightnessMax(m))
-            + "\t" + std::to_string(c->GetModeBrightness(m))
-            + "\t" + std::to_string(c->GetModeDirection(m))
-            + "\t" + std::to_string(c->GetModeColorsMin(m))
-            + "\t" + std::to_string(c->GetModeColorsMax(m))
-            + "\t" + colors + "\n";
     }
     out += "end\n";
 }
@@ -674,6 +682,68 @@ int orgb_update_mode(orgb_dev d)
     REQUIRE_RUNNING()
     WITH_DEVICE(d, c)
     c->UpdateMode();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
+int orgb_run_mode(orgb_dev d, int64_t zone, uint32_t mode, int64_t speed, int64_t brightness, int64_t direction,
+                  const uint32_t* colors, size_t n)
+{
+    if(zone < 0)
+    {
+        int set = orgb_set_mode_params(d, mode, speed, brightness, direction, -1, colors, n);
+        if(set != ORGB_OK) return set;
+    }
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    if(zone < 0)
+    {
+        c->SetActiveMode((int)mode);
+        for(unsigned z = 0; z < c->GetZoneCount(); z++)
+        {
+            if(c->GetZoneModeCount(z) > 0 && c->GetZoneActiveMode(z) >= 0) c->SetZoneActiveMode(z, -1);
+        }
+        c->UpdateMode();
+        return ORGB_OK;
+    }
+    if(zone >= c->GetZoneCount() || mode >= c->GetZoneModeCount((unsigned)zone))
+    {
+        return fail(ORGB_ERR_RANGE, "zone or mode index out of range");
+    }
+    unsigned z = (unsigned)zone;
+    if(n > 0 && (!colors || n < c->GetZoneModeColorsMin(z, mode) || n > c->GetZoneModeColorsMax(z, mode)))
+    {
+        return fail(ORGB_ERR_RANGE, "number of mode colours outside the mode's min/max");
+    }
+    /* values outside the limits are left out by OpenRGB */
+    if(speed >= 0) c->SetZoneModeSpeed(z, mode, (unsigned)speed);
+    if(brightness >= 0) c->SetZoneModeBrightness(z, mode, (unsigned)brightness);
+    if(direction >= 0) c->SetZoneModeDirection(z, mode, (unsigned)direction);
+    if(n > 0) c->SetZoneModeColorsCount(z, mode, (unsigned)n);
+    for(size_t i = 0; i < n; i++) c->SetZoneModeColor(z, mode, (unsigned)i, colors[i]);
+    c->SetZoneActiveMode(z, (int)mode);
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
+int orgb_uses_sound(orgb_dev d, int *uses)
+{
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    auto *gpu = dynamic_cast<RGBController_ZotacV2GPU *>(c);
+    *uses = gpu && gpu->UsesSound();
+    return ORGB_OK;
+    ORGB_GUARD_END
+}
+
+int orgb_set_sound_level(orgb_dev d, uint32_t percent)
+{
+    ORGB_GUARD_BEGIN
+    REQUIRE_RUNNING()
+    WITH_DEVICE(d, c)
+    if(auto *gpu = dynamic_cast<RGBController_ZotacV2GPU *>(c)) gpu->SetSoundLevel(percent);
     return ORGB_OK;
     ORGB_GUARD_END
 }

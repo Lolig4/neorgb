@@ -152,7 +152,7 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             let key = text(p, "key")?;
             s.change(|c| {
                 let d = entry(&mut c["devices"], key, json!({}));
-                for k in ["label", "hw_effect", "disabled", "name", "kind", "fan_control"] {
+                for k in ["label", "hw_effect", "disabled", "name", "kind", "fan_control", "apart"] {
                     if !p[k].is_null() {
                         d[k] = p[k].clone();
                     }
@@ -176,6 +176,9 @@ pub fn call(s: &Shared, method: &str, p: &Value) -> Result {
             s.cooling_changed.store(true, Ordering::Relaxed);
             if !p["disabled"].is_null() || !p["split"].is_null() {
                 s.reload.store(true, Ordering::Relaxed);
+            }
+            if !p["apart"].is_null() {
+                s.chains.store(true, Ordering::Relaxed); // no reload: every device would go dark for a moment
             }
         }
         "set_orgb_zone" => {
@@ -490,7 +493,8 @@ fn saved_effects(l: &mut Value, method: &str, p: &Value) -> Result<()> {
     }
     let own = zone.map(|z| &l["zones"][z]["spec"]).filter(|s| s.is_object());
     let spec = lighting::snapshot(own.unwrap_or(&l["global"]));
-    let effect = BUILTIN["effects"][spec["effect"].as_str().unwrap_or("")]["name"].as_str().unwrap_or("Effect");
+    let id = spec["effect"].as_str().unwrap_or("");
+    let effect = BUILTIN["effects"][id]["name"].as_str().or(id.strip_prefix("hw:")).unwrap_or("Effect");
     let name = p["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(effect);
     let item = json!({"name": name, "spec": spec});
     put_named(&mut l["saved"][slot], item);
@@ -568,6 +572,10 @@ fn state(s: &Shared) -> Value {
                 v["keyboard"] = json!(z.keyboard);
                 (v["keys"], v["kbsize"], v["names"], v["layout"]) =
                     (json!(z.keys), json!(z.kbsize), json!(z.names), json!(z.kblayout));
+            }
+            if let Some(own) = z.effects.as_object() {
+                v["effects"] = z.effects.clone();
+                v["effect_order"] = own.keys().cloned().collect();
             }
             if !z.preset.is_null() {
                 v["preset"] = z.preset.clone();
@@ -651,6 +659,8 @@ mod tests {
         let s = shared();
         let dev = |key: &str, status: &str| json!({"key": key, "status": status});
         s.cooling.lock().unwrap().devices = vec![dev("a", "disabled"), dev("c", "ok"), dev("b", "ok")];
+        call(&s, "set_device", &json!({"key": "0", "apart": true})).unwrap();
+        assert!(s.chains.load(Ordering::Relaxed) && !s.reload.load(Ordering::Relaxed));
         call(&s, "set_device", &json!({"key": "0", "disabled": true, "name": "RAM"})).unwrap();
         let state = call(&s, "state", &json!({})).unwrap();
         let keys: Vec<_> = state["devices"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect();

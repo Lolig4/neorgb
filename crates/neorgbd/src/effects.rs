@@ -40,6 +40,8 @@ pub struct Zone {
     /// Grids that are no keyboard: the chain that holds until the user sets up another one,
     /// the grid itself as a part of its own.
     pub preset: Value,
+    /// The effects to choose from if they run on the device (stored.rs), else null.
+    pub effects: Value,
 }
 
 impl Zone {

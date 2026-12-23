@@ -18,6 +18,7 @@ pub mod homeassistant;
 pub mod ipc;
 pub mod keyboard;
 pub mod lighting;
+pub mod loudness;
 pub mod mic;
 pub mod razer_module;
 pub mod rgb;
@@ -25,6 +26,7 @@ pub mod screen;
 pub mod sensors;
 pub mod sleep;
 pub mod sources;
+pub mod stored;
 pub mod watch;
 pub mod wled;
 
@@ -84,12 +86,13 @@ pub struct Shared {
     /// Why a WLED controller does not answer, by device key; empty if it does.
     pub wled_errors: Mutex<HashMap<String, String>>,
     pub screen: Arc<screen::Capture>,
+    pub loudness: loudness::Loudness,
     /// The Home Assistant link, and its settings changed.
     pub ha: Mutex<homeassistant::Status>,
     pub ha_reload: AtomicBool,
     /// Device settings changed: exclusions, zone sizes.
     pub reload: AtomicBool,
-    /// What hangs on a header changed: only where its LEDs sit, nothing on the device.
+    /// What hangs on a header changed, or whether zones work together: nothing to set up anew.
     pub chains: AtomicBool,
     /// Where the keys of a keyboard sit changed.
     pub keymaps: AtomicBool,
@@ -111,6 +114,7 @@ impl Shared {
     pub fn new(cfg: config::Config, sensors: sensors::Sensors) -> Arc<Self> {
         Arc::new(Shared {
             screen: screen::Capture::new(cfg.dir()),
+            loudness: Default::default(),
             cfg: Mutex::new(cfg),
             view: Default::default(),
             cooling: Default::default(),
