@@ -507,8 +507,8 @@ fn what_the_device_does_not_store_is_set_again() {
     let dir = dir("keeps");
     let shared = Shared::new(Config::load(&dir), Default::default());
     let source = || {
-        let threads = spawn(&shared, &[fake_keeps]);
         shared.stop.store(false, Ordering::Relaxed);
+        let threads = spawn(&shared, &[fake_keeps]);
         shared.settings.rescan();
         until("the device", || settings_of(&shared)[KEY].is_object());
         threads

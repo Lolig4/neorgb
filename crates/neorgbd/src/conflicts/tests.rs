@@ -24,7 +24,17 @@ impl Prog {
         let exe = dir.join(name);
         std::fs::copy(std::fs::canonicalize("/usr/bin/sleep").unwrap(), &exe).unwrap();
         // a multi-call binary goes by the name it was called with
-        Prog(Command::new(&exe).arg0("sleep").arg("60").spawn().unwrap())
+        let start = || Command::new(&exe).arg0("sleep").arg("60").spawn();
+        // a program another test starts right now may still hold the file open for writing
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            match start() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                child => return Prog(child.unwrap()),
+            }
+        }
     }
     fn pid(&self) -> i32 {
         self.0.id() as i32
