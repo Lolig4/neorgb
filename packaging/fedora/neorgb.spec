@@ -2,7 +2,7 @@
 %global debug_package %{nil}
 
 Name:           neorgb
-Version:        1.5.3
+Version:        1.5.4
 Release:        1%{?dist}
 Summary:        RGB lighting and fan control for Linux
 License:        GPL-3.0-or-later
@@ -84,6 +84,9 @@ cargo xtask install --destdir %{buildroot} --libexec %{_libexecdir}/%{name}
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Thu Dec 24 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.4-1
+- Devices: After the login all devices are found again; now and then none were, and the LEDs stayed as they were
+
 * Wed Dec 23 2026 Lolig4 <Lolig4@users.noreply.github.com> - 1.5.3-1
 - Tray: The icon belongs to the service: it is there from the login on, also without the window
 - Tray: Without the service, an open window shows the icon in grey
