@@ -74,6 +74,7 @@ pub fn uptime() -> Option<f64> {
 
 impl Watch {
     /// After a detection that found devices at `locations` ("HID: /dev/hidraw5").
+    /// `nodes` and `locked` are from before it.
     pub fn detected<'a>(&mut self, nodes: Nodes, locked: HashSet<String>, locations: impl Iterator<Item = &'a str>) {
         for l in locations {
             if let Some((_, id)) = l.rsplit_once('/').and_then(|(_, name)| nodes.get(name)) {

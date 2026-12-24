@@ -174,6 +174,8 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         session.set_settings("DDPDevices", &wled::ddp_devices(&wleds).to_string())?;
         let t = Instant::now();
         let nodes = watch::nodes();
+        // before the detection: access that comes while it runs, right after the login, came too late
+        let locked = watch::locked(&nodes);
         session.detect()?;
         let mut devs: Vec<Dev> = session.devices()?.into_iter().map(|d| open(d, &wleds)).collect();
         name(&mut devs);
@@ -186,7 +188,6 @@ pub fn run(shared: &Shared, setup: &Setup) -> Result<(), Error> {
         }
         prepare(shared, &mut devs);
         eprintln!("INFO {} devices found in {:.1} s", devs.len(), t.elapsed().as_secs_f64());
-        let locked = watch::locked(&nodes);
         if !locked.is_empty() {
             eprintln!("INFO no access to {} devices yet, looking again when there is", locked.len());
         }
