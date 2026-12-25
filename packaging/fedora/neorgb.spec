@@ -1,5 +1,7 @@
 # cargo builds its own debug info; the binaries are only stripped
 %global debug_package %{nil}
+# zstd level 19 takes 40 seconds, 9 takes two and the package is 3 MB bigger
+%global _binary_payload w9.zstdio
 
 Name:           neorgb
 Version:        1.5.4

@@ -30,6 +30,8 @@ const DISTROS: [Distro; 3] = [
             rm -rf /var/cache/pacman/pkg/*"#,
         deps: "packaging/arch/PKGBUILD",
         script: r#"
+            # the same level as in the other two packages
+            sed -i 's/^COMPRESSZST=.*/COMPRESSZST=(zstd -c -T0 -9 -)/' /etc/makepkg.conf
             useradd -m b
             echo "b ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/b
             mkdir /home/b/pkg

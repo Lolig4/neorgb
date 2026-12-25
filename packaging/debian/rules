@@ -12,6 +12,10 @@ override_dh_auto_test:
 # the debug info is compressed already, so dwz has nothing to share and only warns
 override_dh_dwz:
 
+# the default, xz, takes much longer
+override_dh_builddeb:
+	dh_builddeb -- -Zzstd -z9
+
 # the group must exist before the services start; neither is started unasked
 override_dh_installsystemd:
 	dh_installsystemd --no-enable --no-start
