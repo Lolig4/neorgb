@@ -230,14 +230,20 @@ impl Shared {
     /// What the devices say about their batteries now, all of them that are there.  The last
     /// charge is kept in the settings too: a mouse may be asleep when the service starts.
     pub fn charges(&self, now: Vec<Charged>) {
+        // the settings before and after, not while the batteries are locked: see `Shared::cfg`
+        let stored: Vec<Option<Charge>> = {
+            let cfg = self.cfg.lock().unwrap();
+            now.iter().map(|n| Charge::load(&cfg.device(&n.key)["battery"])).collect()
+        };
+        let mut news = vec![];
         let mut all = self.batteries.lock().unwrap();
         all.retain(|k, _| now.iter().any(|n| n.key == *k));
-        for Charged { key, name, reading, silent } in now {
+        for (Charged { key, name, reading, silent }, last) in now.into_iter().zip(stored) {
             let known = all.get(&key).map(|b| b.charge);
             let battery = match reading {
                 Some((charge, charging)) => {
                     if known != Some(charge) && name.is_none() {
-                        self.change(|c| c["devices"][&key]["battery"] = charge.store());
+                        news.push((key.clone(), charge));
                     }
                     Battery { charge, charging, read: Some(Instant::now()), name }
                 }
@@ -248,12 +254,19 @@ impl Shared {
                     continue;
                 }
                 None => {
-                    let last = Charge::load(&self.cfg.lock().unwrap().device(&key)["battery"]);
                     let Some(charge) = last else { continue };
                     Battery { charge, charging: false, read: None, name }
                 }
             };
             all.insert(key, battery);
+        }
+        drop(all);
+        if !news.is_empty() {
+            self.change(|c| {
+                for (key, charge) in news {
+                    c["devices"][&key]["battery"] = charge.store();
+                }
+            });
         }
     }
 }
@@ -319,5 +332,20 @@ mod tests {
         off["silent"] = json!(true);
         assert_eq!(from_settings(&off), None);
         assert_eq!(from_settings(&json!({"settings": []})), None);
+    }
+
+    #[test]
+    fn the_batteries_are_free_while_the_settings_are_busy() {
+        let s = Shared::new(crate::config::Config::load(Path::new("/nonexistent")), Default::default());
+        let say = |key: &str, reading| Charged { key: key.into(), name: None, reading, silent: false };
+        std::thread::scope(|t| {
+            let cfg = s.cfg.lock().unwrap();
+            t.spawn(|| s.charges(vec![say("a", Some((Charge::Percent(80), false))), say("b", None)]));
+            std::thread::sleep(Duration::from_millis(100));
+            let free = s.batteries.try_lock().is_ok();
+            drop(cfg);
+            assert!(free);
+        });
+        assert_eq!(s.cfg.lock().unwrap().device("a")["battery"], 80);
     }
 }

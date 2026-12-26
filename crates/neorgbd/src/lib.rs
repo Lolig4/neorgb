@@ -67,6 +67,9 @@ pub struct CountTest {
 }
 
 pub struct Shared {
+    /// Do not wait for `view`, `cooling` or `batteries` while holding this one, nor for this one while
+    /// holding `cooling` or `batteries`: `api::state` holds several of them at once, and threads
+    /// that wait for each other stop the whole service.
     pub cfg: Mutex<config::Config>,
     pub view: Mutex<View>,
     pub cooling: Mutex<cooling::View>,

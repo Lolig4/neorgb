@@ -638,6 +638,7 @@ fn publish(shared: &Shared, l: &Link, status: &[DeviceStatus]) {
         l.devices.iter().find(read).or_else(|| l.devices.iter().find(fan)).or_else(|| l.devices.iter().find(card));
     view.gpu = gpu.map(card_name).unwrap_or_default();
     view.in_device = in_device_sensors(shared, l, &cfg.data);
+    drop(cfg); // see `Shared::cfg`
     *shared.cooling.lock().unwrap() = view;
 }
 
@@ -837,5 +838,31 @@ mod tests {
         };
         assert_eq!(points(false)[0], (40.0, 20));
         assert!(points(true).iter().all(|p| p.1 >= 50));
+    }
+
+    #[test]
+    fn the_settings_are_free_while_the_fans_are_busy() {
+        let s = Shared::new(crate::config::Config::load(std::path::Path::new("/nonexistent")), Default::default());
+        let link = Link {
+            client: Client::new("http://127.0.0.1:1"),
+            devices: vec![nvidia()],
+            fans: vec![],
+            sources: Default::default(),
+            applied: Default::default(),
+            functions: Default::default(),
+            profiles: Default::default(),
+            mixed: Default::default(),
+            lost: vec![],
+            refused: false,
+        };
+        std::thread::scope(|t| {
+            let fans = s.cooling.lock().unwrap();
+            t.spawn(|| publish(&s, &link, &[]));
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let free = s.cfg.try_lock().is_ok();
+            drop(fans);
+            assert!(free);
+        });
+        assert_eq!(s.cooling.lock().unwrap().gpu, "NVIDIA GeForce RTX 4070 Ti");
     }
 }
