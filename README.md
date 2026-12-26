@@ -39,15 +39,26 @@ RGB lighting and fan control for Linux in one app.
 
 ## Install
 
-| System | Command |
+Download the package for your system. All versions and their changes are under
+[Releases](https://github.com/Lolig4/neorgb/releases).
+
+| System | Package |
 |---|---|
-| Fedora 45 | `sudo dnf install ./neorgb-1.5.4-1.fc45.x86_64.rpm` |
-| Debian 13 | `sudo apt install ./neorgb_1.5.4-1_amd64.deb` |
-| Arch, CachyOS | `sudo pacman -U neorgb-1.5.4-1-x86_64.pkg.tar.zst` |
+| Fedora 45 | [neorgb-1.5.4-1.fc45.x86_64.rpm](https://github.com/Lolig4/neorgb/releases/download/v1.5.4/neorgb-1.5.4-1.fc45.x86_64.rpm) |
+| Debian 13 | [neorgb_1.5.4-1_amd64.deb](https://github.com/Lolig4/neorgb/releases/download/v1.5.4/neorgb_1.5.4-1_amd64.deb) |
+| Arch, CachyOS | [neorgb-1.5.4-1-x86_64.pkg.tar.zst](https://github.com/Lolig4/neorgb/releases/download/v1.5.4/neorgb-1.5.4-1-x86_64.pkg.tar.zst) |
+
+Install it from the folder it is in:
+
+```bash
+sudo dnf install ./neorgb-1.5.4-1.fc45.x86_64.rpm       # Fedora 45
+sudo apt install ./neorgb_1.5.4-1_amd64.deb             # Debian 13
+sudo pacman -U ./neorgb-1.5.4-1-x86_64.pkg.tar.zst      # Arch, CachyOS
+```
 
 Then open NeoRGB and switch on both services under **Settings**. Or in a terminal:
 
-```sh
+```bash
 systemctl --user enable --now neorgbd                # lighting
 sudo systemctl enable --now neorgb-cooling           # fans
 sudo usermod -aG neorgb $USER                        # access to the fans, after logging in again
@@ -92,7 +103,7 @@ The earlier Python version is in the `python` branch.
 
 ## Development
 
-```sh
+```bash
 git submodule update --init
 systemctl --user stop neorgbd      # never run two services on the same devices
 cargo run                          # service, with its own settings in ~/.config/neorgb-dev
