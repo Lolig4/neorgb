@@ -63,7 +63,7 @@ const DISTROS: [Distro; 3] = [
             dpkg-buildpackage -us -uc -b
             cp ../neorgb_$VER-*.deb /out/
             apt-get update -qq
-            apt-get install -y -qq ../neorgb_$VER-*.deb >/dev/null"#,
+            apt-get install -y -qq --no-install-recommends ../neorgb_$VER-*.deb >/dev/null"#,
     },
     Distro {
         name: "fedora",
@@ -76,7 +76,7 @@ const DISTROS: [Distro; 3] = [
         script: r#"
             rpmbuild -bb -D "_sourcedir /out" -D "_rpmdir /rpms" /src/packaging/fedora/neorgb.spec
             cp /rpms/*/neorgb-$VER-*.rpm /out/
-            dnf -y -q install /rpms/*/neorgb-$VER-*.rpm >/dev/null"#,
+            dnf -y -q --setopt=install_weak_deps=False install /rpms/*/neorgb-$VER-*.rpm >/dev/null"#,
     },
 ];
 
